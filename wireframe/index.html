@@ -1,0 +1,2230 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>Relay Wireframes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --ground:#E8EAEB;
+  --chrome:#F6F7F8;
+  --chrome2:#FDFDFD;
+  --paper:#FFFFFF;
+  --ink:#16191B;
+  --ink2:#3E4448;
+  --muted:#71767A;
+  --line:#A6ABAF;
+  --hair:#D6D9DB;
+  --ghost:#E3E6E8;
+  --fill:#F0F2F3;
+  --tagbg:#16191B;
+  --tagink:#FFFFFF;
+  --sel:#DCE0E2;
+  --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ground:#0E1011; --chrome:#16191B; --chrome2:#1A1D1F; --paper:#1D2123;
+    --ink:#E9EBEC; --ink2:#C2C7CA; --muted:#969B9F; --line:#5D6367; --hair:#2C3033;
+    --ghost:#262A2D; --fill:#222628; --tagbg:#E9EBEC; --tagink:#16191B; --sel:#2E3336;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0E1011; --chrome:#16191B; --chrome2:#1A1D1F; --paper:#1D2123;
+  --ink:#E9EBEC; --ink2:#C2C7CA; --muted:#969B9F; --line:#5D6367; --hair:#2C3033;
+  --ghost:#262A2D; --fill:#222628; --tagbg:#E9EBEC; --tagink:#16191B; --sel:#2E3336;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:var(--sans); font-size:14px; line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+
+.rail{
+  background:var(--chrome);border-right:1px solid var(--hair);
+  position:sticky;top:0;height:100vh;overflow-y:auto;
+  display:flex;flex-direction:column;
+}
+.rail-head{padding:18px 16px 14px;border-bottom:1px solid var(--hair)}
+.rail-head h1{
+  margin:0;font-size:15px;font-weight:600;letter-spacing:-0.01em;text-wrap:balance;
+}
+.rail-head p{margin:4px 0 0;font-size:11px;color:var(--muted);font-family:var(--mono);line-height:1.45}
+.rail-grp{padding:14px 16px 0}
+.rail-grp h2{
+  margin:0 0 6px;font-family:var(--mono);font-size:10px;font-weight:500;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--muted);
+}
+.rail nav{display:flex;flex-direction:column;gap:1px}
+.rail-item{
+  display:flex;align-items:baseline;gap:8px;width:100%;text-align:left;
+  background:none;border:0;padding:6px 8px;cursor:pointer;border-radius:2px;
+  color:var(--ink2);font-size:13px;
+}
+.rail-item:hover{background:var(--sel)}
+.rail-item[aria-current="true"]{background:var(--ink);color:var(--chrome2)}
+.rail-foot{margin-top:auto;padding:14px 16px 18px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:10px}
+.ctl-label{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:5px}
+
+.seggrp{display:flex;border:1px solid var(--line);border-radius:2px;overflow:hidden;background:var(--chrome2)}
+.seggrp button{
+  flex:1;background:none;border:0;padding:5px 6px;cursor:pointer;font-size:11.5px;
+  border-right:1px solid var(--hair);color:var(--ink2);white-space:nowrap;
+}
+.seggrp button:last-child{border-right:0}
+.seggrp button:hover{background:var(--sel)}
+.seggrp button[aria-pressed="true"]{background:var(--ink);color:var(--chrome2)}
+
+.switch{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--ink2)}
+.switch input{accent-color:var(--ink);width:14px;height:14px}
+
+.stage{min-width:0;display:flex;flex-direction:column}
+.stage-head{
+  padding:18px 26px 14px;border-bottom:1px solid var(--hair);
+  background:var(--chrome2);display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;
+}
+.stage-title{flex:1;min-width:260px}
+.stage-title h2{margin:8px 0 4px;font-size:22px;font-weight:600;letter-spacing:-0.02em;text-wrap:balance}
+.stage-title p{margin:0;color:var(--muted);font-size:13px;max-width:62ch}
+.stage-ctl{display:flex;flex-direction:column;gap:8px;min-width:240px}
+
+.canvas{padding:26px;display:flex;justify-content:center}
+.frame{
+  width:100%;max-width:1080px;background:var(--paper);
+  border:1px solid var(--line);border-radius:3px;overflow:hidden;
+}
+.frame-bar{
+  display:flex;align-items:center;gap:10px;padding:8px 12px;
+  background:var(--fill);border-bottom:1px solid var(--line);
+}
+.dots{display:flex;gap:5px}
+.dots i{width:9px;height:9px;border:1px solid var(--line);border-radius:50%;display:block}
+.url{
+  flex:1;font-family:var(--mono);font-size:11px;color:var(--muted);
+  background:var(--paper);border:1px solid var(--hair);border-radius:2px;padding:3px 8px;
+}
+.viewport{padding:0}
+
+.wf{padding:0}
+.wf-body{padding:20px 22px 28px}
+.wf h3{margin:0 0 2px;font-size:17px;font-weight:600;letter-spacing:-0.01em}
+.wf h4{margin:0 0 10px;font-size:13px;font-weight:600}
+.sec{border:1px solid var(--line);border-radius:2px;background:var(--paper)}
+.sec-h{
+  padding:8px 12px;border-bottom:1px solid var(--line);background:var(--fill);
+  display:flex;align-items:center;gap:8px;justify-content:space-between;
+}
+.sec-h b{font-size:12.5px;font-weight:600}
+.sec-b{padding:14px}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row.tight{gap:8px}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.hr{height:1px;background:var(--hair);border:0;margin:12px 0}
+.mut{color:var(--muted)}
+.sm{font-size:12px}
+.xs{font-size:11px}
+.mono{font-family:var(--mono)}
+.num{font-variant-numeric:tabular-nums}
+
+.field{display:flex;flex-direction:column;gap:4px}
+.field > label{font-size:12px;font-weight:500;display:flex;align-items:center;gap:6px}
+.inp{
+  border:1px solid var(--line);border-radius:2px;background:var(--paper);
+  padding:7px 9px;font-size:12.5px;color:var(--muted);min-height:32px;display:flex;align-items:center;
+}
+.inp.filled{color:var(--ink)}
+.inp.err{border-width:2px;border-color:var(--ink)}
+.inp.area{min-height:74px;align-items:flex-start}
+.inp.sel{justify-content:space-between}
+.inp.sel::after{content:"\25BE";color:var(--ink2)}
+.hint{font-size:11px;color:var(--muted)}
+.err-txt{font-family:var(--mono);font-size:11px;color:var(--ink);display:flex;gap:6px;align-items:flex-start}
+.err-txt::before{content:"!";flex:none;width:13px;height:13px;border:1px solid var(--ink);border-radius:50%;font-size:9px;line-height:11px;text-align:center;font-weight:600;margin-top:1px}
+.check{display:flex;align-items:center;gap:7px;font-size:12.5px}
+.check i{width:13px;height:13px;border:1px solid var(--line);display:block;flex:none;border-radius:1px}
+.check.on i{background:var(--ink);border-color:var(--ink);position:relative}
+.check.on i::after{content:"";position:absolute;left:3.5px;top:1px;width:4px;height:7px;border:solid var(--paper);border-width:0 1.5px 1.5px 0;transform:rotate(42deg)}
+.radio i{border-radius:50%}
+.radio.on i{background:var(--paper);border:4px solid var(--ink)}
+.radio.on i::after{display:none}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid var(--line);border-radius:2px;background:var(--paper);
+  padding:7px 13px;font-size:12.5px;cursor:pointer;color:var(--ink);white-space:nowrap;
+}
+.btn:hover{background:var(--sel)}
+.btn.pri{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:500}
+.btn.pri:hover{opacity:.85;background:var(--ink)}
+.btn.sm{padding:4px 9px;font-size:11.5px}
+.btn.wide{width:100%}
+.btn.off,.btn[disabled]{
+  border-style:dashed;color:var(--muted);background:var(--fill);cursor:not-allowed;
+}
+.btn.off:hover{background:var(--fill)}
+.btn.lock{border-style:dashed;color:var(--muted)}
+.link{color:var(--ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:12.5px;background:none;border:0;padding:0}
+
+.ph{
+  background:var(--ghost);border:1px solid var(--line);position:relative;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+}
+.ph::after{
+  content:"";position:absolute;inset:0;
+  background:
+    linear-gradient(to top right,transparent calc(50% - 0.5px),var(--line) 50%,transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom right,transparent calc(50% - 0.5px),var(--line) 50%,transparent calc(50% + 0.5px));
+}
+.ph span{
+  position:relative;z-index:1;font-family:var(--mono);font-size:10px;color:var(--ink2);
+  background:var(--ghost);padding:2px 5px;letter-spacing:.06em;
+}
+
+.badge{
+  display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;
+  letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border:1px solid var(--line);
+  border-radius:9px;white-space:nowrap;
+}
+.badge::before{content:"";width:6px;height:6px;border:1px solid var(--ink);border-radius:50%;flex:none}
+.badge.available::before{background:var(--paper)}
+.badge.reserved{border-style:dashed}
+.badge.reserved::before{background:linear-gradient(90deg,var(--ink) 50%,var(--paper) 50%)}
+.badge.sold{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.badge.sold::before{background:var(--paper);border-color:var(--paper)}
+.badge.suspended{border-width:2px;font-weight:600}
+.badge.suspended::before{background:repeating-linear-gradient(45deg,var(--ink) 0 2px,var(--paper) 2px 4px)}
+.badge.paid{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.badge.paid::before{background:var(--paper);border-color:var(--paper)}
+.badge.pending{border-style:dashed}
+.badge.pending::before{background:linear-gradient(90deg,var(--ink) 50%,var(--paper) 50%)}
+.badge.failed{border-width:2px}
+.badge.failed::before{background:repeating-linear-gradient(45deg,var(--ink) 0 2px,var(--paper) 2px 4px)}
+
+.msg{border:1px solid var(--line);border-radius:2px;padding:10px 12px;font-size:12.5px;display:flex;gap:9px;align-items:flex-start}
+.msg .tagl{font-family:var(--mono);font-size:10px;letter-spacing:.1em;font-weight:600;flex:none;padding-top:1px}
+.msg.error{border-left-width:4px}
+.msg.ok{border-style:dashed}
+.msg.info{background:var(--fill);border-color:var(--hair)}
+.msg.empty{border-style:dashed;color:var(--muted);justify-content:center;padding:26px 12px;text-align:center;display:block}
+
+.note{
+  border:1px dashed var(--line);border-radius:2px;padding:7px 10px;
+  font-family:var(--mono);font-size:10.5px;color:var(--ink2);line-height:1.5;
+}
+.note b{font-weight:600}
+
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line)}
+.tab{
+  background:none;border:1px solid transparent;border-bottom:0;padding:7px 14px;
+  font-size:12.5px;cursor:pointer;color:var(--muted);margin-bottom:-1px;border-radius:2px 2px 0 0;
+}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{
+  border-color:var(--line);background:var(--paper);color:var(--ink);font-weight:600;
+  box-shadow:0 1px 0 0 var(--paper);
+}
+
+table.wt{width:100%;border-collapse:collapse;font-size:12px}
+table.wt th{
+  text-align:left;font-family:var(--mono);font-size:10px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--muted);font-weight:500;
+  padding:7px 9px;border-bottom:1px solid var(--line);background:var(--fill);white-space:nowrap;
+}
+table.wt td{padding:9px;border-bottom:1px solid var(--hair);vertical-align:middle}
+table.wt tr:last-child td{border-bottom:0}
+.scrollx{overflow-x:auto}
+
+.wfnav{
+  display:flex;align-items:center;gap:14px;padding:10px 16px;
+  border-bottom:1px solid var(--line);background:var(--fill);flex-wrap:wrap;
+}
+.wflogo{
+  font-weight:700;font-size:14px;letter-spacing:-0.02em;border:1px solid var(--line);
+  padding:4px 9px;border-radius:2px;background:var(--paper);cursor:pointer;
+}
+.wfsearch{
+  flex:1;min-width:180px;border:1px solid var(--line);border-radius:2px;background:var(--paper);
+  padding:5px 9px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;
+}
+.wfsearch::before{
+  content:"";width:11px;height:11px;border:1.5px solid var(--ink2);border-radius:50%;
+  flex:none;position:relative;
+}
+.wflinks{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.navlink{
+  background:none;border:0;padding:5px 9px;font-size:12.5px;cursor:pointer;
+  color:var(--ink2);border-radius:2px;position:relative;
+}
+.navlink:hover{background:var(--sel);color:var(--ink)}
+.navlink[aria-current="page"]{font-weight:600;color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+body[data-role="guest"] .navlink[data-auth]{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
+.navuser{
+  border:1px solid var(--line);border-radius:2px;padding:4px 9px;font-size:12px;
+  background:var(--paper);cursor:pointer;display:flex;align-items:center;gap:6px;
+}
+.navuser .av{width:16px;height:16px;border:1px solid var(--line);border-radius:50%;background:var(--ghost);flex:none}
+
+body[data-role="guest"] .authonly{display:none}
+body[data-role="guest"] .guestonly{display:flex}
+body:not([data-role="guest"]) .guestonly{display:none}
+body:not([data-role="admin"]) .adminonly-warn{display:flex}
+body[data-role="admin"] .adminonly-warn{display:none}
+body:not([data-role="admin"]) .adminpanel{display:none}
+
+.pcard{border:1px solid var(--line);border-radius:2px;display:flex;flex-direction:column;background:var(--paper)}
+.pcard .ph{height:104px;border:0;border-bottom:1px solid var(--line)}
+.pcard-b{padding:10px;display:flex;flex-direction:column;gap:6px;flex:1}
+.pcard .ttl{font-size:13px;font-weight:600;line-height:1.3;min-height:2.6em}
+.pcard .price{font-family:var(--mono);font-size:15px;font-weight:600}
+.pcard .meta{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.pcard .acts{display:flex;gap:6px;margin-top:auto;padding-top:4px}
+.pcard .acts .btn{flex:1;padding:5px 6px;font-size:11.5px}
+
+.stars{display:inline-flex;gap:2px;vertical-align:middle}
+.stars i{width:11px;height:11px;display:block;background:var(--line);flex:none;
+  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.stars i.on{background:var(--ink)}
+.stars.big i{width:22px;height:22px}
+
+.chat{display:flex;flex-direction:column;gap:9px;padding:12px;height:240px;overflow-y:auto;background:var(--paper)}
+.bub{max-width:74%;border:1px solid var(--line);border-radius:2px;padding:7px 10px;font-size:12.5px}
+.bub .who{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.06em;display:block;margin-bottom:3px}
+.bub.me{align-self:flex-end;background:var(--fill)}
+.convo{display:flex;gap:9px;padding:10px;border-bottom:1px solid var(--hair);cursor:pointer;align-items:flex-start}
+.convo:hover{background:var(--fill)}
+.convo[aria-selected="true"]{background:var(--sel)}
+.convo .ph{width:36px;height:36px;flex:none}
+.convo .ph span{display:none}
+
+.steps{display:flex;gap:0;flex-wrap:wrap;border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.step{
+  flex:1;min-width:118px;padding:8px 10px;border-right:1px solid var(--line);
+  font-size:11.5px;display:flex;gap:7px;align-items:flex-start;background:var(--paper);
+}
+.step:last-child{border-right:0}
+.step .n{
+  font-family:var(--mono);font-size:10px;width:17px;height:17px;flex:none;border:1px solid var(--line);
+  border-radius:50%;display:flex;align-items:center;justify-content:center;
+}
+.step.done{background:var(--fill)}
+.step.now .n{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
+.step.now{font-weight:600}
+.step.todo{color:var(--muted)}
+
+.modal-wrap{position:relative}
+.scrim{position:absolute;inset:0;background:var(--ink);opacity:.28;z-index:2}
+.modal{
+  position:absolute;z-index:3;left:50%;top:34px;transform:translateX(-50%);
+  width:min(420px,88%);background:var(--paper);border:2px solid var(--ink);border-radius:2px;
+}
+.modal-h{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.modal-b{padding:14px;display:flex;flex-direction:column;gap:12px}
+
+.flow{display:flex;flex-direction:column;gap:2px}
+.flowrow{
+  display:flex;align-items:center;gap:0;flex-wrap:wrap;padding:11px 12px;
+  border-bottom:1px solid var(--hair);
+}
+.flowrow:last-child{border-bottom:0}
+.flowrow:hover{background:var(--fill)}
+.flowno{font-family:var(--mono);font-size:10.5px;color:var(--muted);width:28px;flex:none}
+.node{
+  border:1px solid var(--line);border-radius:2px;padding:5px 9px;font-size:12px;
+  background:var(--paper);cursor:pointer;display:inline-flex;gap:6px;align-items:baseline;
+}
+.node:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.arrow{padding:0 8px;color:var(--muted);font-family:var(--mono);font-size:12px}
+
+#toast{
+  position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(8px);
+  background:var(--ink);color:var(--paper);padding:9px 15px;border-radius:2px;font-size:12.5px;
+  opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:50;max-width:80vw;
+  font-family:var(--mono);
+}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .rail{position:static;height:auto}
+  .grid4{grid-template-columns:repeat(2,1fr)}
+  .grid3{grid-template-columns:1fr}
+  .canvas{padding:14px}
+}
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <div class="rail-head">
+      <h1>Relay</h1>
+      <p>Lo-fi clickable prototype<br>Student-only second-hand trading</p>
+    </div>
+
+    <div class="rail-grp">
+      <h2>Account</h2>
+      <nav>
+        <button class="rail-item" data-go="W1">Registration</button>
+        <button class="rail-item" data-go="W2">Login</button>
+      </nav>
+    </div>
+    <div class="rail-grp">
+      <h2>Listings &amp; Browsing</h2>
+      <nav>
+        <button class="rail-item" data-go="W3">Product Browse</button>
+        <button class="rail-item" data-go="W4">Product Detail</button>
+        <button class="rail-item" data-go="W5">Create / Edit Listing</button>
+      </nav>
+    </div>
+    <div class="rail-grp">
+      <h2>Transacting</h2>
+      <nav>
+        <button class="rail-item" data-go="W7">Checkout / Reserve</button>
+        <button class="rail-item" data-go="W8">Transactions</button>
+      </nav>
+    </div>
+    <div class="rail-grp">
+      <h2>Communication</h2>
+      <nav>
+        <button class="rail-item" data-go="W6">Messages</button>
+        <button class="rail-item" data-go="W9">Saved Products</button>
+      </nav>
+    </div>
+    <div class="rail-grp">
+      <h2>Profile &amp; Reputation</h2>
+      <nav>
+        <button class="rail-item" data-go="W10">User Profile</button>
+        <button class="rail-item" data-go="W13">Rating</button>
+      </nav>
+    </div>
+    <div class="rail-grp">
+      <h2>Moderation</h2>
+      <nav>
+        <button class="rail-item" data-go="W11">Report &amp; Appeal</button>
+        <button class="rail-item" data-go="W12">Admin Dashboard</button>
+      </nav>
+    </div>
+    <div class="rail-grp">
+      <h2>Reference</h2>
+      <nav>
+        <button class="rail-item" data-go="FM">Navigation Flows</button>
+      </nav>
+    </div>
+
+    <div class="rail-foot">
+      <div>
+        <span class="ctl-label">Signed in as</span>
+        <div class="seggrp" id="roleCtl">
+          <button data-role="guest">Guest</button>
+          <button data-role="student" aria-pressed="true">Student</button>
+          <button data-role="admin">Admin</button>
+        </div>
+      </div>
+      <p class="xs mut" style="margin:0;line-height:1.45">Grayscale only. Boxes, labels and states —
+        no branding or visual theming.</p>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <header class="stage-head">
+      <div class="stage-title">
+        <h2 id="hTitle">Registration Page</h2>
+        <p id="hDesc">Description</p>
+      </div>
+      <div class="stage-ctl">
+        <div id="stateWrap" hidden>
+          <span class="ctl-label">Screen state</span>
+          <div class="seggrp" id="stateCtl"></div>
+        </div>
+        <div>
+          <span class="ctl-label">Theme</span>
+          <div class="seggrp" id="themeCtl">
+            <button data-theme="light">Light</button>
+            <button data-theme="system" aria-pressed="true">System</button>
+            <button data-theme="dark">Dark</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="canvas">
+      <div class="frame">
+        <div class="frame-bar">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <div class="url" id="urlBar">relay.oscartest.com/register</div>
+        </div>
+        <div class="viewport" id="viewport">
+
+<section class="wf" data-screen="W1">
+  <div class="wf-body" style="max-width:520px;margin:0 auto">
+    <div class="sec">
+      <div class="sec-h"><b>Create your Relay account</b></div>
+      <div class="sec-b col">
+
+        <div data-var="errors">
+          <div class="msg error"><span class="tagl">ERROR</span>
+            <span>3 fields need attention before your account can be created.</span></div>
+        </div>
+
+        <div class="field">
+          <label>Username</label>
+          <div class="inp filled" data-var="default success">oscartest</div>
+          <div class="inp filled err" data-var="errors">oscartest</div>
+          <div class="err-txt" data-var="errors">Username already taken. Try oscartest01.</div>
+        </div>
+
+        <div class="field">
+          <label>Educational email</label>
+          <div class="inp filled" data-var="default success">oscartest@oscartest.com</div>
+          <div class="inp filled err" data-var="errors">oscar.test@gmail.com</div>
+          <div class="hint" data-var="default success">Only <b>@oscartest.com</b> student addresses are accepted.</div>
+          <div class="err-txt" data-var="errors">Not an educational address. Use your university email ending in @oscartest.com.</div>
+        </div>
+
+        <div class="field">
+          <label>Password</label>
+          <div class="inp filled" data-var="default success">••••••••••</div>
+          <div class="inp filled err" data-var="errors">••••••</div>
+          <div class="note" style="margin-top:2px">
+            <b>Password must contain</b><br>
+            <span data-var="default success">·</span><span data-var="errors">✗</span> at least one uppercase letter<br>
+            <span data-var="default success">·</span><span data-var="errors">✓</span> at least one lowercase letter<br>
+            <span data-var="default success">·</span><span data-var="errors">✓</span> at least one number<br>
+            <span data-var="default success">·</span><span data-var="errors">✗</span> at least one special character
+          </div>
+          <div class="err-txt" data-var="errors">Password is missing an uppercase letter and a special character.</div>
+        </div>
+
+        <div class="field">
+          <label>Confirm password</label>
+          <div class="inp filled" data-var="default success">••••••••••</div>
+          <div class="inp err" data-var="errors">Required</div>
+          <div class="err-txt" data-var="errors">This field is required.</div>
+        </div>
+
+        <button class="btn pri wide" data-act="register">Register</button>
+        <div class="spread">
+          <span class="sm mut">Already have an account?</span>
+          <button class="link" data-go="W2">Log in</button>
+        </div>
+      </div>
+    </div>
+
+    <div data-var="success" class="col" style="margin-top:14px">
+      <div class="msg ok"><span class="tagl">SUCCESS</span>
+        <span>Account created. A verification email has been sent to
+          <b class="mono">oscartest@oscartest.com</b>. Verify within 24 hours to activate your account.</span></div>
+
+      <div class="sec">
+        <div class="sec-h"><b>Inbox — verification email (simulated)</b></div>
+        <div class="sec-b col">
+          <div class="sm"><b>Relay</b> — Verify your student account</div>
+          <div class="sm mut">Hi oscartest, confirm this address to activate trading on Relay.</div>
+          <div class="row tight">
+            <button class="btn pri" data-act="verify">Verify my account</button>
+            <button class="btn">Resend email</button>
+          </div>
+        </div>
+      </div>
+      <div class="note">Account stays <b>unverified</b> and cannot list or buy until this link is opened.</div>
+    </div>
+
+    <div class="note" style="margin-top:14px" data-var="default">
+      Switch <b>Screen state</b> above to see validation errors and the post-registration success state.
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W2">
+  <div class="wf-body" style="max-width:440px;margin:0 auto">
+    <div class="sec">
+      <div class="sec-h"><b>Log in to Relay</b></div>
+      <div class="sec-b col">
+
+        <div class="msg error" data-var="errors"><span class="tagl">ERROR</span>
+          <span>Invalid email/username or password. 2 attempts remaining.</span></div>
+        <div class="msg info" data-var="verified"><span class="tagl">INFO</span>
+          <span>Your account is verified. Log in to continue.</span></div>
+
+        <div class="field">
+          <label>Email or username</label>
+          <div class="inp filled" data-var="default verified">oscartest</div>
+          <div class="inp filled err" data-var="errors">oscartest</div>
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <div class="inp filled" data-var="default verified">••••••••••</div>
+          <div class="inp filled err" data-var="errors">••••••</div>
+        </div>
+
+        <button class="btn pri wide" data-act="login">Log in</button>
+        <div class="spread">
+          <button class="link">Forgot password?</button>
+          <button class="link" data-go="W1">Create an account</button>
+        </div>
+        <hr class="hr">
+        <button class="btn wide" data-act="guest">Continue as guest — browse only</button>
+      </div>
+    </div>
+    <div class="note" style="margin-top:14px">On success the user lands on <b>Product Browse</b>.</div>
+  </div>
+</section>
+
+<style>
+select.wctl,input.wctl{
+  border:1px solid var(--line);border-radius:2px;background:var(--paper);
+  padding:6px 8px;font-size:12.5px;color:var(--ink);width:100%;min-height:32px;
+  appearance:none;-webkit-appearance:none;
+}
+input.wctl::placeholder{color:var(--muted)}
+.selwrap{position:relative}
+.selwrap::after{content:"\25BE";position:absolute;right:9px;top:50%;transform:translateY(-50%);
+  pointer-events:none;color:var(--ink2);font-size:10px}
+.filterbar{display:grid;grid-template-columns:2fr 1fr 1fr .8fr .8fr auto auto;gap:10px;align-items:end}
+@media(max-width:860px){.filterbar{grid-template-columns:1fr 1fr}}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:12.5px}
+.kv dt{color:var(--muted);font-size:11.5px}
+.kv dd{margin:0}
+</style>
+
+<section class="wf" data-screen="W3">
+  <div data-nav="W3"></div>
+  <div class="wf-body col">
+
+    <div class="msg info guestonly"><span class="tagl">GUEST</span>
+      <span>You are browsing as a visitor. Products and details are public, but saving, messaging and buying require a student account — those controls redirect to <b>Login</b>.</span></div>
+
+    <div class="sec">
+      <div class="sec-h"><b>Search &amp; filters</b></div>
+      <div class="sec-b">
+        <div class="filterbar">
+          <div class="field"><label>Search keyword</label>
+            <input class="wctl" id="fQ" type="text" placeholder="e.g. calculator"></div>
+          <div class="field"><label>Category</label>
+            <div class="selwrap"><select class="wctl" id="fCat">
+              <option value="">All categories</option><option>Textbooks</option><option>Electronics</option>
+              <option>Furniture</option><option>Clothing</option><option>Appliances</option>
+            </select></div></div>
+          <div class="field"><label>Condition</label>
+            <div class="selwrap"><select class="wctl" id="fCond">
+              <option value="">Any condition</option><option>Like new</option><option>Good</option><option>Fair</option>
+            </select></div></div>
+          <div class="field"><label>Min price</label>
+            <input class="wctl num" id="fMin" type="number" placeholder="0"></div>
+          <div class="field"><label>Max price</label>
+            <input class="wctl num" id="fMax" type="number" placeholder="200"></div>
+          <button class="btn pri" id="applyF">Apply Filters</button>
+          <button class="btn" id="clearF">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="spread">
+      <div class="sm mut mono" id="resultCount">8 products</div>
+      <div class="row tight" style="align-items:center">
+        <span class="sm mut">Sort</span>
+        <div class="selwrap" style="width:150px"><select class="wctl" id="fSort">
+          <option value="new">Newest</option><option value="asc">Price: low to high</option>
+          <option value="desc">Price: high to low</option><option value="rate">Seller rating</option>
+        </select></div>
+      </div>
+    </div>
+
+    <div class="grid4" id="pgrid"></div>
+
+    <div class="note">Each card shows image, title, price, category, condition, seller rating and status. <b>View Details</b> opens the
+      product page; <b>Save</b> adds it to Saved Products.</div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W4">
+  <div data-nav="W4"></div>
+  <div class="wf-body col">
+    <div class="sm mut mono">Browse / Textbooks / <span class="ink">Engineering Mechanics: Dynamics (8th Ed)</span></div>
+
+    <div class="msg error" data-var="owner-deleted"><span class="tagl">REMOVED</span>
+      <span>This listing has been deleted. It no longer appears in Browse or in any saved list.</span></div>
+
+    <div class="row" style="align-items:flex-start;gap:18px">
+      <div class="col" style="flex:1 1 340px;min-width:300px">
+        <div class="ph" style="height:250px"><span>PRODUCT IMAGE 1 / 4</span></div>
+        <div class="row tight">
+          <div class="ph" style="width:64px;height:52px"><span>1</span></div>
+          <div class="ph" style="width:64px;height:52px"><span>2</span></div>
+          <div class="ph" style="width:64px;height:52px"><span>3</span></div>
+          <div class="ph" style="width:64px;height:52px"><span>4</span></div>
+        </div>
+        <div class="sec">
+          <div class="sec-h"><b>Description</b></div>
+          <div class="sec-b sm">
+            8th edition, used for ENGG1802 last semester. All pages intact, light highlighting in
+            chapters 3–7, no water damage. Pickup from Engineering Precinct or posted anywhere in NSW.
+          </div>
+        </div>
+      </div>
+
+      <div class="col" style="flex:1 1 320px;min-width:290px">
+        <div class="spread">
+          <h3>Engineering Mechanics: Dynamics (8th Ed)</h3>
+        </div>
+        <div class="row tight" style="align-items:center">
+          <span class="mono" style="font-size:26px;font-weight:600">A$45.00</span>
+          <span class="badge available" data-var="buyer">Available</span>
+          <span class="badge reserved" data-var="reserved">Reserved</span>
+          <span class="badge sold" data-var="sold">Sold</span>
+          <span class="badge available" data-var="owner">Available</span>
+        </div>
+
+        <div class="sec"><div class="sec-b">
+          <dl class="kv">
+            <dt>Category</dt><dd>Textbooks</dd>
+            <dt>Condition</dt><dd>Good</dd>
+            <dt>Listed</dt><dd class="num">02 Sep 2026</dd>
+            <dt>Trade methods</dt>
+            <dd>Face-to-face (campus pickup)<br>Delivery — fee A$8.00</dd>
+          </dl>
+        </div></div>
+
+        <div class="sec">
+          <div class="sec-h"><b>Seller</b></div>
+          <div class="sec-b spread">
+            <div class="row tight" style="align-items:center">
+              <div class="ph" style="width:36px;height:36px"></div>
+              <div>
+                <div class="sm"><b>m.okafor</b></div>
+                <div class="xs mut"><span class="stars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                  4.8 / 5 · 23 ratings</div>
+              </div>
+            </div>
+            <button class="btn sm" data-go="W10">View profile</button>
+          </div>
+        </div>
+
+        <div class="col" data-var="buyer reserved sold">
+          <div class="row tight authonly">
+            <button class="btn pri" style="flex:2" data-var="buyer" data-act="tocheckout">Buy / Reserve</button>
+            <button class="btn off" style="flex:2" data-var="reserved sold" disabled>Buy / Reserve — unavailable</button>
+            <button class="btn" style="flex:1" data-go="W6">Contact Seller</button>
+          </div>
+          <div class="row tight authonly">
+            <button class="btn" style="flex:1" data-act="save">Save Product</button>
+            <button class="btn" style="flex:1" data-go="W11">Report Product</button>
+          </div>
+          <div class="row tight guestonly">
+            <button class="btn lock" style="flex:2" data-go="W2">Buy / Reserve — log in required</button>
+            <button class="btn lock" style="flex:1" data-go="W2">Contact Seller</button>
+            <button class="btn lock" style="flex:1" data-go="W2">Save</button>
+          </div>
+          <div class="msg info" data-var="reserved"><span class="tagl">RESERVED</span>
+            <span>A deposit has been paid by another buyer, so <b>Buy / Reserve</b> is disabled.
+              The listing stays visible and saved copies update automatically.</span></div>
+          <div class="msg info" data-var="sold"><span class="tagl">SOLD</span>
+            <span>This item has been sold. All buyer actions except <b>Report</b> are disabled.</span></div>
+        </div>
+
+        <div class="col" data-var="owner owner-deleted">
+          <div class="msg info"><span class="tagl">OWNER</span>
+            <span>You created this listing, so buyer actions are replaced by management actions.
+              No other account can edit it.</span></div>
+          <div class="row tight" data-var="owner">
+            <button class="btn pri" style="flex:1" data-go="W5">Edit Product</button>
+            <button class="btn" style="flex:1" data-act="delist">Delete Product</button>
+          </div>
+          <div class="field" data-var="owner">
+            <label>Change status</label>
+            <div class="selwrap"><select class="wctl" id="ownStatus">
+              <option>Available</option><option>Reserved</option><option>Sold</option>
+            </select></div>
+            <div class="hint">Saved-product lists and the seller's transaction records update with this value.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W5">
+  <div data-nav="W5"></div>
+  <div class="wf-body" style="max-width:720px;margin:0 auto">
+    <div class="sec">
+      <div class="sec-h">
+        <b data-var="create errors">New listing</b>
+        <b data-var="edit">Edit listing — Engineering Mechanics (8th Ed)</b>
+        <span class="mono xs mut" data-var="edit">Listing #1042</span>
+      </div>
+      <div class="sec-b col">
+
+        <div class="msg error" data-var="errors"><span class="tagl">ERROR</span>
+          <span>Listing cannot be published — 3 required fields are missing.</span></div>
+
+        <div class="field"><label>Title</label>
+          <div class="inp" data-var="create">e.g. Casio FX-991 scientific calculator</div>
+          <div class="inp filled" data-var="edit">Engineering Mechanics: Dynamics (8th Ed)</div>
+          <div class="inp err" data-var="errors">Required</div>
+          <div class="err-txt" data-var="errors">A title is required.</div>
+        </div>
+
+        <div class="field"><label>Description</label>
+          <div class="inp area" data-var="create">Condition, edition, faults, pickup area…</div>
+          <div class="inp area filled" data-var="edit">8th edition, used for ENGG1802 last semester. All pages intact, light highlighting in chapters 3–7.</div>
+          <div class="inp area filled" data-var="errors">Barely used, still boxed.</div>
+        </div>
+
+        <div class="grid3">
+          <div class="field"><label>Price (A$)</label>
+            <div class="inp" data-var="create">0.00</div>
+            <div class="inp filled num" data-var="edit">45.00</div>
+            <div class="inp err" data-var="errors">Required</div>
+          </div>
+          <div class="field"><label>Category</label>
+            <div class="inp sel" data-var="create">Select…</div>
+            <div class="inp sel filled" data-var="edit">Textbooks</div>
+            <div class="inp sel err" data-var="errors">Select…</div>
+          </div>
+          <div class="field"><label>Condition</label>
+            <div class="inp sel" data-var="create">Select…</div>
+            <div class="inp sel filled" data-var="edit">Good</div>
+            <div class="inp sel filled" data-var="errors">Like new</div>
+          </div>
+        </div>
+        <div class="err-txt" data-var="errors">Price and category are required.</div>
+
+        <div class="field"><label>Images</label>
+          <div class="row tight">
+            <div class="ph" style="width:88px;height:70px"><span data-var="create errors">UPLOAD</span><span data-var="edit">IMG 1</span></div>
+            <div class="ph" style="width:88px;height:70px" data-var="edit"><span>IMG 2</span></div>
+            <div class="ph" style="width:88px;height:70px" data-var="edit"><span>IMG 3</span></div>
+            <button class="btn" style="height:70px;border-style:dashed">+ Add image</button>
+          </div>
+          <div class="hint">JPG or PNG, up to 5 images, 5 MB each.</div>
+        </div>
+
+        <hr class="hr">
+
+        <div class="field"><label>Trade methods offered</label>
+          <div class="col" style="gap:8px">
+            <label class="check on"><i></i> Face-to-face — campus pickup</label>
+            <label class="check on" data-var="edit"><i></i> Delivery</label>
+            <label class="check" data-var="create errors"><i></i> Delivery</label>
+          </div>
+          <div class="row tight" style="margin-top:8px;align-items:flex-end">
+            <div class="field" style="width:200px">
+              <label>Delivery fee (optional)</label>
+              <div class="inp filled num" data-var="edit">8.00</div>
+              <div class="inp" data-var="create errors">Only if delivery is offered</div>
+            </div>
+            <div class="hint" style="padding-bottom:9px">Buyers pay price + delivery fee up front.</div>
+          </div>
+        </div>
+
+        <div class="field" style="max-width:240px"><label>Product status</label>
+          <div class="inp sel filled" data-var="create errors">Available</div>
+          <div class="inp sel filled" data-var="edit">Available</div>
+          <div class="hint">Available · Reserved · Sold</div>
+        </div>
+
+        <hr class="hr">
+        <div class="row tight">
+          <button class="btn pri" data-act="publish" data-var="create">Publish listing</button>
+          <button class="btn pri" data-act="publish" data-var="edit">Save changes</button>
+          <button class="btn pri" data-act="publish" data-var="errors">Publish listing</button>
+          <button class="btn" data-go="W3">Cancel</button>
+          <button class="btn" data-var="edit" data-act="delist" style="margin-left:auto">Delete listing</button>
+        </div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:14px">Edit mode pre-fills every field from the stored listing and is
+      reachable only by the owner from the product page or <b>Profile → My Listings</b>.</div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W6">
+  <div data-nav="W6"></div>
+  <div class="wf-body col">
+    <div class="msg error" data-var="denied"><span class="tagl">DENIED</span>
+      <span>You are not a participant in this conversation. Message threads are visible only to the
+        buyer and the seller of the listing.</span></div>
+
+    <div class="row" style="gap:0;align-items:stretch;border:1px solid var(--line);border-radius:2px;overflow:hidden" data-var="default empty">
+      <div style="flex:0 0 268px;border-right:1px solid var(--line);min-width:230px">
+        <div class="sec-h"><b>Conversations</b></div>
+        <div data-var="default">
+          <div class="convo" aria-selected="true">
+            <div class="ph"></div>
+            <div style="min-width:0">
+              <div class="sm"><b>m.okafor</b></div>
+              <div class="xs mut">Engineering Mechanics (8th Ed)</div>
+              <div class="xs mut">Pickup at Engineering… · 2h</div>
+            </div>
+          </div>
+          <div class="convo">
+            <div class="ph"></div>
+            <div style="min-width:0">
+              <div class="sm"><b>l.zhang</b></div>
+              <div class="xs mut">IKEA Study Desk 120cm <span class="badge reserved" style="font-size:9px">Reserved</span></div>
+              <div class="xs mut">Deposit received, thanks! · 1d</div>
+            </div>
+          </div>
+          <div class="convo">
+            <div class="ph"></div>
+            <div style="min-width:0">
+              <div class="sm"><b>a.patel</b></div>
+              <div class="xs mut">Dell 24" Monitor</div>
+              <div class="xs mut">Is the stand included? · 3d</div>
+            </div>
+          </div>
+          <div class="convo">
+            <div class="ph"></div>
+            <div style="min-width:0">
+              <div class="sm"><b>s.nguyen</b></div>
+              <div class="xs mut">Lab Coat (Size M) <span class="badge sold" style="font-size:9px">Sold</span></div>
+              <div class="xs mut">Collected — thanks · 12 Aug</div>
+            </div>
+          </div>
+        </div>
+        <div data-var="empty" class="msg empty" style="margin:12px;border-radius:2px">
+          No conversations yet.<br><span class="xs">Start one from any product page via <b>Contact Seller</b>.</span>
+        </div>
+      </div>
+
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+        <div data-var="default" style="display:flex;flex-direction:column;flex:1">
+          <div class="sec-h" style="align-items:flex-start">
+            <div class="row tight" style="align-items:center">
+              <div class="ph" style="width:38px;height:38px"></div>
+              <div>
+                <div class="sm"><b>Engineering Mechanics: Dynamics (8th Ed)</b> · A$45.00</div>
+                <div class="xs mut">Buyer <b>oscartest</b> · Seller <b>m.okafor</b></div>
+              </div>
+            </div>
+            <button class="btn sm" data-go="W4">View listing</button>
+          </div>
+
+          <div class="chat">
+            <div class="xs mut mono" style="text-align:center">02 Sep 2026</div>
+            <div class="bub"><span class="who">m.okafor · 14:02</span>Hi! Yes it's still available.</div>
+            <div class="bub me"><span class="who">oscartest · 14:05</span>Great — is the binding still tight? Any missing pages?</div>
+            <div class="bub"><span class="who">m.okafor · 14:11</span>Binding is fine, nothing missing. Some highlighting in ch. 3–7.</div>
+            <div class="bub me"><span class="who">oscartest · 14:12</span>Can I pick it up on campus Thursday afternoon?</div>
+            <div class="bub"><span class="who">m.okafor · 14:20</span>Thursday works. Pay the deposit and I'll mark it reserved for you.</div>
+            <div class="xs mut mono" style="text-align:center">Message history is kept for both participants</div>
+          </div>
+
+          <div class="row tight" style="padding:12px;border-top:1px solid var(--line);align-items:flex-end">
+            <div class="field" style="flex:1"><div class="inp">Write a message…</div></div>
+            <button class="btn pri" data-act="send">Send</button>
+          </div>
+        </div>
+
+        <div data-var="empty" class="msg empty" style="margin:auto;border:0">
+          Select a conversation to read it.
+        </div>
+      </div>
+    </div>
+
+    <div class="note">Opened from the product page via <b>Contact Seller</b>. A thread is created per (listing, buyer) pair and is
+      readable only by its two participants.</div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W7">
+  <div data-nav="W7"></div>
+  <div class="wf-body col" style="max-width:840px;margin:0 auto">
+
+    <div class="steps">
+      <div class="step" id="s1"><span class="n">1</span>Select trade method</div>
+      <div class="step" id="s2"><span class="n">2</span>Review amount</div>
+      <div class="step" id="s3"><span class="n">3</span>Submit payment</div>
+      <div class="step" id="s4"><span class="n">4</span>Payment result</div>
+      <div class="step" id="s5"><span class="n">5</span>Confirm reservation</div>
+    </div>
+
+    <div class="row" style="align-items:flex-start;gap:16px">
+      <div class="sec" style="flex:1 1 300px">
+        <div class="sec-h"><b>Order summary</b></div>
+        <div class="sec-b col">
+          <div class="row tight" style="align-items:flex-start">
+            <div class="ph" style="width:76px;height:64px"><span>IMG</span></div>
+            <div>
+              <div class="sm"><b>Engineering Mechanics: Dynamics (8th Ed)</b></div>
+              <div class="xs mut">Textbooks · Good</div>
+              <div class="xs mut">Seller <b>m.okafor</b> · 4.8 / 5</div>
+            </div>
+          </div>
+          <hr class="hr">
+          <dl class="kv">
+            <dt>Product price</dt><dd class="num">A$45.00</dd>
+            <dt data-var="delivery">Delivery fee</dt><dd class="num" data-var="delivery">A$8.00</dd>
+            <dt data-var="f2f success">Deposit (20%)</dt><dd class="num" data-var="f2f success">A$9.00</dd>
+            <dt data-var="f2f success">Remaining on handover</dt><dd class="num" data-var="f2f success">A$36.00</dd>
+          </dl>
+          <hr class="hr">
+          <div class="spread">
+            <b data-var="f2f success failed">Pay now (deposit)</b>
+            <b data-var="delivery">Total payable</b>
+            <b data-var="select">Pay now</b>
+            <span class="mono" style="font-size:19px;font-weight:600" data-var="f2f success failed">A$9.00</span>
+            <span class="mono" style="font-size:19px;font-weight:600" data-var="delivery">A$53.00</span>
+            <span class="mono mut" style="font-size:19px" data-var="select">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="col" style="flex:1 1 380px;min-width:320px">
+        <div class="sec">
+          <div class="sec-h"><b>Trade method</b></div>
+          <div class="sec-b col">
+            <div class="note">Only the methods the seller enabled on this listing are offered.</div>
+            <label class="check radio" id="mF2F" data-method="f2f"><i></i>
+              <span><b>Face-to-face</b> — campus pickup. Pay a 20% deposit now, the rest in person.</span></label>
+            <label class="check radio" id="mDel" data-method="delivery"><i></i>
+              <span><b>Delivery</b> — posted by the seller. Pay the full amount plus the delivery fee now.</span></label>
+          </div>
+        </div>
+
+        <div class="sec" data-var="f2f delivery">
+          <div class="sec-h"><b>Payment</b><span class="mono xs mut">Simulated gateway</span></div>
+          <div class="sec-b col">
+            <div class="field"><label>Card number</label><div class="inp filled mono">4242 4242 4242 4242</div></div>
+            <div class="grid2">
+              <div class="field"><label>Expiry</label><div class="inp filled mono">08 / 28</div></div>
+              <div class="field"><label>CVC</label><div class="inp filled mono">•••</div></div>
+            </div>
+            <button class="btn pri wide" data-act="pay" data-var="f2f">Pay Deposit — A$9.00</button>
+            <button class="btn pri wide" data-act="pay" data-var="delivery">Pay Full Amount — A$53.00</button>
+            <div class="spread">
+              <button class="link" data-act="payfail">Simulate a declined payment</button>
+              <button class="link" data-go="W4">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="msg info" data-var="select"><span class="tagl">STEP 1</span>
+          <span>Choose a trade method to see the amount payable. Nothing is charged until you submit payment.</span></div>
+
+        <div class="col" data-var="success">
+          <div class="msg ok"><span class="tagl">PAID</span>
+            <span>Deposit of <b class="num">A$9.00</b> received.</span></div>
+          <div class="sec">
+            <div class="sec-h"><b>Reservation confirmed</b></div>
+            <div class="sec-b col">
+              <dl class="kv">
+                <dt>Transaction ID</dt><dd class="mono">TX-2026-0912</dd>
+                <dt>Payment status</dt><dd><span class="badge paid">Deposit paid</span></dd>
+                <dt>Transaction status</dt><dd><span class="badge pending">Awaiting handover</span></dd>
+                <dt>Product status</dt><dd><span class="badge reserved">Reserved</span></dd>
+                <dt>Balance due in person</dt><dd class="num">A$36.00</dd>
+              </dl>
+              <div class="note">The listing is now hidden from other buyers' <b>Buy / Reserve</b> action and every
+                saved copy of it shows <b>Reserved</b>.</div>
+              <div class="row tight">
+                <button class="btn pri" data-go="W8">View transaction</button>
+                <button class="btn" data-go="W6">Message seller</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col" data-var="failed">
+          <div class="msg error"><span class="tagl">DECLINED</span>
+            <span>Payment was declined by the card issuer. No money was taken and the product was
+              <b>not</b> reserved.</span></div>
+          <div class="sec"><div class="sec-b col">
+            <dl class="kv">
+              <dt>Payment status</dt><dd><span class="badge failed">Failed</span></dd>
+              <dt>Transaction status</dt><dd><span class="badge pending">Not created</span></dd>
+              <dt>Product status</dt><dd><span class="badge available">Available</span></dd>
+            </dl>
+            <div class="row tight">
+              <button class="btn pri" data-act="retry">Try a different card</button>
+              <button class="btn" data-go="W4">Back to product</button>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W8">
+  <div data-nav="W8"></div>
+  <div class="wf-body col">
+    <div class="spread"><h3>My transactions</h3></div>
+
+    <div data-var="active completed">
+      <div class="tabs">
+        <button class="tab" data-w8tab="active">Active <span class="mono xs">(2)</span></button>
+        <button class="tab" data-w8tab="completed">Completed <span class="mono xs">(3)</span></button>
+      </div>
+      <div class="sec" style="border-top:0;border-radius:0 0 2px 2px">
+        <div class="scrollx">
+          <table class="wt">
+            <thead><tr>
+              <th>Ref</th><th>Product</th><th>Buyer</th><th>Seller</th><th>Method</th>
+              <th>Price</th><th>Delivery</th><th>Payment</th>
+              <th>Transaction</th><th></th>
+            </tr></thead>
+            <tbody data-var="active">
+              <tr>
+                <td class="mono">TX-2026-0912</td><td>Engineering Mechanics (8th Ed)</td>
+                <td>oscartest <span class="xs mut">(you)</span></td><td>m.okafor</td><td>Face-to-face</td>
+                <td class="num">A$45.00</td><td class="mut">—</td>
+                <td><span class="badge paid">Deposit paid</span></td>
+                <td><span class="badge pending">Awaiting handover</span></td>
+                <td><button class="btn sm" data-act="txdetail">View Details</button></td>
+              </tr>
+              <tr>
+                <td class="mono">TX-2026-0908</td><td>Dell 24" Monitor</td>
+                <td>oscartest <span class="xs mut">(you)</span></td><td>a.patel</td><td>Delivery</td>
+                <td class="num">A$95.00</td><td class="num">A$12.00</td>
+                <td><span class="badge paid">Paid in full</span></td>
+                <td><span class="badge pending">In transit</span></td>
+                <td><button class="btn sm" data-act="txdetail">View Details</button></td>
+              </tr>
+            </tbody>
+            <tbody data-var="completed">
+              <tr>
+                <td class="mono">TX-2026-0844</td><td>Casio FX-991 Calculator</td>
+                <td>oscartest <span class="xs mut">(you)</span></td><td>k.brown</td><td>Face-to-face</td>
+                <td class="num">A$22.00</td><td class="mut">—</td>
+                <td><span class="badge paid">Settled</span></td>
+                <td><span class="badge sold">Completed</span></td>
+                <td><button class="btn sm" data-act="txdetail">View Details</button></td>
+              </tr>
+              <tr>
+                <td class="mono">TX-2026-0790</td><td>Lab Coat (Size M)</td>
+                <td>s.nguyen</td><td>oscartest <span class="xs mut">(you)</span></td><td>Face-to-face</td>
+                <td class="num">A$15.00</td><td class="mut">—</td>
+                <td><span class="badge paid">Settled</span></td>
+                <td><span class="badge sold">Completed</span></td>
+                <td><button class="btn sm" data-act="rate">Rate buyer</button></td>
+              </tr>
+              <tr>
+                <td class="mono">TX-2026-0731</td><td>USYD Hoodie</td>
+                <td>oscartest <span class="xs mut">(you)</span></td><td>l.zhang</td><td>Delivery</td>
+                <td class="num">A$25.00</td><td class="num">A$6.00</td>
+                <td><span class="badge failed">Refunded</span></td>
+                <td><span class="badge suspended">Suspended by admin</span></td>
+                <td><button class="btn sm" data-act="txdetail">View Details</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="note" style="margin-top:12px">A transaction record is written the moment a payment succeeds and
+        keeps both the payment status and the transaction status for buyer and seller.</div>
+    </div>
+
+    <div class="col" data-var="detail">
+      <button class="link" data-act="txback">← Back to transactions</button>
+      <div class="row" style="align-items:flex-start;gap:16px">
+        <div class="sec" style="flex:1 1 380px">
+          <div class="sec-h"><b>Transaction TX-2026-0912</b></div>
+          <div class="sec-b col">
+            <div class="row tight" style="align-items:flex-start">
+              <div class="ph" style="width:72px;height:60px"><span>IMG</span></div>
+              <div><div class="sm"><b>Engineering Mechanics: Dynamics (8th Ed)</b></div>
+                <div class="xs mut">Textbooks · Good</div></div>
+            </div>
+            <hr class="hr">
+            <dl class="kv">
+              <dt>Buyer</dt><dd>oscartest <span class="xs mut">(you)</span></dd>
+              <dt>Seller</dt><dd>m.okafor · 4.8 / 5</dd>
+              <dt>Trade method</dt><dd>Face-to-face — campus pickup</dd>
+              <dt>Product price</dt><dd class="num">A$45.00</dd>
+              <dt>Deposit paid</dt><dd class="num">A$9.00 · 02 Sep 2026</dd>
+              <dt>Balance on handover</dt><dd class="num">A$36.00</dd>
+              <dt>Delivery fee</dt><dd class="mut">Not applicable</dd>
+              <dt>Payment status</dt><dd><span class="badge paid">Deposit paid</span></dd>
+              <dt>Transaction status</dt><dd><span class="badge pending">Awaiting handover</span></dd>
+            </dl>
+          </div>
+        </div>
+
+        <div class="col" style="flex:1 1 300px;min-width:270px">
+          <div class="sec">
+            <div class="sec-h"><b>Timeline</b></div>
+            <div class="sec-b col" style="gap:8px">
+              <div class="sm">02 Sep · 14:31 — Deposit A$9.00 authorised <span class="badge paid">Paid</span></div>
+              <div class="sm">02 Sep · 14:31 — Product marked <span class="badge reserved">Reserved</span></div>
+              <div class="sm mut">— Awaiting handover confirmation from both parties</div>
+              <div class="sm mut">— Balance settled in person → status becomes Completed</div>
+            </div>
+          </div>
+          <div class="sec">
+            <div class="sec-h"><b>Actions</b></div>
+            <div class="sec-b col">
+              <button class="btn wide" data-act="markdone">Confirm handover complete</button>
+              <button class="btn wide" data-go="W6">Message the other party</button>
+              <button class="btn wide" data-go="W11">Report this transaction</button>
+              <button class="btn wide off" disabled>Rate m.okafor — available after completion</button>
+            </div>
+          </div>
+          <div class="note">Rating unlocks only once the transaction status is <b>Completed</b>, and only one
+            rating per participant per transaction.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W9">
+  <div data-nav="W9"></div>
+  <div class="wf-body col" style="max-width:800px;margin:0 auto">
+    <div class="spread"><h3>Saved products</h3>
+      <span class="sm mut mono" data-var="default">3 saved</span></div>
+
+    <div class="msg info" data-var="default"><span class="tagl">AUTO</span>
+      <span>Status shown here is read live from each listing, so a saved item that gets reserved or sold
+        updates without any action from you.</span></div>
+
+    <div class="col" data-var="default">
+      <div class="sec"><div class="sec-b row" style="align-items:center;gap:14px">
+        <div class="ph" style="width:96px;height:76px;flex:none"><span>IMG</span></div>
+        <div style="flex:1;min-width:180px">
+          <div><b>Engineering Mechanics: Dynamics (8th Ed)</b></div>
+          <div class="mono" style="font-size:16px;font-weight:600">A$45.00</div>
+          <div class="xs mut">Textbooks · Good · m.okafor 4.8 / 5</div>
+        </div>
+        <span class="badge available">Available</span>
+        <div class="col" style="gap:6px;flex:none">
+          <button class="btn sm" data-go="W4">View Product</button>
+          <button class="btn sm" data-act="unsave">Remove from Saved</button>
+        </div>
+      </div></div>
+
+      <div class="sec"><div class="sec-b row" style="align-items:center;gap:14px">
+        <div class="ph" style="width:96px;height:76px;flex:none"><span>IMG</span></div>
+        <div style="flex:1;min-width:180px">
+          <div><b>IKEA Study Desk 120cm</b></div>
+          <div class="mono" style="font-size:16px;font-weight:600">A$60.00</div>
+          <div class="xs mut">Furniture · Fair · l.zhang 4.1 / 5</div>
+        </div>
+        <span class="badge reserved">Reserved</span>
+        <div class="col" style="gap:6px;flex:none">
+          <button class="btn sm" data-go="W4">View Product</button>
+          <button class="btn sm" data-act="unsave">Remove from Saved</button>
+        </div>
+      </div></div>
+
+      <div class="sec"><div class="sec-b row" style="align-items:center;gap:14px">
+        <div class="ph" style="width:96px;height:76px;flex:none"><span>IMG</span></div>
+        <div style="flex:1;min-width:180px">
+          <div><b>Lab Coat (Size M)</b></div>
+          <div class="mono" style="font-size:16px;font-weight:600">A$15.00</div>
+          <div class="xs mut">Clothing · Like new · s.nguyen 3.9 / 5</div>
+        </div>
+        <span class="badge sold">Sold</span>
+        <div class="col" style="gap:6px;flex:none">
+          <button class="btn sm off" disabled>View Product — sold</button>
+          <button class="btn sm" data-act="unsave">Remove from Saved</button>
+        </div>
+      </div></div>
+    </div>
+
+    <div class="msg empty" data-var="empty">
+      Nothing saved yet.<br>
+      <span class="xs">Use <b>Save</b> on any product card or product page to keep it here.</span>
+      <div style="margin-top:12px"><button class="btn" data-go="W3">Browse products</button></div>
+    </div>
+
+    <div class="msg info guestonly"><span class="tagl">GUEST</span>
+      <span>Saved products belong to an account. Log in to use this page.</span></div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W10">
+  <div data-nav="W10"></div>
+  <div class="wf-body col">
+
+    <div class="sec">
+      <div class="sec-h"><b>Profile</b></div>
+      <div class="sec-b row" style="gap:16px;align-items:flex-start">
+        <div class="ph" style="width:82px;height:82px;flex:none"><span>AVATAR</span></div>
+
+        <div style="flex:1;min-width:250px" data-var="view">
+          <dl class="kv">
+            <dt>Username</dt><dd><b>oscartest</b></dd>
+            <dt>Educational email</dt><dd class="mono">oscartest@oscartest.com <span class="badge available">Verified</span></dd>
+            <dt>Display name</dt><dd>Oscar Test</dd>
+            <dt>Faculty / campus</dt><dd>Engineering · Camperdown</dd>
+            <dt>Preferred pickup</dt><dd>Engineering Precinct, Wed–Fri</dd>
+            <dt>Member since</dt><dd class="num">March 2026</dd>
+          </dl>
+        </div>
+        <div style="flex:1;min-width:250px" data-var="edit" >
+          <div class="col">
+            <div class="grid2">
+              <div class="field"><label>Display name</label><div class="inp filled">Oscar Test</div></div>
+              <div class="field"><label>Faculty / campus</label><div class="inp filled">Engineering · Camperdown</div></div>
+            </div>
+            <div class="field"><label>Preferred pickup area</label><div class="inp filled">Engineering Precinct, Wed–Fri</div></div>
+            <div class="field"><label>Username</label><div class="inp filled">oscartest</div></div>
+            <div class="field"><label>Educational email</label><div class="inp mut" style="background:var(--fill)">oscartest@oscartest.com — cannot be changed</div>
+              <div class="hint">The verified student address is the account identity.</div></div>
+            <div class="row tight"><button class="btn pri" data-act="saveprofile">Save changes</button>
+              <button class="btn" data-act="cancelprofile">Cancel</button></div>
+          </div>
+        </div>
+
+        <div class="col" style="flex:none;align-items:flex-end;gap:8px">
+          <div style="text-align:right">
+            <div class="mono" style="font-size:26px;font-weight:600">4.6</div>
+            <div class="stars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div>
+            <div class="xs mut">overall rating · 17 ratings</div>
+          </div>
+          <button class="btn" data-act="editprofile" data-var="view">Edit Profile</button>
+        </div>
+      </div>
+    </div>
+
+    <div data-tabs="w10">
+      <div class="tabs">
+        <button class="tab" data-panel="listings">My Listings</button>
+        <button class="tab" data-panel="txs">Transaction History</button>
+        <button class="tab" data-panel="ratings">Ratings</button>
+        <button class="tab" data-panel="reports">Reports</button>
+        <button class="tab" data-panel="appeals">Appeals</button>
+      </div>
+      <div class="sec" style="border-top:0;border-radius:0 0 2px 2px">
+
+        <div data-panel-id="listings">
+          <div class="sec-b spread" style="border-bottom:1px solid var(--hair)">
+            <span class="sm mut">3 listings · 1 reserved</span>
+            <button class="btn pri sm" data-go="W5">+ New listing</button>
+          </div>
+          <div class="scrollx"><table class="wt">
+            <thead><tr><th></th><th>Product</th><th>Price</th><th>Status</th><th>Views</th><th>Actions</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="ph" style="width:44px;height:34px"></div></td>
+                <td><b>Engineering Mechanics (8th Ed)</b><div class="xs mut">Textbooks · Good</div></td>
+                <td class="num">A$45.00</td>
+                <td><span class="badge reserved">Reserved</span></td><td class="num">128</td>
+                <td class="row tight">
+                  <button class="btn sm" data-go="W5">Edit</button>
+                  <div class="selwrap" style="width:118px"><select class="wctl" style="min-height:26px;padding:3px 7px;font-size:11.5px">
+                    <option>Reserved</option><option>Available</option><option>Sold</option></select></div>
+                  <button class="btn sm" data-act="delist">Delete</button>
+                </td>
+              </tr>
+              <tr>
+                <td><div class="ph" style="width:44px;height:34px"></div></td>
+                <td><b>Circuit Analysis Notes (printed)</b><div class="xs mut">Textbooks · Good</div></td>
+                <td class="num">A$10.00</td>
+                <td><span class="badge available">Available</span></td><td class="num">41</td>
+                <td class="row tight">
+                  <button class="btn sm" data-go="W5">Edit</button>
+                  <div class="selwrap" style="width:118px"><select class="wctl" style="min-height:26px;padding:3px 7px;font-size:11.5px">
+                    <option>Available</option><option>Reserved</option><option>Sold</option></select></div>
+                  <button class="btn sm" data-act="delist">Delete</button>
+                </td>
+              </tr>
+              <tr>
+                <td><div class="ph" style="width:44px;height:34px"></div></td>
+                <td><b>Lab Coat (Size M)</b><div class="xs mut">Clothing · Like new</div></td>
+                <td class="num">A$15.00</td>
+                <td><span class="badge sold">Sold</span></td><td class="num">76</td>
+                <td class="row tight">
+                  <button class="btn sm off" disabled>Edit</button>
+                  <div class="selwrap" style="width:118px"><select class="wctl" style="min-height:26px;padding:3px 7px;font-size:11.5px" disabled>
+                    <option>Sold</option></select></div>
+                  <button class="btn sm" data-act="delist">Delete</button>
+                </td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+
+        <div data-panel-id="txs" hidden>
+          <div class="scrollx"><table class="wt">
+            <thead><tr><th>Ref</th><th>Product</th><th>Role</th><th>Method</th><th>Total</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr><td class="mono">TX-2026-0912</td><td>Engineering Mechanics (8th Ed)</td><td>Buyer</td><td>Face-to-face</td><td class="num">A$45.00</td><td><span class="badge pending">Awaiting handover</span></td><td><button class="btn sm" data-go="W8">View</button></td></tr>
+              <tr><td class="mono">TX-2026-0844</td><td>Casio FX-991 Calculator</td><td>Buyer</td><td>Face-to-face</td><td class="num">A$22.00</td><td><span class="badge sold">Completed</span></td><td><button class="btn sm" data-go="W8">View</button></td></tr>
+              <tr><td class="mono">TX-2026-0790</td><td>Lab Coat (Size M)</td><td>Seller</td><td>Face-to-face</td><td class="num">A$15.00</td><td><span class="badge sold">Completed</span></td><td><button class="btn sm" data-go="W8">View</button></td></tr>
+            </tbody>
+          </table></div>
+          <div class="sec-b"><div class="note">Same records as the Transactions page, scoped to this account, buyer and seller
+            roles combined.</div></div>
+        </div>
+
+        <div data-panel-id="ratings" hidden>
+          <div class="sec-b col">
+            <div class="row" style="gap:24px;align-items:center">
+              <div style="text-align:center">
+                <div class="mono" style="font-size:34px;font-weight:600">4.6</div>
+                <div class="stars big"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div>
+                <div class="xs mut">17 ratings</div>
+              </div>
+              <div class="col" style="gap:4px;flex:1;min-width:200px">
+                <div class="row tight sm"><span class="mono" style="width:16px">5</span><div style="flex:1;height:10px;border:1px solid var(--line)"><div style="width:70%;height:100%;background:var(--ink)"></div></div><span class="mono xs">12</span></div>
+                <div class="row tight sm"><span class="mono" style="width:16px">4</span><div style="flex:1;height:10px;border:1px solid var(--line)"><div style="width:23%;height:100%;background:var(--ink)"></div></div><span class="mono xs">4</span></div>
+                <div class="row tight sm"><span class="mono" style="width:16px">3</span><div style="flex:1;height:10px;border:1px solid var(--line)"><div style="width:6%;height:100%;background:var(--ink)"></div></div><span class="mono xs">1</span></div>
+                <div class="row tight sm"><span class="mono" style="width:16px">2</span><div style="flex:1;height:10px;border:1px solid var(--line)"></div><span class="mono xs">0</span></div>
+                <div class="row tight sm"><span class="mono" style="width:16px">1</span><div style="flex:1;height:10px;border:1px solid var(--line)"></div><span class="mono xs">0</span></div>
+              </div>
+            </div>
+            <hr class="hr">
+            <div class="sm"><b>k.brown</b> · 5 / 5 · TX-2026-0844 <span class="xs mut">— fast reply, met on time</span></div>
+            <div class="sm"><b>s.nguyen</b> · 4 / 5 · TX-2026-0790 <span class="xs mut">— item as described</span></div>
+            <div class="sm"><b>l.zhang</b> · 5 / 5 · TX-2026-0688 <span class="xs mut">— easy handover</span></div>
+          </div>
+        </div>
+
+        <div data-panel-id="reports" hidden>
+          <div class="scrollx"><table class="wt">
+            <thead><tr><th>Reference</th><th>Target</th><th>Type</th><th>Reason</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr><td class="mono">RP-2026-0311</td><td>USYD Hoodie (TX-2026-0731)</td><td>Transaction</td><td>Item never delivered</td><td class="num">28 Aug 2026</td><td><span class="badge sold">Resolved — refunded</span></td><td><button class="btn sm" data-go="W11">View</button></td></tr>
+              <tr><td class="mono">RP-2026-0347</td><td>"Free iPhone giveaway" listing</td><td>Product</td><td>Prohibited / scam listing</td><td class="num">01 Sep 2026</td><td><span class="badge pending">Under review</span></td><td><button class="btn sm" data-go="W11">View</button></td></tr>
+            </tbody>
+          </table></div>
+          <div class="sec-b"><button class="btn" data-go="W11">Submit a new report</button></div>
+        </div>
+
+        <div data-panel-id="appeals" hidden>
+          <div class="scrollx"><table class="wt">
+            <thead><tr><th>Reference</th><th>Decision appealed</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr><td class="mono">AP-2026-0044</td><td>Listing "Mini Fridge 45L" removed by admin</td><td class="num">30 Aug 2026</td><td><span class="badge pending">Under review</span></td><td><button class="btn sm" data-go="W11">View</button></td></tr>
+              <tr><td class="mono">AP-2026-0021</td><td>7-day account suspension</td><td class="num">14 Aug 2026</td><td><span class="badge available">Approved — lifted</span></td><td><button class="btn sm" data-go="W11">View</button></td></tr>
+            </tbody>
+          </table></div>
+          <div class="sec-b"><button class="btn" data-go="W11">Submit an appeal</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W11">
+  <div data-nav="W11"></div>
+  <div class="wf-body col" style="max-width:760px;margin:0 auto">
+
+    <div class="sec" data-var="report">
+      <div class="sec-h"><b>Submit a report</b></div>
+      <div class="sec-b col">
+        <div class="field"><label>Report target</label>
+          <div class="inp filled">Engineering Mechanics: Dynamics (8th Ed) — listing #1042</div>
+          <div class="hint">Pre-filled from the page the report was opened from.</div>
+        </div>
+        <div class="field"><label>Report type</label>
+          <div class="row" style="gap:16px">
+            <label class="check radio on"><i></i> Product</label>
+            <label class="check radio"><i></i> Transaction</label>
+          </div>
+        </div>
+        <div class="field"><label>Reason</label>
+          <div class="inp sel filled">Item not as described</div>
+          <div class="hint">Prohibited item · Counterfeit · Item not as described · Item never delivered ·
+            Harassment · Payment dispute · Other</div>
+        </div>
+        <div class="field"><label>Description</label>
+          <div class="inp area filled">The listing says "no damage" but pages 40–95 are water damaged. Seller stopped replying after the deposit.</div>
+        </div>
+        <div class="field"><label>Evidence (optional)</label>
+          <div class="row tight"><div class="ph" style="width:80px;height:64px"><span>UPLOAD</span></div></div>
+        </div>
+        <div class="row tight">
+          <button class="btn pri" data-act="submitreport">Submit Report</button>
+          <button class="btn" data-go="W4">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="col" data-var="status">
+      <div class="msg ok"><span class="tagl">SUBMITTED</span>
+        <span>Report <b class="mono">RP-2026-0352</b> received. An administrator will review it —
+          you can follow its status here and in <b>Profile → Reports</b>.</span></div>
+      <div class="sec">
+        <div class="sec-h"><b>Report status</b></div>
+        <div class="sec-b col">
+          <dl class="kv">
+            <dt>Reference</dt><dd class="mono">RP-2026-0352</dd>
+            <dt>Target</dt><dd>Listing #1042 — Engineering Mechanics (8th Ed)</dd>
+            <dt>Type</dt><dd>Product</dd>
+            <dt>Reason</dt><dd>Item not as described</dd>
+            <dt>Submitted</dt><dd class="num">03 Sep 2026, 16:04</dd>
+            <dt>Status</dt><dd><span class="badge pending">Under review</span></dd>
+          </dl>
+          <hr class="hr">
+          <div class="sm"><b>History</b></div>
+          <div class="sm mut">03 Sep 16:04 — Submitted by oscartest</div>
+          <div class="sm mut">03 Sep 16:40 — Assigned to moderator queue</div>
+          <div class="sm mut">— Awaiting administrative decision</div>
+        </div>
+      </div>
+      <div class="note">If the decision goes against you, an <b>appeal</b> can be raised against it.</div>
+      <div class="row tight"><button class="btn" data-act="toappeal">Appeal a decision</button>
+        <button class="btn" data-go="W10">Back to profile</button></div>
+    </div>
+
+    <div class="sec" data-var="appeal">
+      <div class="sec-h"><b>Submit an appeal</b></div>
+      <div class="sec-b col">
+        <div class="field"><label>Administrative decision being appealed</label>
+          <div class="inp sel filled">30 Aug 2026 — Listing "Mini Fridge 45L" removed (report RP-2026-0298)</div>
+          <div class="hint">Only decisions taken against your own account or listings are selectable.</div>
+        </div>
+        <div class="field"><label>Appeal reason</label>
+          <div class="inp sel filled">Listing was removed in error</div>
+          <div class="hint">Removed in error · Not my account activity · Evidence was misread ·
+            Penalty disproportionate · Other</div>
+        </div>
+        <div class="field"><label>Additional explanation</label>
+          <div class="inp area filled">The fridge is a personal item bought in 2024, not a commercial appliance. Receipt attached. The report described a different listing.</div>
+        </div>
+        <div class="field"><label>Supporting evidence (optional)</label>
+          <div class="row tight"><div class="ph" style="width:80px;height:64px"><span>UPLOAD</span></div></div>
+        </div>
+        <div class="row tight">
+          <button class="btn pri" data-act="submitappeal">Submit Appeal</button>
+          <button class="btn" data-act="toreportstatus">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="col" data-var="appealed">
+      <div class="msg ok"><span class="tagl">SUBMITTED</span>
+        <span>Appeal <b class="mono">AP-2026-0051</b> received.</span></div>
+      <div class="sec"><div class="sec-b">
+        <dl class="kv">
+          <dt>Reference</dt><dd class="mono">AP-2026-0051</dd>
+          <dt>Decision appealed</dt><dd>Listing "Mini Fridge 45L" removed — 30 Aug 2026</dd>
+          <dt>Submitted</dt><dd class="num">03 Sep 2026, 16:12</dd>
+          <dt>Status</dt><dd><span class="badge pending">Under review</span></dd>
+          <dt>Reviewed by</dt><dd class="mut">Pending — administrator</dd>
+        </dl>
+      </div></div>
+      <div class="row tight"><button class="btn" data-go="W10">Back to profile</button>
+        <button class="btn" data-go="W12">See the admin side</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W12">
+  <div data-nav="W12"></div>
+  <div class="wf-body col">
+
+    <div class="msg error adminonly-warn"><span class="tagl">403</span>
+      <span>Administrator access only. This account does not hold the administrator role, so the dashboard
+        and every moderation action are unavailable.
+        <button class="link" data-act="beadmin" style="margin-left:6px">Switch to the Admin account</button></span></div>
+
+    <div class="adminpanel col">
+      <div class="spread">
+        <h3>Administrator dashboard</h3>
+        <span class="sm mut mono">signed in as <b>oscartest.admin</b></span>
+      </div>
+
+      <div class="grid4">
+        <div class="sec"><div class="sec-b"><div class="xs mut mono">OPEN REPORTS</div><div class="mono" style="font-size:24px;font-weight:600">7</div></div></div>
+        <div class="sec"><div class="sec-b"><div class="xs mut mono">PENDING APPEALS</div><div class="mono" style="font-size:24px;font-weight:600">3</div></div></div>
+        <div class="sec"><div class="sec-b"><div class="xs mut mono">SUSPENDED USERS</div><div class="mono" style="font-size:24px;font-weight:600">2</div></div></div>
+        <div class="sec"><div class="sec-b"><div class="xs mut mono">SUSPENDED TXNS</div><div class="mono" style="font-size:24px;font-weight:600">1</div></div></div>
+      </div>
+
+      <div class="col" data-var="reports">
+        <div class="tabs">
+          <button class="tab" aria-selected="true">Reports</button>
+          <button class="tab" data-act="adminappeals">Appeals</button>
+        </div>
+        <div class="sec" style="border-top:0;border-radius:0 0 2px 2px">
+          <div class="sec-b spread" style="border-bottom:1px solid var(--hair)">
+            <div class="row tight">
+              <div class="selwrap" style="width:150px"><select class="wctl"><option>All statuses</option><option>Open</option><option>Under review</option><option>Resolved</option></select></div>
+              <div class="selwrap" style="width:150px"><select class="wctl"><option>All types</option><option>Product</option><option>Transaction</option></select></div>
+            </div>
+            <span class="sm mut mono">7 open</span>
+          </div>
+          <div class="scrollx"><table class="wt">
+            <thead><tr><th>Report ID</th><th>Reported item</th><th>Type</th><th>Reporting user</th><th>Reason</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr><td class="mono">RP-2026-0352</td><td>Listing #1042 — Engineering Mechanics (8th Ed)</td><td>Product</td><td>oscartest</td><td>Item not as described</td><td><span class="badge pending">Under review</span></td><td><button class="btn sm" data-act="repdetail">View Details</button></td></tr>
+              <tr><td class="mono">RP-2026-0347</td><td>Listing #1099 — "Free iPhone giveaway"</td><td>Product</td><td>oscartest</td><td>Prohibited / scam listing</td><td><span class="badge pending">Open</span></td><td><button class="btn sm" data-act="repdetail">View Details</button></td></tr>
+              <tr><td class="mono">RP-2026-0339</td><td>TX-2026-0731 — USYD Hoodie</td><td>Transaction</td><td>l.zhang</td><td>Payment dispute</td><td><span class="badge suspended">Escalated</span></td><td><button class="btn sm" data-act="repdetail">View Details</button></td></tr>
+              <tr><td class="mono">RP-2026-0311</td><td>TX-2026-0731 — USYD Hoodie</td><td>Transaction</td><td>oscartest</td><td>Item never delivered</td><td><span class="badge sold">Resolved</span></td><td><button class="btn sm" data-act="repdetail">View Details</button></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="col" data-var="repdetail acted">
+        <button class="link" data-act="adminreports">← Back to reports</button>
+        <div class="row" style="align-items:flex-start;gap:16px">
+          <div class="sec" style="flex:1 1 380px">
+            <div class="sec-h"><b>Report RP-2026-0352</b></div>
+            <div class="sec-b col">
+              <dl class="kv">
+                <dt>Type</dt><dd>Product</dd>
+                <dt>Reported item</dt><dd>Listing #1042 — Engineering Mechanics (8th Ed)
+                  <button class="link" data-go="W4" style="margin-left:6px">Open listing</button></dd>
+                <dt>Listing owner</dt><dd>m.okafor · 4.8 / 5 · 3 prior reports</dd>
+                <dt>Reporting user</dt><dd>oscartest · 4.6 / 5</dd>
+                <dt>Reason</dt><dd>Item not as described</dd>
+                <dt>Submitted</dt><dd class="num">03 Sep 2026, 16:04</dd>
+                <dt>Status</dt><dd><span class="badge pending" data-var="repdetail">Under review</span>
+                  <span class="badge sold" data-var="acted">Resolved</span></dd>
+              </dl>
+              <hr class="hr">
+              <div class="sm"><b>Reporter's description</b></div>
+              <div class="sm mut">The listing says "no damage" but pages 40–95 are water damaged. Seller stopped
+                replying after the deposit.</div>
+              <div class="row tight"><div class="ph" style="width:76px;height:60px"><span>EVIDENCE</span></div></div>
+            </div>
+          </div>
+
+          <div class="col" style="flex:1 1 300px;min-width:280px">
+            <div class="sec">
+              <div class="sec-h"><b>Administrative actions</b></div>
+              <div class="sec-b col" data-var="repdetail">
+                <button class="btn wide" data-act="adminact">Remove Product</button>
+                <button class="btn wide" data-act="adminact">Suspend User — m.okafor</button>
+                <button class="btn wide" data-act="adminact">Suspend Transaction</button>
+                <hr class="hr">
+                <div class="field"><label>Decision note (sent to both users)</label>
+                  <div class="inp area">Explain the outcome…</div></div>
+                <button class="btn pri wide" data-act="adminact">Resolve Report</button>
+                <button class="btn wide" data-act="adminreports">Dismiss — no action</button>
+              </div>
+              <div class="sec-b col" data-var="acted">
+                <div class="msg ok"><span class="tagl">DONE</span>
+                  <span>Product removed and report resolved.</span></div>
+                <dl class="kv">
+                  <dt>Listing #1042</dt><dd><span class="badge suspended">Removed</span></dd>
+                  <dt>Seller m.okafor</dt><dd><span class="badge suspended">Suspended 7 days</span></dd>
+                  <dt>TX-2026-0912</dt><dd><span class="badge suspended">Suspended — refund queued</span></dd>
+                  <dt>Report</dt><dd><span class="badge sold">Resolved</span></dd>
+                </dl>
+                <div class="note">Both users are notified and the affected user may raise an
+                  <b>appeal</b> against this decision.</div>
+                <button class="btn wide" data-act="adminreports">Back to reports</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col" data-var="appeals">
+        <div class="tabs">
+          <button class="tab" data-act="adminreports">Reports</button>
+          <button class="tab" aria-selected="true">Appeals</button>
+        </div>
+        <div class="sec" style="border-top:0;border-radius:0 0 2px 2px">
+          <div class="scrollx"><table class="wt">
+            <thead><tr><th>Appeal ID</th><th>User</th><th>Related decision</th><th>Reason</th><th>Submitted</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <tr><td class="mono">AP-2026-0051</td><td>oscartest</td><td>Listing "Mini Fridge 45L" removed</td><td>Listing was removed in error</td><td class="num">03 Sep 2026</td><td><span class="badge pending">Under review</span></td><td><button class="btn sm" data-act="appdetail">View Details</button></td></tr>
+              <tr><td class="mono">AP-2026-0044</td><td>m.okafor</td><td>7-day account suspension</td><td>Penalty disproportionate</td><td class="num">30 Aug 2026</td><td><span class="badge pending">Under review</span></td><td><button class="btn sm" data-act="appdetail">View Details</button></td></tr>
+              <tr><td class="mono">AP-2026-0021</td><td>s.nguyen</td><td>Transaction TX-2026-0688 suspended</td><td>Not my account activity</td><td class="num">14 Aug 2026</td><td><span class="badge available">Approved</span></td><td><button class="btn sm" data-act="appdetail">View Details</button></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="col" data-var="appdetail appacted">
+        <button class="link" data-act="adminappeals">← Back to appeals</button>
+        <div class="row" style="align-items:flex-start;gap:16px">
+          <div class="sec" style="flex:1 1 380px">
+            <div class="sec-h"><b>Appeal AP-2026-0051</b></div>
+            <div class="sec-b col">
+              <dl class="kv">
+                <dt>User</dt><dd>oscartest · 4.6 / 5</dd>
+                <dt>Related decision</dt><dd>Listing "Mini Fridge 45L" removed on 30 Aug 2026
+                  <div class="xs mut">Origin: report RP-2026-0298 — Prohibited item</div></dd>
+                <dt>Appeal reason</dt><dd>Listing was removed in error</dd>
+                <dt>Submitted</dt><dd class="num">03 Sep 2026, 16:12</dd>
+                <dt>Status</dt><dd><span class="badge pending" data-var="appdetail">Under review</span>
+                  <span class="badge available" data-var="appacted">Approved</span></dd>
+              </dl>
+              <hr class="hr">
+              <div class="sm"><b>User's explanation</b></div>
+              <div class="sm mut">The fridge is a personal item bought in 2024, not a commercial appliance.
+                Receipt attached. The report described a different listing.</div>
+              <div class="row tight"><div class="ph" style="width:76px;height:60px"><span>RECEIPT</span></div></div>
+            </div>
+          </div>
+          <div class="col" style="flex:1 1 300px;min-width:280px">
+            <div class="sec">
+              <div class="sec-h"><b>Decision</b></div>
+              <div class="sec-b col" data-var="appdetail">
+                <div class="field"><label>Decision note (sent to the user)</label>
+                  <div class="inp area">Explain the outcome…</div></div>
+                <button class="btn pri wide" data-act="appact">Approve Appeal — restore listing</button>
+                <button class="btn wide" data-act="appact">Reject Appeal — decision stands</button>
+              </div>
+              <div class="sec-b col" data-var="appacted">
+                <div class="msg ok"><span class="tagl">APPROVED</span>
+                  <span>Appeal approved. The listing has been restored and the strike removed from the
+                    user's record.</span></div>
+                <dl class="kv">
+                  <dt>Listing "Mini Fridge 45L"</dt><dd><span class="badge available">Available</span></dd>
+                  <dt>Appeal</dt><dd><span class="badge available">Approved</span></dd>
+                  <dt>User notified</dt><dd class="num">03 Sep 2026, 17:02</dd>
+                </dl>
+                <button class="btn wide" data-act="adminappeals">Back to appeals</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="W13">
+  <div data-nav="W8"></div>
+  <div class="wf-body modal-wrap">
+
+    <div class="col" style="opacity:.9">
+      <h3>Transaction TX-2026-0844 <span class="badge sold">Completed</span></h3>
+      <div class="sec"><div class="sec-b">
+        <dl class="kv">
+          <dt>Product</dt><dd>Casio FX-991 Scientific Calculator</dd>
+          <dt>Buyer</dt><dd>oscartest <span class="xs mut">(you)</span></dd>
+          <dt>Seller</dt><dd>k.brown</dd>
+          <dt>Trade method</dt><dd>Face-to-face — deposit A$4.40 + A$17.60 on handover</dd>
+          <dt>Payment status</dt><dd><span class="badge paid">Settled</span></dd>
+          <dt>Transaction status</dt><dd><span class="badge sold">Completed</span></dd>
+        </dl>
+        <hr class="hr">
+        <div class="row tight">
+          <button class="btn pri" data-act="openrating" data-var="summary">Rate k.brown</button>
+          <button class="btn" data-go="W11">Report transaction</button>
+        </div>
+      </div></div>
+
+      <div class="sec">
+        <div class="sec-h"><b>Overall rating — shown on every profile and product page</b></div>
+        <div class="sec-b row" style="gap:24px;align-items:center;flex-wrap:wrap">
+          <div class="row tight" style="align-items:center">
+            <div class="ph" style="width:44px;height:44px"></div>
+            <div><div class="sm"><b>k.brown</b></div>
+              <div class="xs mut">seller · 31 completed transactions</div></div>
+          </div>
+          <div style="text-align:center">
+            <div class="mono" style="font-size:30px;font-weight:600">4.9</div>
+            <div class="stars big"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+            <div class="xs mut">29 ratings</div>
+          </div>
+          <div class="note" style="flex:1;min-width:220px">Overall rating = mean of all ratings received,
+            recalculated on each new rating. It appears on browse cards, the product
+            page seller block and the user profile.</div>
+        </div>
+      </div>
+    </div>
+
+    <div data-var="dialog submitted already">
+      <div class="scrim"></div>
+      <div class="modal">
+        <div class="modal-h">
+          <b>Rate this transaction</b>
+          <button class="link" data-act="closerating">Close</button>
+        </div>
+
+        <div class="modal-b" data-var="dialog">
+          <div class="msg info"><span class="tagl">WHEN</span>
+            <span>This dialog is reachable only once the transaction status is <b>Completed</b>.</span></div>
+          <div class="row tight" style="align-items:center">
+            <div class="ph" style="width:40px;height:40px"></div>
+            <div><div class="sm">You are rating <b>k.brown</b></div>
+              <div class="xs mut">Seller · TX-2026-0844 · Casio FX-991 Calculator</div></div>
+          </div>
+          <div class="field"><label>Your rating (1–5)</label>
+            <div class="row tight" style="align-items:center">
+              <div class="stars big" id="rateStars" role="radiogroup" aria-label="Rating out of 5">
+                <i data-v="1"></i><i data-v="2"></i><i data-v="3"></i><i data-v="4"></i><i data-v="5"></i>
+              </div>
+              <span class="mono sm" id="rateVal">— / 5</span>
+            </div>
+          </div>
+          <div class="field"><label>Comment (optional)</label><div class="inp area">Was the item as described? Was the handover smooth?</div></div>
+          <div class="note"><b>One rating only.</b> Each participant may submit a single rating per completed
+            transaction, and it cannot be changed once submitted.</div>
+          <div class="row tight">
+            <button class="btn pri" data-act="submitrating">Submit Rating</button>
+            <button class="btn" data-act="closerating">Not now</button>
+          </div>
+        </div>
+
+        <div class="modal-b" data-var="submitted">
+          <div class="msg ok"><span class="tagl">SUBMITTED</span>
+            <span>Your rating of <b>5 / 5</b> for <b>k.brown</b> has been recorded and added to their
+              overall rating.</span></div>
+          <div class="note">This transaction is now marked as rated by you. The rating cannot be submitted
+            again or edited.</div>
+          <button class="btn wide" data-act="closerating">Done</button>
+        </div>
+
+        <div class="modal-b" data-var="already">
+          <div class="msg error"><span class="tagl">BLOCKED</span>
+            <span>You have already rated <b>k.brown</b> for TX-2026-0844 on 20 Aug 2026.
+              Only one rating may be submitted per completed transaction.</span></div>
+          <dl class="kv">
+            <dt>Your rating</dt><dd><span class="stars"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span> 5 / 5</dd>
+            <dt>Submitted</dt><dd class="num">20 Aug 2026</dd>
+          </dl>
+          <button class="btn wide" data-act="closerating">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wf" data-screen="FM">
+  <div class="wf-body col">
+    <div>
+      <h3>Prototype navigation flows</h3>
+      <p class="sm mut" style="max-width:66ch;margin:4px 0 0">Every node below is clickable and opens the
+        screen in the state that flow reaches. Ten flows cover the demonstrable paths through the system.</p>
+    </div>
+    <div class="sec"><div class="flow">
+
+      <div class="flowrow"><span class="flowno">F1</span>
+        <button class="node" data-go="W1" data-state="default">Registration</button><span class="arrow">→</span>
+        <button class="node" data-go="W1" data-state="success">Email verification</button><span class="arrow">→</span>
+        <button class="node" data-go="W2" data-state="verified">Login</button><span class="arrow">→</span>
+        <button class="node" data-go="W3">Product Browse</button></div>
+
+      <div class="flowrow"><span class="flowno">F2</span>
+        <button class="node" data-go="W3">Browse</button><span class="arrow">→</span>
+        <button class="node" data-go="W4" data-state="buyer">Product Detail</button><span class="arrow">→</span>
+        <button class="node" data-go="W7" data-state="select">Checkout / Reserve</button><span class="arrow">→</span>
+        <button class="node" data-go="W8" data-state="detail">Transaction</button></div>
+
+      <div class="flowrow"><span class="flowno">F3</span>
+        <button class="node" data-go="W4" data-state="buyer">Product Detail</button><span class="arrow">→</span>
+        <button class="node" data-go="W6">Contact Seller → Messages</button></div>
+
+      <div class="flowrow"><span class="flowno">F4</span>
+        <button class="node" data-go="W4" data-state="buyer">Product Detail</button><span class="arrow">→</span>
+        <button class="node" data-go="W9" data-state="default">Save → Saved Products</button></div>
+
+      <div class="flowrow"><span class="flowno">F5</span>
+        <button class="node" data-go="W3">Browse</button><span class="arrow">→</span>
+        <button class="node" data-go="W5" data-state="create">Create Product</button><span class="arrow">→</span>
+        <button class="node" data-go="W4" data-state="owner">Product Detail (owner)</button></div>
+
+      <div class="flowrow"><span class="flowno">F6</span>
+        <button class="node" data-go="W10" data-state="view">Profile</button><span class="arrow">→</span>
+        <button class="node" data-go="W10" data-state="view">My Listings</button><span class="arrow">→</span>
+        <button class="node" data-go="W5" data-state="edit">Edit Product</button></div>
+
+      <div class="flowrow"><span class="flowno">F7</span>
+        <button class="node" data-go="W8" data-state="detail">Transaction</button><span class="arrow">→</span>
+        <button class="node" data-go="W11" data-state="report">Report Transaction</button><span class="arrow">→</span>
+        <button class="node" data-go="W11" data-state="status">Report Status</button></div>
+
+      <div class="flowrow"><span class="flowno">F8</span>
+        <button class="node" data-go="W13" data-state="summary">Completed Transaction</button><span class="arrow">→</span>
+        <button class="node" data-go="W13" data-state="dialog">Rating</button><span class="arrow">→</span>
+        <button class="node" data-go="W13" data-state="submitted">Rating recorded</button></div>
+
+      <div class="flowrow"><span class="flowno">F9</span>
+        <button class="node" data-go="W12" data-state="reports">Admin Dashboard</button><span class="arrow">→</span>
+        <button class="node" data-go="W12" data-state="repdetail">Report Detail</button><span class="arrow">→</span>
+        <button class="node" data-go="W12" data-state="acted">Administrative Action</button></div>
+
+      <div class="flowrow"><span class="flowno">F10</span>
+        <button class="node" data-go="W12" data-state="appeals">Admin Dashboard</button><span class="arrow">→</span>
+        <button class="node" data-go="W12" data-state="appdetail">Appeal Detail</button><span class="arrow">→</span>
+        <button class="node" data-go="W12" data-state="appacted">Approve / Reject</button></div>
+
+    </div></div>
+
+    <div class="row" style="gap:12px">
+      <div class="sec" style="flex:1 1 300px"><div class="sec-h"><b>Status vocabulary</b></div>
+        <div class="sec-b col" style="gap:9px">
+          <div class="row tight" style="align-items:center"><span class="badge available">Available</span><span class="sm mut">listed, open to offers</span></div>
+          <div class="row tight" style="align-items:center"><span class="badge reserved">Reserved</span><span class="sm mut">deposit paid, buying disabled</span></div>
+          <div class="row tight" style="align-items:center"><span class="badge sold">Sold</span><span class="sm mut">handover complete</span></div>
+          <div class="row tight" style="align-items:center"><span class="badge suspended">Suspended</span><span class="sm mut">frozen by an administrator</span></div>
+          <div class="row tight" style="align-items:center"><span class="badge failed">Failed</span><span class="sm mut">payment declined, nothing charged</span></div>
+          <div class="note">Status is encoded by outline, dash and fill — never by colour — so the wireframes
+            stay readable in pure grayscale.</div>
+        </div>
+      </div>
+      <div class="sec" style="flex:1 1 300px"><div class="sec-h"><b>How to demonstrate</b></div>
+        <div class="sec-b col" style="gap:8px">
+          <div class="sm"><b>1.</b> Pick a screen in the left rail.</div>
+          <div class="sm"><b>2.</b> Use <b>Screen state</b> (top right) to step through error, empty, reserved,
+            sold, suspended and payment states.</div>
+          <div class="sm"><b>3.</b> Use <b>Signed in as</b> to switch between Guest, Student and Admin —
+            the navigation and the available actions change with the role.</div>
+          <div class="sm"><b>4.</b> Filters on <b>Product Browse</b> are live: type a keyword, choose a
+            category and apply.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+        </div>      </div>    </div>  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<style>[hidden]{display:none!important}img{max-width:100%}</style>
+
+<script>
+(function(){
+  "use strict";
+  var $  = function(s,r){return (r||document).querySelector(s)};
+  var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+
+  var SCREENS = {
+    W1:{t:"Registration Page", u:"/register",
+        d:"Account creation restricted to verified educational email addresses, with inline validation and an email-verification step before the account becomes usable.",
+        st:[["default","Valid form"],["errors","Validation errors"],["success","Registered + verify"]]},
+    W2:{t:"Login Page", u:"/login",
+        d:"Sign in with email or username. A failed attempt shows an invalid-credentials error; a successful one lands on Product Browse.",
+        st:[["default","Default"],["errors","Invalid credentials"],["verified","After verification"]]},
+    W3:{t:"Product Browse / Home", u:"/products",
+        d:"The marketplace home. Search, category, condition and price filters are live — change them and apply to see the result set and the empty state change.",
+        st:null},
+    W4:{t:"Product Detail Page", u:"/products/1042",
+        d:"Full listing view. Buyer actions are replaced by management actions when the viewer owns the listing, and Buy / Reserve is disabled once the item is reserved or sold.",
+        st:[["buyer","Buyer · available"],["reserved","Reserved"],["sold","Sold"],["owner","Owner view"],["owner-deleted","Deleted"]]},
+    W5:{t:"Create / Edit Listing", u:"/products/new",
+        d:"One form serves both create and edit. Trade methods chosen here decide what the buyer can select at checkout.",
+        st:[["create","Create"],["edit","Edit · pre-filled"],["errors","Missing fields"]]},
+    W6:{t:"Messages", u:"/messages",
+        d:"Per-listing threads between one buyer and one seller. Anyone who is not a participant is refused access.",
+        st:[["default","Thread open"],["empty","No conversations"],["denied","Not a participant"]]},
+    W7:{t:"Checkout / Reservation", u:"/checkout/1042",
+        d:"Five-step payment sequence. Face-to-face takes a 20% deposit and reserves the item; delivery takes price plus delivery fee in full.",
+        st:[["select","1 · Select method"],["f2f","Face-to-face"],["delivery","Delivery"],["success","Payment success"],["failed","Payment failed"]]},
+    W8:{t:"Transactions", u:"/transactions",
+        d:"Active and completed transactions for both buying and selling roles, with payment status, transaction status and the detail view that carries reporting and rating.",
+        st:[["active","Active"],["completed","Completed"],["detail","Transaction detail"]]},
+    W9:{t:"Saved Products", u:"/saved",
+        d:"Saved listings read their status live from the listing itself, so reserved and sold items update without user action.",
+        st:[["default","Saved items"],["empty","Empty"]]},
+    W10:{t:"User Profile", u:"/profile/oscartest",
+        d:"Account details, overall rating and five tabs: listings, transaction history, ratings received, reports raised and appeals lodged.",
+        st:[["view","View"],["edit","Edit profile"]]},
+    W11:{t:"Report and Appeal", u:"/reports/new",
+        d:"Report a product or a transaction, follow the report's status, and appeal an administrative decision taken against you.",
+        st:[["report","Report form"],["status","Report status"],["appeal","Appeal form"],["appealed","Appeal submitted"]]},
+    W12:{t:"Admin Dashboard", u:"/admin",
+        d:"Administrator-only moderation queue. Reports lead to removal, suspension or resolution; appeals are approved or rejected.",
+        st:[["reports","Reports"],["repdetail","Report detail"],["acted","Action taken"],["appeals","Appeals"],["appdetail","Appeal detail"],["appacted","Appeal decided"]]},
+    W13:{t:"Rating Interface", u:"/transactions/TX-2026-0844",
+        d:"Rating is reachable only from a completed transaction, accepts 1–5, and may be submitted once per participant per transaction.",
+        st:[["summary","Completed transaction"],["dialog","Rating dialog"],["submitted","Rating submitted"],["already","Already rated"]]},
+    FM:{t:"Navigation Flows", u:"/_flows",
+        d:"The ten flows this prototype demonstrates, plus the shared status vocabulary used across every screen.",
+        st:null}
+  };
+
+  var current = "W1", states = {};
+  Object.keys(SCREENS).forEach(function(k){ if(SCREENS[k].st) states[k] = SCREENS[k].st[0][0]; });
+
+  var NAVMAP = {W4:"W3", W7:"W3", W11:"W10", W12:"", W13:"W8"};
+  function navHTML(active){
+    var links = [["W3","Browse",0],["W9","Saved",1],["W6","Messages",1],
+                 ["W8","Transactions",1],["W5","Sell Product",1],["W10","Profile",1]];
+    var h = '<div class="wfnav">'
+          + '<div class="wflogo" data-go="W3">Relay</div>'
+          + '<div class="wfsearch">Search textbooks, electronics, furniture…</div>'
+          + '<nav class="wflinks">';
+    links.forEach(function(l){
+      h += '<button class="navlink" data-go="'+l[0]+'"'+(l[2]?' data-auth':'')
+        +  (l[0]===active?' aria-current="page"':'')+'>'+l[1]+'</button>';
+    });
+    h += '</nav><div class="navuser" data-go="W10"><span class="av"></span><span class="uname">oscartest</span> ▾</div></div>';
+    return h;
+  }
+  $$("[data-nav]").forEach(function(el){
+    var key = el.getAttribute("data-nav");
+    el.innerHTML = navHTML(NAVMAP.hasOwnProperty(key) ? NAVMAP[key] : key);
+  });
+
+  function applyVars(section, state){
+    $$("[data-var]", section).forEach(function(el){
+      var list = el.getAttribute("data-var").split(/\s+/);
+      el.hidden = list.indexOf(state) === -1;
+    });
+  }
+
+  function renderHeader(id){
+    var c = SCREENS[id];
+    $("#hTitle").textContent = c.t;
+    $("#hDesc").textContent = c.d;
+    $("#urlBar").textContent = "relay.oscartest.com" + c.u;
+    var wrap = $("#stateWrap"), ctl = $("#stateCtl");
+    if(c.st){
+      wrap.hidden = false;
+      ctl.innerHTML = c.st.map(function(s){
+        return '<button data-setstate="'+s[0]+'"'+(states[id]===s[0]?' aria-pressed="true"':'')+'>'+s[1]+'</button>';
+      }).join("");
+    } else { wrap.hidden = true; ctl.innerHTML = ""; }
+  }
+
+  function go(id, state){
+    if(!SCREENS[id]) return;
+    if(state && SCREENS[id].st) states[id] = state;
+    current = id;
+    $$("[data-screen]").forEach(function(s){ s.hidden = s.getAttribute("data-screen") !== id; });
+    var sec = $('[data-screen="'+id+'"]');
+    if(SCREENS[id].st) applyVars(sec, states[id]);
+    renderHeader(id);
+    $$(".rail-item").forEach(function(b){
+      b.setAttribute("aria-current", b.getAttribute("data-go") === id ? "true" : "false");
+    });
+    if(id === "W7") paintSteps();
+    if(id === "W8") paintW8Tabs();
+    window.scrollTo({top:0, behavior:"instant"});
+  }
+
+  function setState(s){
+    states[current] = s;
+    applyVars($('[data-screen="'+current+'"]'), s);
+    $$("#stateCtl button").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-setstate") === s ? "true" : "false");
+    });
+    if(current === "W7") paintSteps();
+    if(current === "W8") paintW8Tabs();
+  }
+
+  var STEPMAP = {select:1, f2f:3, delivery:3, success:5, failed:4};
+  function paintSteps(){
+    var now = STEPMAP[states.W7] || 1;
+    [1,2,3,4,5].forEach(function(n){
+      var el = $("#s"+n); if(!el) return;
+      el.className = "step " + (n < now ? "done" : n === now ? "now" : "todo");
+    });
+    var f = $("#mF2F"), d = $("#mDel");
+    if(f && d){
+      var m = (states.W7 === "delivery") ? "delivery" : (states.W7 === "select" ? "" : "f2f");
+      f.classList.toggle("on", m === "f2f");
+      d.classList.toggle("on", m === "delivery");
+    }
+  }
+  ["mF2F","mDel"].forEach(function(idn){
+    var el = $("#"+idn);
+    if(el) el.addEventListener("click", function(){ setState(el.getAttribute("data-method")); });
+  });
+
+  function paintW8Tabs(){
+    var s = states.W8;
+    $$("[data-w8tab]").forEach(function(t){
+      t.setAttribute("aria-selected", t.getAttribute("data-w8tab") === s ? "true" : "false");
+    });
+  }
+  $$("[data-w8tab]").forEach(function(t){
+    t.addEventListener("click", function(){ setState(t.getAttribute("data-w8tab")); });
+  });
+
+  $$("[data-tabs]").forEach(function(group){
+    var tabs = $$(".tab[data-panel]", group);
+    function pick(name){
+      tabs.forEach(function(t){ t.setAttribute("aria-selected", t.getAttribute("data-panel") === name ? "true":"false"); });
+      $$("[data-panel-id]", group).forEach(function(p){ p.hidden = p.getAttribute("data-panel-id") !== name; });
+    }
+    tabs.forEach(function(t){ t.addEventListener("click", function(){ pick(t.getAttribute("data-panel")); }); });
+    pick(tabs[0].getAttribute("data-panel"));
+  });
+
+  var toastEl = $("#toast"), toastT;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add("on");
+    clearTimeout(toastT); toastT = setTimeout(function(){ toastEl.classList.remove("on"); }, 2400);
+  }
+
+  function setRole(r){
+    document.body.setAttribute("data-role", r);
+    $$("#roleCtl button").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-role") === r ? "true" : "false");
+    });
+    $$(".navuser .uname").forEach(function(u){
+      u.textContent = r === "guest" ? "Guest" : (r === "admin" ? "oscartest.admin" : "oscartest");
+    });
+  }
+  $$("#roleCtl button").forEach(function(b){
+    b.addEventListener("click", function(){ setRole(b.getAttribute("data-role")); });
+  });
+
+  $$("#themeCtl button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var t = b.getAttribute("data-theme");
+      if(t === "system") document.documentElement.removeAttribute("data-theme");
+      else document.documentElement.setAttribute("data-theme", t);
+      $$("#themeCtl button").forEach(function(o){ o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+    });
+  });
+
+  var PRODUCTS = [
+    {t:'Engineering Mechanics: Dynamics (8th Ed)', p:45, c:'Textbooks',   d:'Good',     r:4.8, s:'available', u:'m.okafor'},
+    {t:'Casio FX-991 Scientific Calculator',       p:22, c:'Electronics', d:'Like new', r:4.9, s:'available', u:'k.brown'},
+    {t:'IKEA Study Desk 120cm',                    p:60, c:'Furniture',   d:'Fair',     r:4.1, s:'reserved',  u:'l.zhang'},
+    {t:'Dell 24" Monitor P2419H',                  p:95, c:'Electronics', d:'Good',     r:4.7, s:'available', u:'a.patel'},
+    {t:'Lab Coat (Size M)',                        p:15, c:'Clothing',    d:'Like new', r:3.9, s:'sold',      u:'s.nguyen'},
+    {t:'University Hoodie (Size L)',               p:25, c:'Clothing',    d:'Good',     r:4.4, s:'available', u:'l.zhang'},
+    {t:'Mini Fridge 45L',                          p:80, c:'Appliances',  d:'Fair',     r:4.2, s:'available', u:'oscartest'},
+    {t:'Circuit Analysis Printed Notes',           p:10, c:'Textbooks',   d:'Good',     r:4.6, s:'available', u:'oscartest'}
+  ];
+  function starsHTML(r){
+    var n = Math.round(r), h = '<span class="stars">';
+    for(var i=1;i<=5;i++) h += '<i'+(i<=n?' class="on"':'')+'></i>';
+    return h + '</span>';
+  }
+  var LABEL = {available:"Available", reserved:"Reserved", sold:"Sold"};
+  function cardHTML(p){
+    var sold = p.s === "sold", res = p.s === "reserved";
+    return '<article class="pcard">'
+      + '<div class="ph"><span>IMG</span></div>'
+      + '<div class="pcard-b">'
+      +   '<div class="ttl">'+p.t+'</div>'
+      +   '<div class="price num">A$'+p.p.toFixed(2)+'</div>'
+      +   '<div class="meta"><span>'+p.c+' · '+p.d+'</span>'
+      +     '<span>'+p.u+' '+starsHTML(p.r)+' '+p.r.toFixed(1)+'</span></div>'
+      +   '<div><span class="badge '+p.s+'">'+LABEL[p.s]+'</span></div>'
+      +   '<div class="acts">'
+      +     '<button class="btn'+(sold?' off':'')+'" data-go="W4" data-state="'+(sold?'sold':res?'reserved':'buyer')+'">View Details</button>'
+      +     '<button class="btn authonly" data-act="save">Save</button>'
+      +     '<button class="btn lock guestonly" data-go="W2">Save</button>'
+      +   '</div>'
+      + '</div></article>';
+  }
+  function renderProducts(){
+    var q = ($("#fQ").value || "").toLowerCase().trim();
+    var cat = $("#fCat").value, cond = $("#fCond").value;
+    var mn = parseFloat($("#fMin").value), mx = parseFloat($("#fMax").value);
+    var sort = $("#fSort").value;
+    var out = PRODUCTS.filter(function(p){
+      if(q && (p.t + " " + p.c + " " + p.u).toLowerCase().indexOf(q) === -1) return false;
+      if(cat && p.c !== cat) return false;
+      if(cond && p.d !== cond) return false;
+      if(!isNaN(mn) && p.p < mn) return false;
+      if(!isNaN(mx) && p.p > mx) return false;
+      return true;
+    });
+    if(sort === "asc")  out.sort(function(a,b){return a.p-b.p});
+    if(sort === "desc") out.sort(function(a,b){return b.p-a.p});
+    if(sort === "rate") out.sort(function(a,b){return b.r-a.r});
+    var grid = $("#pgrid");
+    if(!out.length){
+      grid.className = "";
+      grid.innerHTML = '<div class="msg empty">No products match these filters.<br>'
+        + '<span class="xs">Widen the price range or clear the filters to see all 8 listings.</span>'
+        + '<div style="margin-top:12px"><button class="btn" id="clearF2">Clear Filters</button></div></div>';
+      $("#clearF2").addEventListener("click", clearFilters);
+    } else {
+      grid.className = "grid4";
+      grid.innerHTML = out.map(cardHTML).join("");
+    }
+    $("#resultCount").textContent = out.length + (out.length === 1 ? " product" : " products")
+      + (out.length < PRODUCTS.length ? " — filtered from " + PRODUCTS.length : "");
+  }
+  function clearFilters(){
+    $("#fQ").value = ""; $("#fCat").value = ""; $("#fCond").value = "";
+    $("#fMin").value = ""; $("#fMax").value = ""; $("#fSort").value = "new";
+    renderProducts(); toast("Filters cleared");
+  }
+  $("#applyF").addEventListener("click", function(){ renderProducts(); toast("Filters applied"); });
+  $("#clearF").addEventListener("click", clearFilters);
+  $("#fSort").addEventListener("change", renderProducts);
+  $("#fQ").addEventListener("keydown", function(e){ if(e.key === "Enter") renderProducts(); });
+
+  var rateStars = $("#rateStars");
+  if(rateStars){
+    $$("i", rateStars).forEach(function(st){
+      st.addEventListener("click", function(){
+        var v = parseInt(st.getAttribute("data-v"), 10);
+        $$("i", rateStars).forEach(function(o){
+          o.classList.toggle("on", parseInt(o.getAttribute("data-v"),10) <= v);
+        });
+        $("#rateVal").textContent = v + " / 5";
+      });
+      st.style.cursor = "pointer";
+    });
+  }
+
+  var ACTIONS = {
+    register:      function(){ setState("success"); toast("Verification email sent"); },
+    verify:        function(){ toast("Account verified"); go("W2","verified"); },
+    login:         function(){ setRole("student"); go("W3"); toast("Signed in as oscartest"); },
+    guest:         function(){ setRole("guest"); go("W3"); toast("Browsing as guest"); },
+    save:          function(){ toast("Saved — added to your saved products"); go("W9","default"); },
+    unsave:        function(){ toast("Removed from saved products"); },
+    send:          function(){ toast("Message sent"); },
+    publish:       function(){ toast("Listing published"); go("W4","owner"); },
+    delist:        function(){ toast("Listing deleted"); go("W4","owner-deleted"); },
+    tocheckout:    function(){ go("W7","select"); },
+    pay:           function(){ setState("success"); toast("Payment approved — product reserved"); },
+    payfail:       function(){ setState("failed"); toast("Payment declined"); },
+    retry:         function(){ setState("f2f"); },
+    txdetail:      function(){ setState("detail"); },
+    txback:        function(){ setState("active"); },
+    markdone:      function(){ toast("Handover confirmed — transaction completed"); go("W13","summary"); },
+    rate:          function(){ go("W13","dialog"); },
+    editprofile:   function(){ setState("edit"); },
+    saveprofile:   function(){ setState("view"); toast("Profile updated"); },
+    cancelprofile: function(){ setState("view"); },
+    submitreport:  function(){ setState("status"); toast("Report RP-2026-0352 submitted"); },
+    toappeal:      function(){ setState("appeal"); },
+    toreportstatus:function(){ setState("status"); },
+    submitappeal:  function(){ setState("appealed"); toast("Appeal AP-2026-0051 submitted"); },
+    beadmin:       function(){ setRole("admin"); toast("Switched to administrator account"); },
+    adminreports:  function(){ setState("reports"); },
+    adminappeals:  function(){ setState("appeals"); },
+    repdetail:     function(){ setState("repdetail"); },
+    adminact:      function(){ setState("acted"); toast("Action recorded — users notified"); },
+    appdetail:     function(){ setState("appdetail"); },
+    appact:        function(){ setState("appacted"); toast("Appeal decision recorded"); },
+    openrating:    function(){ go("W13","dialog"); },
+    closerating:   function(){ setState("summary"); },
+    submitrating:  function(){ setState("submitted"); toast("Rating submitted"); }
+  };
+
+  var GUEST_BLOCKED = {W9:1, W6:1, W8:1, W5:1, W10:1, W7:1, W13:1};
+
+  document.addEventListener("click", function(e){
+    if(!e.target || !e.target.closest) return;
+    var el = e.target.closest("[data-go],[data-act],[data-setstate]");
+    if(!el) return;
+    var isIndex = el.classList.contains("rail-item") || el.classList.contains("node") || el.classList.contains("go");
+    if(el.classList.contains("rail-item")) return;
+
+    if(el.hasAttribute("data-setstate")){ setState(el.getAttribute("data-setstate")); return; }
+
+    if(el.hasAttribute("data-act")){
+      var fn = ACTIONS[el.getAttribute("data-act")];
+      if(fn) fn();
+      return;
+    }
+
+    var target = el.getAttribute("data-go");
+    if(!isIndex && document.body.getAttribute("data-role") === "guest" && GUEST_BLOCKED[target]){
+      toast("Log in required");
+      go("W2"); return;
+    }
+    go(target, el.getAttribute("data-state"));
+  });
+
+  $$(".rail-item").forEach(function(b){
+    b.addEventListener("click", function(){ go(b.getAttribute("data-go")); });
+  });
+
+  setRole("student");
+  Object.keys(SCREENS).forEach(function(k){
+    var sec = $('[data-screen="'+k+'"]');
+    if(sec && SCREENS[k].st) applyVars(sec, states[k]);
+  });
+  renderProducts();
+  go("W3");
+})();
+</script>
+
+</body></html>
