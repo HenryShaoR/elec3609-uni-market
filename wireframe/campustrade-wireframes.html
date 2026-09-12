@@ -1890,6 +1890,38 @@ input.wctl::placeholder{color:var(--muted)}
 
 <style>[hidden]{display:none!important}img{max-width:100%}</style>
 
+<style>
+@page{size:A4 landscape;margin:10mm}
+@media print{
+  :root, :root[data-theme]{
+    color-scheme:light;
+    --ground:#FFFFFF;--chrome:#F6F7F8;--chrome2:#FDFDFD;--paper:#FFFFFF;
+    --ink:#16191B;--ink2:#3E4448;--muted:#71767A;--line:#A6ABAF;
+    --hair:#D6D9DB;--ghost:#E3E6E8;--fill:#F0F2F3;
+    --tagbg:#16191B;--tagink:#FFFFFF;--sel:#DCE0E2;
+  }
+  body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .rail,.stage-head,.frame-bar,#toast{display:none!important}
+  .app,.stage,.canvas,.frame,.viewport{display:block;width:100%;max-width:none;height:auto;min-height:0;overflow:visible;padding:0;margin:0;border:0}
+  .wf[data-screen],.wf[data-screen][hidden]{display:block!important;break-before:page}
+  .wf[data-screen]:first-child{break-before:auto}
+  .wf[data-screen]::before{content:attr(data-print-title);display:block;font-size:20px;font-weight:600;margin:0 0 12px}
+  .wf[data-screen] > .wf-body,#pgrid,.chat,.scrollx{
+    height:auto!important;max-height:none!important;overflow:visible!important;scrollbar-gutter:auto;
+  }
+  .wf-body{padding:14px 0 20px}
+  .wf-body.col{display:block}
+  .wf-body.col > * + *{margin-top:12px}
+  .grid4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .filterbar{grid-template-columns:2fr 1fr 1fr 0.8fr 0.8fr auto auto}
+  .pcard,tr,.note,.msg{break-inside:avoid}
+  table{width:100%;min-width:0!important;font-size:10px}
+  th,td{overflow-wrap:anywhere}
+  thead{display:table-header-group}
+}
+</style>
+
 <script>
 (function(){
   "use strict";
@@ -2236,6 +2268,7 @@ input.wctl::placeholder{color:var(--muted)}
   setRole("student");
   Object.keys(SCREENS).forEach(function(k){
     var sec = $('[data-screen="'+k+'"]');
+    if(sec) sec.setAttribute("data-print-title", SCREENS[k].t);
     if(sec && SCREENS[k].st) applyVars(sec, states[k]);
   });
   renderProducts();
