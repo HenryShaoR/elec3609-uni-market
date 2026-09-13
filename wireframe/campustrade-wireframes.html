@@ -85,22 +85,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 .switch input{accent-color:var(--ink);width:14px;height:14px}
 
 .stage{min-width:0;display:flex;flex-direction:column}
-.wf:not([data-screen="W1"]):not([data-screen="W2"]):not([data-screen="W3"]) > .wf-body,
-#pgrid{
-  max-height:60vh;max-height:60dvh;overflow-y:scroll;
-  scrollbar-gutter:stable;align-content:start;
-  scrollbar-color:var(--muted) var(--chrome);
-}
-.wf-body::-webkit-scrollbar,
-#pgrid::-webkit-scrollbar{width:12px}
-.wf-body::-webkit-scrollbar-track,
-#pgrid::-webkit-scrollbar-track{background:var(--chrome)}
-.wf-body::-webkit-scrollbar-thumb,
-#pgrid::-webkit-scrollbar-thumb{
-  background:var(--muted);border:3px solid var(--chrome);border-radius:6px;
-}
-#pgrid{padding-right:6px}
-.wf > .wf-body > *{flex-shrink:0}
 .stage-head{
   padding:18px 26px 14px;border-bottom:1px solid var(--hair);
   background:var(--chrome2);display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;
@@ -110,13 +94,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .stage-title p{margin:0;color:var(--muted);font-size:13px;max-width:62ch}
 .stage-ctl{display:flex;flex-direction:column;gap:8px;min-width:240px}
 
-.canvas{padding:26px;display:flex;justify-content:center}
+.canvas{padding:24px;display:flex;justify-content:center;align-items:flex-start}
 .frame{
   width:100%;max-width:1080px;background:var(--paper);
-  border:1px solid var(--line);border-radius:3px;overflow:hidden;
+  border:1px solid var(--line);border-radius:4px;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:0 4px 20px rgba(0,0,0,0.06);
 }
 .frame-bar{
-  display:flex;align-items:center;gap:10px;padding:8px 12px;
+  flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px;
   background:var(--fill);border-bottom:1px solid var(--line);
 }
 .dots{display:flex;gap:5px}
@@ -125,10 +110,56 @@ button,input,select,textarea{font:inherit;color:inherit}
   flex:1;font-family:var(--mono);font-size:11px;color:var(--muted);
   background:var(--paper);border:1px solid var(--hair);border-radius:2px;padding:3px 8px;
 }
-.viewport{padding:0}
+.viewport{
+  width:100%;aspect-ratio:16 / 9;position:relative;
+  overflow:hidden;background:var(--paper);display:flex;flex-direction:column;
+}
+.frame-foot{
+  flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:7px 14px;background:var(--fill);border-top:1px solid var(--line);
+  font-size:12px;user-select:none;
+}
+.frame-nav-btn{
+  background:var(--paper);border:1px solid var(--line);border-radius:2px;
+  padding:4px 10px;font-size:11.5px;color:var(--ink);cursor:pointer;
+  display:inline-flex;align-items:center;gap:4px;font-family:var(--sans);
+}
+.frame-nav-btn:hover:not(:disabled){background:var(--sel)}
+.frame-nav-btn:disabled{opacity:.45;cursor:not-allowed;border-style:dashed}
+.frame-page-indicator{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
+.frame-page-indicator .sep{color:var(--muted)}
 
-.wf{padding:0}
-.wf-body{padding:20px 22px 28px}
+.wf{
+  height:100%;width:100%;display:flex;flex-direction:column;overflow:hidden;padding:0;
+}
+.wf > [data-nav]{flex:none}
+.wf > .wf-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+  scrollbar-gutter:stable;padding:20px 22px 28px;align-content:start;
+  scrollbar-color:var(--muted) var(--chrome);
+}
+.wf-body::-webkit-scrollbar{width:10px}
+.wf-body::-webkit-scrollbar-track{background:var(--chrome)}
+.wf-body::-webkit-scrollbar-thumb{
+  background:var(--muted);border:2px solid var(--chrome);border-radius:5px;
+}
+.wf-body::-webkit-scrollbar-thumb:hover{background:var(--ink2)}
+.wf > .wf-body > *{flex-shrink:0}
+
+.pagination-bar{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:10px 0;border-top:1px solid var(--hair);margin-top:10px;
+  flex-wrap:wrap;gap:8px;
+}
+.pag-controls{display:inline-flex;gap:3px;align-items:center}
+.pag-btn,.pag-num{
+  background:var(--paper);border:1px solid var(--line);border-radius:2px;
+  padding:4px 8px;font-size:11.5px;cursor:pointer;color:var(--ink);
+  font-family:var(--mono);
+}
+.pag-btn:hover:not(:disabled),.pag-num:hover:not([aria-current="page"]){background:var(--sel)}
+.pag-btn:disabled{opacity:.45;cursor:not-allowed;border-style:dashed}
+.pag-num[aria-current="page"]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
 .wf h3{margin:0 0 2px;font-size:17px;font-weight:600;letter-spacing:-0.01em}
 .wf h4{margin:0 0 10px;font-size:13px;font-weight:600}
 .sec{border:1px solid var(--line);border-radius:2px;background:var(--paper)}
@@ -294,8 +325,29 @@ body[data-role="guest"] .authonly{display:none}
 body[data-role="guest"] .guestonly{display:flex}
 body:not([data-role="guest"]) .guestonly{display:none}
 body:not([data-role="admin"]) .adminonly-warn{display:flex}
-body[data-role="admin"] .adminonly-warn{display:none}
+body[data-role="admin"] .adminonly-warn{display:none!important}
 body:not([data-role="admin"]) .adminpanel{display:none}
+
+.error-page{
+  flex:1 1 auto;display:flex;align-items:center;justify-content:center;
+  padding:32px 20px;min-height:100%;
+}
+.error-page-card{
+  width:100%;max-width:540px;border:1px solid var(--line);border-radius:3px;
+  background:var(--paper);padding:40px 36px;text-align:center;
+  display:flex;flex-direction:column;gap:14px;box-shadow:0 4px 16px rgba(0,0,0,0.05);
+}
+.error-badge{
+  align-self:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;
+  text-transform:uppercase;padding:4px 12px;border:1px solid var(--line);
+  border-radius:12px;color:var(--muted);background:var(--fill);
+}
+.error-code{
+  font-family:var(--mono);font-size:80px;font-weight:700;line-height:1;
+  letter-spacing:-0.04em;color:var(--ink);margin:4px 0 0;
+}
+.error-title{margin:0;font-size:22px;font-weight:600;letter-spacing:-0.01em}
+.error-desc{margin:0;font-size:13.5px;color:var(--muted);line-height:1.55;text-wrap:balance}
 
 .pcard{border:1px solid var(--line);border-radius:2px;display:flex;flex-direction:column;background:var(--paper)}
 .pcard .ph{height:104px;border:0;border-bottom:1px solid var(--line)}
@@ -655,6 +707,16 @@ input.wctl::placeholder{color:var(--muted)}
     </div>
 
     <div class="grid4" id="pgrid"></div>
+
+    <div class="pagination-bar" id="browsePagination">
+      <span class="sm mut mono" id="browsePageRange">Showing 1–4 of 8 products</span>
+      <div class="pag-controls" id="browsePagControls">
+        <button class="pag-btn" id="browsePrevBtn" disabled>‹ Previous</button>
+        <button class="pag-num" data-bpage="1" aria-current="page">1</button>
+        <button class="pag-num" data-bpage="2">2</button>
+        <button class="pag-btn" id="browseNextBtn">Next ›</button>
+      </div>
+    </div>
 
     <div class="note">Each card shows image, title, price, category, condition, seller rating and status. <b>View Details</b> opens the
       product page; <b>Save</b> adds it to Saved Products.</div>
@@ -1134,6 +1196,15 @@ input.wctl::placeholder{color:var(--muted)}
             </tbody>
           </table>
         </div>
+        <div class="sec-b spread" style="border-top:1px solid var(--hair);padding:8px 12px">
+          <span class="xs mut mono" data-var="active">Showing 1–2 of 2 active transactions</span>
+          <span class="xs mut mono" data-var="completed">Showing 1–3 of 3 completed transactions</span>
+          <div class="pag-controls">
+            <button class="pag-btn" disabled>‹ Prev</button>
+            <button class="pag-num" aria-current="page">1</button>
+            <button class="pag-btn" disabled>Next ›</button>
+          </div>
+        </div>
       </div>
       <div class="note" style="margin-top:12px">A transaction record is written the moment a payment succeeds and
         keeps both the payment status and the transaction status for buyer and seller.</div>
@@ -1244,6 +1315,14 @@ input.wctl::placeholder{color:var(--muted)}
           <button class="btn sm" data-act="unsave">Remove from Saved</button>
         </div>
       </div></div>
+      <div class="spread" data-var="default" style="padding:6px 0;margin-top:2px">
+        <span class="xs mut mono">Showing 1–3 of 3 saved products</span>
+        <div class="pag-controls">
+          <button class="pag-btn" disabled>‹ Prev</button>
+          <button class="pag-num" aria-current="page">1</button>
+          <button class="pag-btn" disabled>Next ›</button>
+        </div>
+      </div>
     </div>
 
     <div class="msg empty" data-var="empty">
@@ -1358,6 +1437,14 @@ input.wctl::placeholder{color:var(--muted)}
               </tr>
             </tbody>
           </table></div>
+          <div class="sec-b spread" style="border-top:1px solid var(--hair);padding:8px 12px">
+            <span class="xs mut mono">Showing 1–3 of 3 listings</span>
+            <div class="pag-controls">
+              <button class="pag-btn" disabled>‹ Prev</button>
+              <button class="pag-num" aria-current="page">1</button>
+              <button class="pag-btn" disabled>Next ›</button>
+            </div>
+          </div>
         </div>
 
         <div data-panel-id="txs" hidden>
@@ -1369,6 +1456,14 @@ input.wctl::placeholder{color:var(--muted)}
               <tr><td class="mono">TX-2026-0790</td><td>Lab Coat (Size M)</td><td>Seller</td><td>Face-to-face</td><td class="num">A$15.00</td><td><span class="badge sold">Completed</span></td><td><button class="btn sm" data-go="W8">View</button></td></tr>
             </tbody>
           </table></div>
+          <div class="sec-b spread" style="border-top:1px solid var(--hair);padding:8px 12px">
+            <span class="xs mut mono">Showing 1–3 of 3 transaction records</span>
+            <div class="pag-controls">
+              <button class="pag-btn" disabled>‹ Prev</button>
+              <button class="pag-num" aria-current="page">1</button>
+              <button class="pag-btn" disabled>Next ›</button>
+            </div>
+          </div>
           <div class="sec-b"><div class="note">Same records as the Transactions page, scoped to this account, buyer and seller
             roles combined.</div></div>
         </div>
@@ -1404,6 +1499,14 @@ input.wctl::placeholder{color:var(--muted)}
               <tr><td class="mono">RP-2026-0347</td><td>"Free iPhone giveaway" listing</td><td>Product</td><td>Prohibited / scam listing</td><td class="num">01 Sep 2026</td><td><span class="badge pending">Under review</span></td><td><button class="btn sm" data-go="W11">View</button></td></tr>
             </tbody>
           </table></div>
+          <div class="sec-b spread" style="border-top:1px solid var(--hair);padding:8px 12px">
+            <span class="xs mut mono">Showing 1–2 of 2 reports</span>
+            <div class="pag-controls">
+              <button class="pag-btn" disabled>‹ Prev</button>
+              <button class="pag-num" aria-current="page">1</button>
+              <button class="pag-btn" disabled>Next ›</button>
+            </div>
+          </div>
           <div class="sec-b"><button class="btn" data-go="W11">Submit a new report</button></div>
         </div>
 
@@ -1415,6 +1518,14 @@ input.wctl::placeholder{color:var(--muted)}
               <tr><td class="mono">AP-2026-0021</td><td>7-day account suspension</td><td class="num">14 Aug 2026</td><td><span class="badge available">Approved — lifted</span></td><td><button class="btn sm" data-go="W11">View</button></td></tr>
             </tbody>
           </table></div>
+          <div class="sec-b spread" style="border-top:1px solid var(--hair);padding:8px 12px">
+            <span class="xs mut mono">Showing 1–2 of 2 appeals</span>
+            <div class="pag-controls">
+              <button class="pag-btn" disabled>‹ Prev</button>
+              <button class="pag-num" aria-current="page">1</button>
+              <button class="pag-btn" disabled>Next ›</button>
+            </div>
+          </div>
           <div class="sec-b"><button class="btn" data-go="W11">Submit an appeal</button></div>
         </div>
       </div>
@@ -1531,10 +1642,16 @@ input.wctl::placeholder{color:var(--muted)}
   <div data-nav="W12"></div>
   <div class="wf-body col">
 
-    <div class="msg error adminonly-warn"><span class="tagl">403</span>
-      <span>Administrator access only. This account does not hold the administrator role, so the dashboard
-        and every moderation action are unavailable.
-        <button class="link" data-act="beadmin" style="margin-left:6px">Switch to the Admin account</button></span></div>
+    <div class="error-page adminonly-warn">
+      <div class="error-page-card">
+        <div class="error-badge">HTTP 403 · Access Denied</div>
+        <div class="error-code">403</div>
+        <h3 class="error-title">Administrator Access Required</h3>
+        <p class="error-desc">
+          You do not have permission to view the moderation dashboard. This area is restricted to accounts with active administrator role privileges.
+        </p>
+      </div>
+    </div>
 
     <div class="adminpanel col">
       <div class="spread">
@@ -1571,6 +1688,15 @@ input.wctl::placeholder{color:var(--muted)}
               <tr><td class="mono">RP-2026-0311</td><td>TX-2026-0731 — USYD Hoodie</td><td>Transaction</td><td>oscartest</td><td>Item never delivered</td><td><span class="badge sold">Resolved</span></td><td><button class="btn sm" data-act="repdetail">View Details</button></td></tr>
             </tbody>
           </table></div>
+          <div class="sec-b spread" style="border-top:1px solid var(--hair);padding:8px 12px">
+            <span class="xs mut mono">Showing 1–4 of 7 reports</span>
+            <div class="pag-controls">
+              <button class="pag-btn" disabled>‹ Prev</button>
+              <button class="pag-num" aria-current="page">1</button>
+              <button class="pag-num">2</button>
+              <button class="pag-btn">Next ›</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1644,6 +1770,14 @@ input.wctl::placeholder{color:var(--muted)}
               <tr><td class="mono">AP-2026-0021</td><td>s.nguyen</td><td>Transaction TX-2026-0688 suspended</td><td>Not my account activity</td><td class="num">14 Aug 2026</td><td><span class="badge available">Approved</span></td><td><button class="btn sm" data-act="appdetail">View Details</button></td></tr>
             </tbody>
           </table></div>
+          <div class="sec-b spread" style="border-top:1px solid var(--hair);padding:8px 12px">
+            <span class="xs mut mono">Showing 1–3 of 3 appeals</span>
+            <div class="pag-controls">
+              <button class="pag-btn" disabled>‹ Prev</button>
+              <button class="pag-num" aria-current="page">1</button>
+              <button class="pag-btn" disabled>Next ›</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1884,14 +2018,26 @@ input.wctl::placeholder{color:var(--muted)}
   </div>
 </section>
 
-        </div>      </div>    </div>  </main>
+        </div>
+        <div class="frame-foot" id="frameFoot">
+          <button class="frame-nav-btn" id="prevScreenBtn" title="Previous screen (Left Arrow)">‹ Previous Screen</button>
+          <div class="frame-page-indicator" id="framePageIndicator">
+            <span class="mono xs" id="framePageNum">Screen 1 of 14</span>
+            <span class="sep">·</span>
+            <span class="sm" id="frameScreenTitle">Registration Page</span>
+          </div>
+          <button class="frame-nav-btn" id="nextScreenBtn" title="Next screen (Right Arrow)">Next Screen ›</button>
+        </div>
+      </div>
+    </div>
+  </main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <style>[hidden]{display:none!important}img{max-width:100%}</style>
 
 <style>
-@page{size:A4 landscape;margin:10mm}
+@page{size:16in 9in;margin:10mm}
 @media print{
   :root, :root[data-theme]{
     color-scheme:light;
@@ -1901,11 +2047,12 @@ input.wctl::placeholder{color:var(--muted)}
     --tagbg:#16191B;--tagink:#FFFFFF;--sel:#DCE0E2;
   }
   body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  .rail,.stage-head,.frame-bar,#toast{display:none!important}
+  .rail,.stage-head,.frame-bar,.frame-foot,#toast{display:none!important}
   .app,.stage,.canvas,.frame,.viewport{display:block;width:100%;max-width:none;height:auto;min-height:0;overflow:visible;padding:0;margin:0;border:0}
   .wf[data-screen],.wf[data-screen][hidden]{display:block!important;break-before:page}
   .wf[data-screen]:first-child{break-before:auto}
-  .wf[data-screen]::before{content:attr(data-print-title);display:block;font-size:20px;font-weight:600;margin:0 0 12px}
+  .wf[data-screen]::before{content:attr(data-print-title);display:block;font-size:20px;font-weight:600;margin:0 0 10px}
+  .wf[data-screen]::after{content:attr(data-print-page);display:block;font-family:var(--mono);font-size:11px;color:var(--muted);border-top:1px solid var(--line);margin-top:14px;padding-top:6px;text-align:right}
   .wf[data-screen] > .wf-body,#pgrid,.chat,.scrollx{
     height:auto!important;max-height:none!important;overflow:visible!important;scrollbar-gutter:auto;
   }
@@ -2017,6 +2164,18 @@ input.wctl::placeholder{color:var(--muted)}
     } else { wrap.hidden = true; ctl.innerHTML = ""; }
   }
 
+  var SCREEN_KEYS = ["W1","W2","W3","W4","W5","W7","W8","W6","W9","W10","W13","W11","W12","FM"];
+  function updateFrameNav(){
+    var idx = SCREEN_KEYS.indexOf(current);
+    if(idx === -1) return;
+    var prevBtn = $("#prevScreenBtn"), nextBtn = $("#nextScreenBtn");
+    var numEl = $("#framePageNum"), titleEl = $("#frameScreenTitle");
+    if(prevBtn) prevBtn.disabled = (idx <= 0);
+    if(nextBtn) nextBtn.disabled = (idx >= SCREEN_KEYS.length - 1);
+    if(numEl) numEl.textContent = "Screen " + (idx + 1) + " of " + SCREEN_KEYS.length;
+    if(titleEl) titleEl.textContent = SCREENS[current] ? SCREENS[current].t : "";
+  }
+
   function go(id, state){
     if(!SCREENS[id]) return;
     if(state && SCREENS[id].st) states[id] = state;
@@ -2030,8 +2189,11 @@ input.wctl::placeholder{color:var(--muted)}
     });
     if(id === "W7") paintSteps();
     if(id === "W8") paintW8Tabs();
-    sec.querySelector(".wf-body").scrollTop = 0;
-    $("#pgrid").scrollTop = 0;
+    var bEl = sec.querySelector(".wf-body");
+    if(bEl) bEl.scrollTop = 0;
+    var pgEl = $("#pgrid");
+    if(pgEl) pgEl.scrollTop = 0;
+    updateFrameNav();
     window.scrollTo({top:0, behavior:"instant"});
   }
 
@@ -2145,6 +2307,7 @@ input.wctl::placeholder{color:var(--muted)}
       +   '</div>'
       + '</div></article>';
   }
+  var browsePage = 1, browsePageSize = 4;
   function renderProducts(){
     var q = ($("#fQ").value || "").toLowerCase().trim();
     var cat = $("#fCat").value, cond = $("#fCond").value;
@@ -2161,29 +2324,63 @@ input.wctl::placeholder{color:var(--muted)}
     if(sort === "asc")  out.sort(function(a,b){return a.p-b.p});
     if(sort === "desc") out.sort(function(a,b){return b.p-a.p});
     if(sort === "rate") out.sort(function(a,b){return b.r-a.r});
+
+    var total = out.length;
+    var totalPages = Math.max(1, Math.ceil(total / browsePageSize));
+    if(browsePage > totalPages) browsePage = 1;
+    var start = (browsePage - 1) * browsePageSize;
+    var paged = out.slice(start, start + browsePageSize);
+
     var grid = $("#pgrid");
+    var pagEl = $("#browsePagination");
     if(!out.length){
       grid.className = "";
       grid.innerHTML = '<div class="msg empty">No products match these filters.<br>'
         + '<span class="xs">Widen the price range or clear the filters to see all 8 listings.</span>'
         + '<div style="margin-top:12px"><button class="btn" id="clearF2">Clear Filters</button></div></div>';
       $("#clearF2").addEventListener("click", clearFilters);
+      if(pagEl) pagEl.hidden = true;
     } else {
       grid.className = "grid4";
-      grid.innerHTML = out.map(cardHTML).join("");
+      grid.innerHTML = paged.map(cardHTML).join("");
+      if(pagEl){
+        pagEl.hidden = false;
+        var end = Math.min(total, start + browsePageSize);
+        $("#browsePageRange").textContent = "Showing " + (start + 1) + "–" + end + " of " + total + " products";
+        var controlsH = '<button class="pag-btn" id="browsePrevBtn"' + (browsePage <= 1 ? ' disabled' : '') + '>‹ Previous</button>';
+        for(var p = 1; p <= totalPages; p++){
+          controlsH += '<button class="pag-num" data-bpage="' + p + '"' + (p === browsePage ? ' aria-current="page"' : '') + '>' + p + '</button>';
+        }
+        controlsH += '<button class="pag-btn" id="browseNextBtn"' + (browsePage >= totalPages ? ' disabled' : '') + '>Next ›</button>';
+        $("#browsePagControls").innerHTML = controlsH;
+
+        $("#browsePrevBtn").addEventListener("click", function(){
+          if(browsePage > 1){ browsePage--; renderProducts(); }
+        });
+        $("#browseNextBtn").addEventListener("click", function(){
+          if(browsePage < totalPages){ browsePage++; renderProducts(); }
+        });
+        $$("[data-bpage]", pagEl).forEach(function(btn){
+          btn.addEventListener("click", function(){
+            browsePage = parseInt(btn.getAttribute("data-bpage"), 10);
+            renderProducts();
+          });
+        });
+      }
     }
-    $("#resultCount").textContent = out.length + (out.length === 1 ? " product" : " products")
-      + (out.length < PRODUCTS.length ? " — filtered from " + PRODUCTS.length : "");
+    $("#resultCount").textContent = total + (total === 1 ? " product" : " products")
+      + (total < PRODUCTS.length ? " — filtered from " + PRODUCTS.length : "");
   }
   function clearFilters(){
+    browsePage = 1;
     $("#fQ").value = ""; $("#fCat").value = ""; $("#fCond").value = "";
     $("#fMin").value = ""; $("#fMax").value = ""; $("#fSort").value = "new";
     renderProducts(); toast("Filters cleared");
   }
-  $("#applyF").addEventListener("click", function(){ renderProducts(); toast("Filters applied"); });
+  $("#applyF").addEventListener("click", function(){ browsePage = 1; renderProducts(); toast("Filters applied"); });
   $("#clearF").addEventListener("click", clearFilters);
-  $("#fSort").addEventListener("change", renderProducts);
-  $("#fQ").addEventListener("keydown", function(e){ if(e.key === "Enter") renderProducts(); });
+  $("#fSort").addEventListener("change", function(){ browsePage = 1; renderProducts(); });
+  $("#fQ").addEventListener("keydown", function(e){ if(e.key === "Enter"){ browsePage = 1; renderProducts(); } });
 
   var rateStars = $("#rateStars");
   if(rateStars){
@@ -2265,10 +2462,39 @@ input.wctl::placeholder{color:var(--muted)}
     b.addEventListener("click", function(){ go(b.getAttribute("data-go")); });
   });
 
+  var prevScreenBtn = $("#prevScreenBtn");
+  if(prevScreenBtn){
+    prevScreenBtn.addEventListener("click", function(){
+      var idx = SCREEN_KEYS.indexOf(current);
+      if(idx > 0) go(SCREEN_KEYS[idx - 1]);
+    });
+  }
+  var nextScreenBtn = $("#nextScreenBtn");
+  if(nextScreenBtn){
+    nextScreenBtn.addEventListener("click", function(){
+      var idx = SCREEN_KEYS.indexOf(current);
+      if(idx < SCREEN_KEYS.length - 1) go(SCREEN_KEYS[idx + 1]);
+    });
+  }
+
+  document.addEventListener("keydown", function(e){
+    var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if(tag === "input" || tag === "textarea" || tag === "select") return;
+    var idx = SCREEN_KEYS.indexOf(current);
+    if(e.key === "ArrowLeft" && idx > 0){
+      e.preventDefault(); go(SCREEN_KEYS[idx - 1]);
+    } else if(e.key === "ArrowRight" && idx < SCREEN_KEYS.length - 1){
+      e.preventDefault(); go(SCREEN_KEYS[idx + 1]);
+    }
+  });
+
   setRole("student");
-  Object.keys(SCREENS).forEach(function(k){
+  SCREEN_KEYS.forEach(function(k, idx){
     var sec = $('[data-screen="'+k+'"]');
-    if(sec) sec.setAttribute("data-print-title", SCREENS[k].t);
+    if(sec){
+      sec.setAttribute("data-print-title", SCREENS[k].t);
+      sec.setAttribute("data-print-page", "Page " + (idx + 1) + " of " + SCREEN_KEYS.length + " · Relay Wireframe Prototype");
+    }
     if(sec && SCREENS[k].st) applyVars(sec, states[k]);
   });
   renderProducts();
