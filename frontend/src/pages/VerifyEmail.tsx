@@ -142,7 +142,6 @@ function Failed({ message, reason, email }: { message: string; reason?: string; 
   const [address, setAddress] = useState(email ?? '')
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
-  const [link, setLink] = useState<string | undefined>()
 
   const expired = reason === 'expired' || reason === 'used'
 
@@ -153,7 +152,6 @@ function Failed({ message, reason, email }: { message: string; reason?: string; 
     try {
       const body = await api.resendVerification(address)
       setSent(body.detail)
-      setLink(body.debug_verification_link)
     } catch (error) {
       setSent(error instanceof ApiError ? error.message : 'Could not resend right now.')
     } finally {
@@ -188,15 +186,6 @@ function Failed({ message, reason, email }: { message: string; reason?: string; 
       </form>
 
       {sent && <Alert tone="success">{sent}</Alert>}
-
-      {link && (
-        <a
-          href={link}
-          className="text-sm font-medium text-relay underline underline-offset-4"
-        >
-          Open the new verification link (development only)
-        </a>
-      )}
 
       <Link
         to="/register"

@@ -9,11 +9,14 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .emails import send_verification_email
-from .models import EmailVerificationToken, User
+from .emails import send_password_reset_code, send_verification_email
+from .models import EmailVerificationToken, PasswordResetCode, User
 from . import throttling
 from .serializers import (
     LoginSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetVerifySerializer,
     RegisterSerializer,
     ResendVerificationSerializer,
     UserSerializer,
@@ -32,7 +35,7 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user, token = serializer.save()
-        link = send_verification_email(user, token)
+        send_verification_email(user, token)
 
         body = {
             'user': UserSerializer(user).data,
@@ -42,8 +45,6 @@ class RegisterView(APIView):
                 f'your account.'
             ),
         }
-        if settings.DEBUG:
-            body['debug_verification_link'] = link
         return Response(body, status=status.HTTP_201_CREATED)
 
 
@@ -175,10 +176,93 @@ class ResendVerificationView(APIView):
         user = User.objects.filter(email__iexact=email, is_email_verified=False).first()
         if user is not None:
             token = EmailVerificationToken.issue_for(user)
-            link = send_verification_email(user, token)
-            if settings.DEBUG:
-                body['debug_verification_link'] = link
+            send_verification_email(user, token)
         return Response(body, status=status.HTTP_200_OK)
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'reset_request'
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email'].strip().lower()
+
+        body = {
+            'detail': 'If that address has an account, a 6-digit code is on its way.',
+            'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES,
+        }
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user is not None:
+            _record, code = PasswordResetCode.issue_for(user)
+            send_password_reset_code(user, code)
+        return Response(body, status=status.HTTP_200_OK)
+
+
+class PasswordResetVerifyView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'reset_verify'
+
+    def post(self, request):
+        serializer = PasswordResetVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email'].strip().lower()
+        code = serializer.validated_data['code']
+
+        rejection = Response(
+            {'detail': 'That code is not valid or has expired.', 'reason': 'invalid_code'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user is None:
+            return rejection
+
+        record = PasswordResetCode.objects.filter(user=user, used_at__isnull=True).first()
+        if record is None or not record.is_usable:
+            return rejection
+
+        if not record.matches(code):
+            record.record_attempt()
+            left = max(settings.PASSWORD_RESET_MAX_ATTEMPTS - record.attempts, 0)
+            detail = 'That code is not correct.'
+            if left:
+                detail = f'{detail} {left} {"try" if left == 1 else "tries"} left.'
+            else:
+                detail = 'Too many incorrect codes. Request a new one.'
+            return Response(
+                {'detail': detail,
+                 'reason': 'invalid_code' if left else 'exhausted',
+                 'attempts_remaining': left},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response({
+            'ticket': record.issue_ticket(),
+            'expires_in_minutes': settings.PASSWORD_RESET_TICKET_TTL_MINUTES,
+        })
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'reset_confirm'
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        record = serializer.context['record']
+
+        user = record.user
+        user.set_password(serializer.validated_data['password'])
+        user.save(update_fields=['password'])
+        record.consume()
+
+        return Response({'detail': 'Password updated. Log in with your new password.'})
 
 
 class AvailabilityView(APIView):

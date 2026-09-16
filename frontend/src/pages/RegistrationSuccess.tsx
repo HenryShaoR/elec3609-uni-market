@@ -6,7 +6,6 @@ import { ApiError, api } from '../lib/api'
 import type { RegisterResponse } from '../lib/api'
 
 export function RegistrationSuccess({ result }: { result: RegisterResponse }) {
-  const [link, setLink] = useState(result.debug_verification_link)
   const [resending, setResending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -16,7 +15,6 @@ export function RegistrationSuccess({ result }: { result: RegisterResponse }) {
     try {
       const body = await api.resendVerification(result.user.email)
       setNotice(body.detail)
-      if (body.debug_verification_link) setLink(body.debug_verification_link)
     } catch (error) {
       setNotice(error instanceof ApiError ? error.message : 'Could not resend right now.')
     } finally {
@@ -50,24 +48,6 @@ export function RegistrationSuccess({ result }: { result: RegisterResponse }) {
       </Alert>
 
       {notice && <Alert tone="success">{notice}</Alert>}
-
-      {link && (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-4">
-          <p className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
-            Development only
-          </p>
-          <p className="mt-1.5 text-sm text-ink-soft">
-            No real mail server is configured, so the link is shown here (and printed in the
-            backend logs).
-          </p>
-          <Link
-            to={link.replace(/^https?:\/\/[^/]+/, '')}
-            className="mt-3 inline-block text-sm font-medium text-relay underline underline-offset-4 transition-opacity duration-200 hover:opacity-70"
-          >
-            Open the verification link
-          </Link>
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" onClick={resend} loading={resending}>

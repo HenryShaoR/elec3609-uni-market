@@ -20,6 +20,7 @@ export function Login() {
 
   const summaryRef = useRef<HTMLDivElement>(null)
   const justVerified = params.get('verified') === '1'
+  const justReset = params.get('reset') === '1'
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -56,6 +57,12 @@ export function Login() {
       {justVerified && !summary && (
         <div className="mb-5">
           <Alert tone="success">Your account is verified. Log in to continue.</Alert>
+        </div>
+      )}
+
+      {justReset && !summary && (
+        <div className="mb-5">
+          <Alert tone="success">Password updated. Log in with your new password.</Alert>
         </div>
       )}
 
