@@ -18,12 +18,38 @@ export class ApiError extends Error {
 
 const NON_FIELD = ['detail', 'non_field_errors', 'reason', 'email_context']
 
+const UNSAFE = ['POST', 'PUT', 'PATCH', 'DELETE']
+
+function readCookie(name: string) {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
+  return match ? decodeURIComponent(match[1]) : ''
+}
+
+let csrfPrimed = false
+
+async function csrfToken() {
+  let token = readCookie('csrftoken')
+  if (!token && !csrfPrimed) {
+    csrfPrimed = true
+    await fetch('/api/auth/csrf/', { credentials: 'same-origin' }).catch(() => undefined)
+    token = readCookie('csrftoken')
+  }
+  return token
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (UNSAFE.includes(method)) {
+    headers['X-CSRFToken'] = await csrfToken()
+  }
+
   let response: Response
   try {
     response = await fetch(path, {
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
       ...init,
+      headers: { ...headers, ...(init?.headers as Record<string, string>) },
     })
   } catch {
     throw new ApiError(0, {}, 'Could not reach the server. Check your connection and try again.')
@@ -78,6 +104,11 @@ export interface VerifyResponse {
   email?: string
 }
 
+export interface LoginPayload {
+  identifier: string
+  password: string
+}
+
 export interface AvailabilityResponse {
   username?: { value: string; available: boolean; suggestion?: string }
   email?: { value: string; available: boolean; educational: boolean }
@@ -107,6 +138,16 @@ export const api = {
       '/api/auth/resend-verification/',
       { method: 'POST', body: JSON.stringify({ email }) },
     ),
+
+  login: (payload: LoginPayload) =>
+    request<{ user: User }>('/api/auth/login/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () => request<{ detail: string }>('/api/auth/logout/', { method: 'POST' }),
+
+  me: () => request<{ user: User | null }>('/api/auth/me/'),
 
   availability: (params: { username?: string; email?: string }, signal?: AbortSignal) => {
     const query = new URLSearchParams(

@@ -9,12 +9,19 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium ' +
-  'transition disabled:cursor-not-allowed disabled:opacity-55'
+  'relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl px-4 py-2.5 ' +
+  'text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform] ' +
+  'duration-200 ease-soft ' +
+  'disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 ' +
+  'active:scale-[0.985] active:duration-75'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-relay text-white hover:bg-relay-dark active:scale-[0.99]',
-  ghost: 'border border-line bg-surface text-ink hover:border-line-strong',
+  primary:
+    'bg-relay text-white shadow-[0_1px_2px_rgb(18_183_106/0.24)] hover:-translate-y-px ' +
+    'hover:bg-relay-dark hover:shadow-[0_6px_16px_-6px_rgb(18_183_106/0.55)]',
+  ghost:
+    'border border-line bg-surface text-ink hover:-translate-y-px hover:border-line-strong ' +
+    'hover:shadow-[0_4px_12px_-8px_rgb(0_0_0/0.35)]',
 }
 
 export function Button({
@@ -33,10 +40,17 @@ export function Button({
       className={`${base} ${variants[variant]} ${full ? 'w-full' : ''} ${className}`}
     >
       {loading && (
-        <span
-          aria-hidden
-          className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-        />
+        <>
+          <span
+            aria-hidden
+            className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 animate-sweep
+              bg-linear-to-r from-transparent via-white/18 to-transparent"
+          />
+        </>
       )}
       {children}
     </button>

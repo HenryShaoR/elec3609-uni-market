@@ -13,12 +13,12 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <aside className="relative flex flex-col justify-between overflow-hidden bg-ink px-6 py-8 text-paper sm:px-10 lg:py-12">
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-relay/25 blur-3xl"
+          className="pointer-events-none absolute -right-24 -top-24 size-72 animate-pop rounded-full bg-relay/25 blur-3xl [animation-duration:1.2s]"
         />
-        <Logo className="relative text-lg text-paper" />
+        <Logo className="relative animate-settle text-lg text-paper" />
 
-        <div className="relative hidden lg:block">
-          <h1 className="max-w-md text-4xl leading-[1.1] font-semibold tracking-tight">
+        <div className="stagger relative hidden lg:block">
+          <h1 className="max-w-md text-4xl leading-[1.1] font-semibold tracking-tight [animation-delay:0.08s]">
             Pass it on to the next student.
           </h1>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-paper/70">
@@ -44,7 +44,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="flex items-start justify-center px-5 py-10 sm:px-8 lg:items-center lg:py-12">
-        <div className="w-full max-w-[460px]">{children}</div>
+        <div className="w-full max-w-[460px] animate-rise">{children}</div>
       </main>
     </div>
   )

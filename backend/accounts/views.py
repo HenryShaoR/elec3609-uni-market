@@ -1,4 +1,8 @@
 from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
+from django.db.models import Q
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -7,7 +11,9 @@ from rest_framework.views import APIView
 
 from .emails import send_verification_email
 from .models import EmailVerificationToken, User
+from . import throttling
 from .serializers import (
+    LoginSerializer,
     RegisterSerializer,
     ResendVerificationSerializer,
     UserSerializer,
@@ -39,6 +45,75 @@ class RegisterView(APIView):
         if settings.DEBUG:
             body['debug_verification_link'] = link
         return Response(body, status=status.HTTP_201_CREATED)
+
+
+@method_decorator(ensure_csrf_cookie, name='get')
+class CsrfView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({'detail': 'CSRF cookie set.'})
+
+
+class LoginView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        identifier = serializer.validated_data['identifier']
+        password = serializer.validated_data['password']
+
+        if throttling.is_locked(identifier, request):
+            return Response(
+                {'detail': 'Too many failed attempts. Try again later.',
+                 'reason': 'locked',
+                 'attempts_remaining': 0},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        match = User.objects.filter(
+            Q(username__iexact=identifier) | Q(email__iexact=identifier)
+        ).first()
+        user = None
+        if match is not None:
+            user = authenticate(request, username=match.username, password=password)
+
+        if user is None:
+            left = throttling.record_failure(identifier, request)
+            detail = 'Invalid email/username or password.'
+            if left:
+                detail = f'{detail} {left} {"attempt" if left == 1 else "attempts"} remaining.'
+            else:
+                detail = 'Too many failed attempts. Try again later.'
+            return Response(
+                {'detail': detail,
+                 'reason': 'invalid_credentials' if left else 'locked',
+                 'attempts_remaining': left},
+                status=status.HTTP_400_BAD_REQUEST if left
+                else status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        throttling.clear(identifier, request)
+        login(request, user)
+        return Response({'user': UserSerializer(user).data})
+
+
+class LogoutView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        logout(request)
+        return Response({'detail': 'Signed out.'})
+
+
+class MeView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        if request.user is None or not request.user.is_authenticated:
+            return Response({'user': None}, status=status.HTTP_200_OK)
+        return Response({'user': UserSerializer(request.user).data})
 
 
 class VerifyEmailView(APIView):

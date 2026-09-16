@@ -77,7 +77,7 @@ function Centered({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="stagger flex flex-col gap-3">
       {spinner && (
         <span
           aria-hidden
@@ -93,13 +93,13 @@ function Centered({
 
 function Verified({ body }: { body: VerifyResponse }) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="stagger flex flex-col gap-5">
       <span
         aria-hidden
-        className="grid size-11 place-items-center rounded-full bg-relay-tint text-relay"
+        className="grid size-11 animate-pop place-items-center rounded-full bg-relay-tint text-relay"
       >
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m20 6-11 11-5-5" />
+          <path className="check-draw" d="m20 6-11 11-5-5" />
         </svg>
       </span>
 
@@ -115,7 +115,7 @@ function Verified({ body }: { body: VerifyResponse }) {
         </dl>
       )}
 
-      <Link to="/login">
+      <Link to="/login?verified=1">
         <Button full>Continue to log in</Button>
       </Link>
     </div>
@@ -124,7 +124,7 @@ function Verified({ body }: { body: VerifyResponse }) {
 
 function Row({ label, value, verified }: { label: string; value: string; verified?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3">
+    <div className="flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-200 hover:bg-paper">
       <dt className="text-ink-soft">{label}</dt>
       <dd className="flex items-center gap-2 font-medium text-ink">
         {value}
@@ -162,7 +162,7 @@ function Failed({ message, reason, email }: { message: string; reason?: string; 
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="stagger flex flex-col gap-5">
       <div>
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           {expired ? 'This link has expired' : 'This link is not valid'}
