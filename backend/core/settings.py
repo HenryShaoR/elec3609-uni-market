@@ -28,7 +28,7 @@ SECRET_KEY = env('SECRET_KEY')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool('DEBUG', default=False)
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=['localhost', '127.0.0.1', '[::1]'])
 
 
 # Application definition
@@ -40,10 +40,16 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+
+    'corsheaders',
+    'rest_framework',
+
+    'accounts',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -90,18 +96,33 @@ DATABASES = {
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
+PASSWORD_MIN_LENGTH = env.int('PASSWORD_MIN_LENGTH', default=8)
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'OPTIONS': {'min_length': PASSWORD_MIN_LENGTH},
     },
     {
         'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
     },
     {
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+    },
+    {
+        'NAME': 'accounts.validators.UppercaseValidator',
+    },
+    {
+        'NAME': 'accounts.validators.LowercaseValidator',
+    },
+    {
+        'NAME': 'accounts.validators.DigitValidator',
+    },
+    {
+        'NAME': 'accounts.validators.SpecialCharacterValidator',
     },
 ]
 
@@ -129,6 +150,49 @@ STATIC_URL = 'static/'
 
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        'BACKEND': env(
+            'EMAIL_BACKEND',
+            default='django.core.mail.backends.smtp.EmailBackend',
+        ),
+        'OPTIONS': {
+            'host': env('EMAIL_HOST', default='mail'),
+            'port': env.int('EMAIL_PORT', default=1025),
+            'username': env('EMAIL_HOST_USER', default=''),
+            'password': env('EMAIL_HOST_PASSWORD', default=''),
+            'use_tls': env.bool('EMAIL_USE_TLS', default=False),
+            'use_ssl': env.bool('EMAIL_USE_SSL', default=False),
+            'timeout': env.int('EMAIL_TIMEOUT', default=10),
+        },
     },
 }
+
+
+AUTH_USER_MODEL = 'accounts.User'
+
+ALLOWED_EMAIL_SUFFIXES = env.list('ALLOWED_EMAIL_SUFFIXES', default=['edu.au'])
+
+EMAIL_VERIFICATION_TTL_HOURS = env.int('EMAIL_VERIFICATION_TTL_HOURS', default=24)
+
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='Relay <no-reply@relay.local>')
+
+FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:5173').rstrip('/')
+
+
+REST_FRAMEWORK = {
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.ScopedRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'register': '10/hour',
+        'resend': '5/hour',
+        'availability': '120/hour',
+    },
+    'UNAUTHENTICATED_USER': None,
+}
+
+
+CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[FRONTEND_URL])
+CORS_ALLOW_CREDENTIALS = True

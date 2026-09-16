@@ -1,0 +1,102 @@
+from django.contrib.auth.password_validation import (
+    validate_password as django_validate_password,
+)
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from rest_framework import serializers
+
+from .models import EmailVerificationToken, User
+from .validators import educational_email_domain
+
+
+class RegisterSerializer(serializers.Serializer):
+    username = serializers.RegexField(
+        r'^[a-zA-Z0-9._-]+$',
+        min_length=3,
+        max_length=30,
+        error_messages={
+            'invalid': 'Use letters, numbers, dots, underscores and hyphens only.',
+            'min_length': 'Username must be at least 3 characters.',
+        },
+    )
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(
+        write_only=True, trim_whitespace=False, allow_blank=True
+    )
+    display_name = serializers.CharField(max_length=60, required=False, allow_blank=True)
+
+    def validate_username(self, value):
+        if User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError(
+                f'Username already taken. Try {suggest_username(value)}.'
+            )
+        return value
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        try:
+            educational_email_domain(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(
+                'An account already exists for this address. Log in instead.'
+            )
+        return value
+
+    def validate_password(self, value):
+        candidate = User(
+            username=self.initial_data.get('username', '') or '',
+            email=(self.initial_data.get('email', '') or '').strip().lower(),
+        )
+        try:
+            django_validate_password(value, user=candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+    def validate(self, attrs):
+        errors = {}
+
+        if not attrs.get('confirm_password'):
+            errors['confirm_password'] = ['This field is required.']
+        elif attrs['password'] != attrs['confirm_password']:
+            errors['confirm_password'] = ['Passwords do not match.']
+
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        validated_data.pop('confirm_password')
+        password = validated_data.pop('password')
+        user = User(**validated_data)
+        user.set_password(password)
+        user.save()
+        token = EmailVerificationToken.issue_for(user)
+        return user, token
+
+
+def suggest_username(taken):
+    for suffix in range(1, 100):
+        candidate = f'{taken}{suffix:02d}'
+        if not User.objects.filter(username__iexact=candidate).exists():
+            return candidate
+    return f'{taken}_new'
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    token = serializers.CharField()
+
+
+class ResendVerificationSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class UserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'email', 'display_name', 'is_email_verified', 'can_trade']
+        read_only_fields = fields

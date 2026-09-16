@@ -1,0 +1,38 @@
+import type { ReactNode } from 'react'
+
+type Tone = 'error' | 'success' | 'info'
+
+const tones: Record<Tone, { wrap: string; tag: string; label: string }> = {
+  error: {
+    wrap: 'border-flag/30 bg-flag-tint text-ink',
+    tag: 'bg-flag text-white',
+    label: 'Error',
+  },
+  success: {
+    wrap: 'border-relay/30 bg-relay-tint text-ink',
+    tag: 'bg-relay text-white',
+    label: 'Success',
+  },
+  info: {
+    wrap: 'border-line bg-surface text-ink',
+    tag: 'bg-ink-soft text-surface',
+    label: 'Info',
+  },
+}
+
+export function Alert({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const style = tones[tone]
+  return (
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={`flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm ${style.wrap}`}
+    >
+      <span
+        className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${style.tag}`}
+      >
+        {style.label}
+      </span>
+      <div className="leading-relaxed">{children}</div>
+    </div>
+  )
+}

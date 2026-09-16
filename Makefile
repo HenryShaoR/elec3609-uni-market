@@ -1,4 +1,4 @@
-.PHONY: all frontend backend test test-backend lint build clean #redis
+.PHONY: all frontend backend services test test-backend lint build clean reset
 
 BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
 
@@ -11,13 +11,14 @@ frontend: .npm-installed
 	npm --prefix ./frontend install
 	touch $@
 
-backend: .backend-built
+backend: .backend-built | services
 	docker compose -f backend/docker-compose.yml up --no-deps backend
 
-#redis:
-#	docker compose -f backend/docker-compose.yml up -d --no-recreate redis
+# Postgres and the Mailpit inbox. Detached, and left alone if already running.
+services:
+	docker compose -f backend/docker-compose.yml up -d --no-recreate db mail
 
-.backend-built: $(BACKEND_FILES) backend/docker-compose.yml #| redis
+.backend-built: $(BACKEND_FILES) backend/docker-compose.yml | services
 	docker compose -f backend/docker-compose.yml up --build --no-deps -d backend
 	touch $@
 
@@ -27,15 +28,21 @@ lint: .npm-installed
 build: .npm-installed
 	npm --prefix ./frontend run build
 
-test-backend:
+test-backend: | services
 	@if [ -f "./backend/venv/bin/python" ]; then \
 		./backend/venv/bin/python backend/manage.py test; \
 	else \
-		python3 backend/manage.py test; \
+		docker compose -f backend/docker-compose.yml run --rm --no-deps backend \
+			python manage.py test; \
 	fi
 
 test: lint build test-backend
 
 clean:
+	rm -f .npm-installed .backend-built
+	docker compose -f backend/docker-compose.yml down --remove-orphans
+
+# Same as clean, but also drops the database volume.
+reset:
 	rm -f .npm-installed .backend-built
 	docker compose -f backend/docker-compose.yml down --volumes --remove-orphans
