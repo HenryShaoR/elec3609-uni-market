@@ -4,7 +4,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import EmailVerificationToken, User
+from .models import EmailVerificationToken, PasswordResetCode, User
 
 VALID = {
     'username': 'oscartest',
@@ -367,3 +367,159 @@ class SessionTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn('csrftoken', response.cookies)
+
+
+@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'], PASSWORD_RESET_MAX_ATTEMPTS=3)
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
+        )
+        self.user.mark_email_verified()
+
+    def request_code(self, email=None):
+        return self.client.post(
+            reverse('accounts:reset-request'),
+            {'email': email or self.user.email},
+            content_type='application/json',
+        )
+
+    def verify(self, code, email=None):
+        return self.client.post(
+            reverse('accounts:reset-verify'),
+            {'email': email or self.user.email, 'code': code},
+            content_type='application/json',
+        )
+
+    def confirm(self, ticket, password='NewRelay!2026'):
+        return self.client.post(
+            reverse('accounts:reset-confirm'),
+            {'ticket': ticket, 'password': password, 'confirm_password': password},
+            content_type='application/json',
+        )
+
+    def issued_code(self):
+        self.request_code()
+        return mail.outbox[-1].body.split('reset code is ')[1].split()[0]
+
+    def test_request_emails_a_six_digit_code(self):
+        response = self.request_code()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        code = mail.outbox[0].body.split('reset code is ')[1].split()[0]
+        self.assertRegex(code, r'^[0-9]{6}$')
+
+    def test_unknown_address_gets_the_same_answer_and_no_email(self):
+        known = self.request_code().json()['detail']
+        cache.clear()
+        mail.outbox.clear()
+
+        response = self.request_code('nobody@sydney.edu.au')
+
+        self.assertEqual(response.json()['detail'], known)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_the_code_is_not_stored_in_the_clear(self):
+        code = self.issued_code()
+        record = PasswordResetCode.objects.get()
+
+        self.assertNotIn(code, record.code_hash)
+        self.assertTrue(record.matches(code))
+
+    def test_correct_code_returns_a_ticket(self):
+        code = self.issued_code()
+
+        response = self.verify(code)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['ticket'])
+
+    def test_wrong_code_counts_down_then_stops_accepting(self):
+        code = self.issued_code()
+
+        first = self.verify('000000')
+        self.assertEqual(first.json()['attempts_remaining'], 2)
+        self.verify('000000')
+        third = self.verify('000000')
+        self.assertEqual(third.json()['reason'], 'exhausted')
+
+        self.assertEqual(self.verify(code).status_code, 400)
+
+    def test_requesting_again_invalidates_the_previous_code(self):
+        first = self.issued_code()
+        second = self.issued_code()
+
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.verify(first).status_code, 400)
+        self.assertEqual(self.verify(second).status_code, 200)
+
+    def test_expired_code_is_rejected(self):
+        code = self.issued_code()
+        record = PasswordResetCode.objects.first()
+        record.expires_at = timezone.now() - timezone.timedelta(minutes=1)
+        record.save(update_fields=['expires_at'])
+
+        self.assertEqual(self.verify(code).status_code, 400)
+
+    def test_confirm_changes_the_password(self):
+        ticket = self.verify(self.issued_code()).json()['ticket']
+
+        response = self.confirm(ticket)
+
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('NewRelay!2026'))
+        self.assertFalse(self.user.check_password('Relay!2026'))
+
+    def test_ticket_is_single_use(self):
+        ticket = self.verify(self.issued_code()).json()['ticket']
+        self.confirm(ticket)
+
+        response = self.confirm(ticket, password='Another!2026')
+
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('NewRelay!2026'))
+
+    def test_expired_ticket_is_rejected(self):
+        ticket = self.verify(self.issued_code()).json()['ticket']
+        record = PasswordResetCode.objects.get(ticket=ticket)
+        record.ticket_expires_at = timezone.now() - timezone.timedelta(minutes=1)
+        record.save(update_fields=['ticket_expires_at'])
+
+        self.assertEqual(self.confirm(ticket).status_code, 400)
+
+    def test_confirm_enforces_the_password_policy(self):
+        ticket = self.verify(self.issued_code()).json()['ticket']
+
+        response = self.confirm(ticket, password='abc')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('8 characters', ' '.join(response.json()['password']))
+
+    def test_confirm_requires_a_matching_confirmation(self):
+        ticket = self.verify(self.issued_code()).json()['ticket']
+
+        response = self.client.post(
+            reverse('accounts:reset-confirm'),
+            {'ticket': ticket, 'password': 'NewRelay!2026',
+             'confirm_password': 'NewRelay!2027'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.json()['confirm_password'], ['Passwords do not match.'])
+
+    def test_a_reset_ends_existing_sessions(self):
+        self.client.post(
+            reverse('accounts:login'),
+            {'identifier': 'oscartest', 'password': 'Relay!2026'},
+            content_type='application/json',
+        )
+        self.assertIsNotNone(self.client.get(reverse('accounts:me')).json()['user'])
+
+        ticket = self.verify(self.issued_code()).json()['ticket']
+        self.confirm(ticket)
+
+        self.assertIsNone(self.client.get(reverse('accounts:me')).json()['user'])

@@ -94,7 +94,6 @@ export interface RegisterPayload {
 export interface RegisterResponse {
   user: User
   detail: string
-  debug_verification_link?: string
 }
 
 export interface VerifyResponse {
@@ -107,6 +106,16 @@ export interface VerifyResponse {
 export interface LoginPayload {
   identifier: string
   password: string
+}
+
+export interface ResetRequestResponse {
+  detail: string
+  expires_in_minutes: number
+}
+
+export interface ResetVerifyResponse {
+  ticket: string
+  expires_in_minutes: number
 }
 
 export interface AvailabilityResponse {
@@ -134,10 +143,10 @@ export const api = {
     }),
 
   resendVerification: (email: string) =>
-    request<{ detail: string; debug_verification_link?: string }>(
-      '/api/auth/resend-verification/',
-      { method: 'POST', body: JSON.stringify({ email }) },
-    ),
+    request<{ detail: string }>('/api/auth/resend-verification/', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
 
   login: (payload: LoginPayload) =>
     request<{ user: User }>('/api/auth/login/', {
@@ -148,6 +157,28 @@ export const api = {
   logout: () => request<{ detail: string }>('/api/auth/logout/', { method: 'POST' }),
 
   me: () => request<{ user: User | null }>('/api/auth/me/'),
+
+  requestPasswordReset: (email: string) =>
+    request<ResetRequestResponse>('/api/auth/password-reset/request/', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  verifyPasswordResetCode: (email: string, code: string) =>
+    request<ResetVerifyResponse>('/api/auth/password-reset/verify/', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    }),
+
+  confirmPasswordReset: (payload: {
+    ticket: string
+    password: string
+    confirm_password: string
+  }) =>
+    request<{ detail: string }>('/api/auth/password-reset/confirm/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   availability: (params: { username?: string; email?: string }, signal?: AbortSignal) => {
     const query = new URLSearchParams(

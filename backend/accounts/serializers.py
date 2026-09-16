@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import EmailVerificationToken, User
+from .models import EmailVerificationToken, PasswordResetCode, User
 from .validators import educational_email_domain
 
 
@@ -98,6 +98,55 @@ class VerifyEmailSerializer(serializers.Serializer):
 
 class ResendVerificationSerializer(serializers.Serializer):
     email = serializers.EmailField()
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetVerifySerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(
+        r'^[0-9]{6}$',
+        error_messages={'invalid': 'Enter the 6-digit code from the email.'},
+    )
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    ticket = serializers.CharField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    confirm_password = serializers.CharField(
+        write_only=True, trim_whitespace=False, allow_blank=True
+    )
+
+    def validate_ticket(self, value):
+        record = PasswordResetCode.objects.select_related('user').filter(ticket=value).first()
+        if record is None or not record.ticket_is_usable:
+            raise serializers.ValidationError(
+                'This reset session has expired. Start again.'
+            )
+        self.context['record'] = record
+        return value
+
+    def validate_password(self, value):
+        record = self.context.get('record')
+        candidate = record.user if record is not None else None
+        try:
+            django_validate_password(value, user=candidate)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+    def validate(self, attrs):
+        if not attrs.get('confirm_password'):
+            raise serializers.ValidationError(
+                {'confirm_password': ['This field is required.']}
+            )
+        if attrs['password'] != attrs['confirm_password']:
+            raise serializers.ValidationError(
+                {'confirm_password': ['Passwords do not match.']}
+            )
+        return attrs
 
 
 class UserSerializer(serializers.ModelSerializer):

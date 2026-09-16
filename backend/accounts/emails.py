@@ -22,3 +22,17 @@ def send_verification_email(user, token):
     )
     send_mail(subject, body, None, [user.email])
     return link
+
+
+def send_password_reset_code(user, code):
+    minutes = settings.PASSWORD_RESET_CODE_TTL_MINUTES
+    subject = 'Your Relay password reset code'
+    body = (
+        f'Hi {user.display_name or user.username},\n\n'
+        f'Your password reset code is {code}\n\n'
+        f'It expires in {minutes} minutes and can only be used once.\n\n'
+        f'If you did not ask to reset your Relay password, ignore this email — '
+        f'nothing has changed.\n'
+    )
+    send_mail(subject, body, None, [user.email])
+    return code

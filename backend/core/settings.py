@@ -177,6 +177,10 @@ DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='Relay <no-reply@relay.lo
 
 FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:5173').rstrip('/')
 
+PASSWORD_RESET_CODE_TTL_MINUTES = env.int('PASSWORD_RESET_CODE_TTL_MINUTES', default=10)
+PASSWORD_RESET_TICKET_TTL_MINUTES = env.int('PASSWORD_RESET_TICKET_TTL_MINUTES', default=10)
+PASSWORD_RESET_MAX_ATTEMPTS = env.int('PASSWORD_RESET_MAX_ATTEMPTS', default=5)
+
 LOGIN_MAX_ATTEMPTS = env.int('LOGIN_MAX_ATTEMPTS', default=5)
 LOGIN_LOCKOUT_SECONDS = env.int('LOGIN_LOCKOUT_SECONDS', default=900)
 
@@ -202,6 +206,9 @@ REST_FRAMEWORK = {
         'register': '10/hour',
         'resend': '5/hour',
         'availability': '120/hour',
+        'reset_request': '6/hour',
+        'reset_verify': '20/hour',
+        'reset_confirm': '10/hour',
     },
     'UNAUTHENTICATED_USER': None,
 }
