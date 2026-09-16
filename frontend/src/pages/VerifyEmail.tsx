@@ -115,7 +115,7 @@ function Verified({ body }: { body: VerifyResponse }) {
         </dl>
       )}
 
-      <Link to="/login">
+      <Link to="/login?verified=1">
         <Button full>Continue to log in</Button>
       </Link>
     </div>

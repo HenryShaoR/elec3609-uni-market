@@ -87,6 +87,11 @@ def suggest_username(taken):
     return f'{taken}_new'
 
 
+class LoginSerializer(serializers.Serializer):
+    identifier = serializers.CharField(trim_whitespace=True)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+
 class VerifyEmailSerializer(serializers.Serializer):
     token = serializers.CharField()
 

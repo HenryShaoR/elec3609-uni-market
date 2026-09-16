@@ -173,7 +173,7 @@ export function Register() {
           label="Username"
           name="username"
           autoComplete="username"
-          placeholder="oscartest"
+          placeholder=""
           value={form.username}
           onChange={update('username')}
           errors={errors.username}

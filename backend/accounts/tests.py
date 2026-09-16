@@ -232,3 +232,138 @@ class AvailabilityTests(TestCase):
 
     def test_endpoint_leaks_nothing_without_query_params(self):
         self.assertEqual(self.client.get(self.url).json(), {})
+
+
+@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'], LOGIN_MAX_ATTEMPTS=3)
+class LoginTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
+        )
+        self.user.mark_email_verified()
+        self.url = reverse('accounts:login')
+
+    def post(self, identifier, password):
+        return self.client.post(
+            self.url,
+            {'identifier': identifier, 'password': password},
+            content_type='application/json',
+        )
+
+    def test_logs_in_with_username(self):
+        response = self.post('oscartest', 'Relay!2026')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['user']['username'], 'oscartest')
+        self.assertEqual(self.client.session['_auth_user_id'], str(self.user.pk))
+
+    def test_logs_in_with_email_case_insensitively(self):
+        response = self.post('OscarTest@Sydney.Edu.Au', 'Relay!2026')
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_wrong_password_is_rejected_and_counts_down(self):
+        response = self.post('oscartest', 'Nope!2026')
+
+        self.assertEqual(response.status_code, 400)
+        body = response.json()
+        self.assertEqual(body['attempts_remaining'], 2)
+        self.assertIn('2 attempts remaining', body['detail'])
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_last_attempt_is_phrased_in_the_singular(self):
+        self.post('oscartest', 'Nope!2026')
+        response = self.post('oscartest', 'Nope!2026')
+
+        self.assertIn('1 attempt remaining', response.json()['detail'])
+
+    def test_unknown_account_gets_the_same_message_as_a_wrong_password(self):
+        unknown = self.post('nobody', 'Nope!2026').json()['detail']
+        cache.clear()
+        wrong = self.post('oscartest', 'Nope!2026').json()['detail']
+
+        self.assertEqual(unknown, wrong)
+
+    def test_lockout_blocks_even_the_correct_password(self):
+        for _ in range(3):
+            self.post('oscartest', 'Nope!2026')
+
+        response = self.post('oscartest', 'Relay!2026')
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.json()['reason'], 'locked')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_a_success_clears_the_failure_count(self):
+        self.post('oscartest', 'Nope!2026')
+        self.post('oscartest', 'Relay!2026')
+        self.client.post(reverse('accounts:logout'), content_type='application/json')
+
+        response = self.post('oscartest', 'Nope!2026')
+
+        self.assertEqual(response.json()['attempts_remaining'], 2)
+
+    def test_unverified_account_may_log_in_but_cannot_trade(self):
+        pending = User.objects.create_user(
+            username='pending', email='pending@sydney.edu.au', password='Relay!2026'
+        )
+
+        response = self.post('pending', 'Relay!2026')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()['user']['is_email_verified'])
+        self.assertFalse(response.json()['user']['can_trade'])
+        self.assertTrue(pending.is_active)
+
+    def test_inactive_account_cannot_log_in(self):
+        self.user.is_active = False
+        self.user.save(update_fields=['is_active'])
+
+        response = self.post('oscartest', 'Relay!2026')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+
+@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'])
+class SessionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
+        )
+        self.user.mark_email_verified()
+
+    def login(self):
+        return self.client.post(
+            reverse('accounts:login'),
+            {'identifier': 'oscartest', 'password': 'Relay!2026'},
+            content_type='application/json',
+        )
+
+    def test_me_is_null_for_anonymous_visitors(self):
+        response = self.client.get(reverse('accounts:me'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['user'])
+
+    def test_me_returns_the_signed_in_user(self):
+        self.login()
+
+        body = self.client.get(reverse('accounts:me')).json()
+
+        self.assertEqual(body['user']['username'], 'oscartest')
+
+    def test_logout_ends_the_session(self):
+        self.login()
+
+        self.client.post(reverse('accounts:logout'), content_type='application/json')
+
+        self.assertIsNone(self.client.get(reverse('accounts:me')).json()['user'])
+
+    def test_csrf_endpoint_sets_the_cookie(self):
+        response = self.client.get(reverse('accounts:csrf'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('csrftoken', response.cookies)
