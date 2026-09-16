@@ -65,7 +65,7 @@ export function Login() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} noValidate className="stagger flex flex-col gap-4">
         <Field
           label="Email or username"
           name="identifier"
@@ -93,13 +93,13 @@ export function Login() {
         <div className="flex items-center justify-between gap-3 text-sm">
           <Link
             to="/forgot-password"
-            className="font-medium text-ink-soft underline decoration-line-strong underline-offset-4 hover:text-ink"
+            className="font-medium text-ink-soft underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:text-ink"
           >
             Forgot password?
           </Link>
           <Link
             to="/register"
-            className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-relay"
+            className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-relay"
           >
             Create an account
           </Link>

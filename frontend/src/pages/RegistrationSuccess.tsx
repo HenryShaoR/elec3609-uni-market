@@ -25,11 +25,11 @@ export function RegistrationSuccess({ result }: { result: RegisterResponse }) {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="stagger flex flex-col gap-5">
       <div>
         <span
           aria-hidden
-          className="mb-5 grid size-11 place-items-center rounded-full bg-relay-tint text-relay"
+          className="mb-5 grid size-11 animate-pop place-items-center rounded-full bg-relay-tint text-relay"
         >
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
             <path d="m3 7 9 6 9-6" />
@@ -62,7 +62,7 @@ export function RegistrationSuccess({ result }: { result: RegisterResponse }) {
           </p>
           <Link
             to={link.replace(/^https?:\/\/[^/]+/, '')}
-            className="mt-3 inline-block text-sm font-medium text-relay underline underline-offset-4"
+            className="mt-3 inline-block text-sm font-medium text-relay underline underline-offset-4 transition-opacity duration-200 hover:opacity-70"
           >
             Open the verification link
           </Link>

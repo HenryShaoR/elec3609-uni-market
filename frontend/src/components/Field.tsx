@@ -31,8 +31,11 @@ export function Field({ label, hint, errors, note, status, className = '', ...re
         aria-invalid={invalid}
         aria-describedby={describedBy || undefined}
         className={`w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink
-          placeholder:text-ink-faint transition outline-none
-          ${invalid ? 'border-flag' : 'border-line hover:border-line-strong focus:border-relay'}
+          placeholder:text-ink-faint outline-none
+          transition-[border-color,box-shadow,background-color] duration-200 ease-soft
+          ${invalid
+            ? 'border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]'
+            : 'border-line hover:border-line-strong focus:border-relay focus:shadow-[0_0_0_3px_var(--color-relay-tint)]'}
           ${className}`}
       />
 
@@ -45,7 +48,10 @@ export function Field({ label, hint, errors, note, status, className = '', ...re
       )}
 
       {invalid && (
-        <ul id={`${id}-error`} className="flex flex-col gap-0.5 text-xs leading-relaxed text-flag">
+        <ul
+          id={`${id}-error`}
+          className="flex animate-settle flex-col gap-0.5 text-xs leading-relaxed text-flag"
+        >
           {errors!.map((message) => (
             <li key={message}>{message}</li>
           ))}
@@ -71,7 +77,8 @@ export function PasswordField({ value, ...props }: PasswordProps) {
         <button
           type="button"
           onClick={() => setRevealed((shown) => !shown)}
-          className="text-xs font-medium text-ink-soft underline-offset-2 hover:text-ink hover:underline"
+          className="text-xs font-medium text-ink-soft underline-offset-2 transition-colors
+            duration-150 hover:text-ink hover:underline"
         >
           {revealed ? 'Hide' : 'Show'}
         </button>

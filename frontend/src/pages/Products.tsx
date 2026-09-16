@@ -41,7 +41,7 @@ export function Products() {
 
   return (
     <div className="min-h-dvh">
-      <header className="border-b border-line bg-surface">
+      <header className="animate-settle border-b border-line bg-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4">
           <Logo />
           <div className="flex items-center gap-3 text-sm">
@@ -65,7 +65,7 @@ export function Products() {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-5 px-5 py-10">
+      <main className="stagger mx-auto flex max-w-5xl flex-col gap-5 px-5 py-10">
         {(unverified || params.get('unverified') === '1') && user && (
           <Alert tone="info">
             Your email is not verified yet, so you can browse but not list or buy.{' '}

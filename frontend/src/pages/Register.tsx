@@ -157,7 +157,7 @@ export function Register() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} noValidate className="stagger flex flex-col gap-4">
         <Field
           label="Display name"
           status={<span className="text-xs text-ink-faint">Optional</span>}
@@ -238,7 +238,8 @@ export function Register() {
           Already have an account?{' '}
           <Link
             to="/login"
-            className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-relay"
+            className="font-medium text-ink underline decoration-line-strong underline-offset-4
+              transition-colors duration-200 hover:decoration-relay"
           >
             Log in
           </Link>
