@@ -1,6 +1,6 @@
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
-from django.db.models import Q
+from django.db.models import Max, Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -100,6 +100,29 @@ class ProductViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return super().destroy(request, *args, **kwargs)
+
+    @action(detail=False, methods=['get'], permission_classes=[AllowAny])
+    def meta(self, request):
+        highest = Product.objects.aggregate(top=Max('price'))['top'] or Decimal(0)
+        steps = (highest / 50).to_integral_value(rounding=ROUND_CEILING)
+        ceiling = max(int(steps) * 50, 50)
+        return Response({
+            'price_ceiling': ceiling,
+            'conditions': [
+                {'value': value, 'label': label}
+                for value, label in Product.Condition.choices
+            ],
+            'statuses': [
+                {'value': value, 'label': label}
+                for value, label in Product.Status.choices
+            ],
+            'sorts': [
+                {'value': 'new', 'label': 'Newest'},
+                {'value': 'asc', 'label': 'Price: low to high'},
+                {'value': 'desc', 'label': 'Price: high to low'},
+            ],
+            'page_size': 12,
+        })
 
     @action(detail=True, methods=['post'], url_path='images')
     def upload_image(self, request, pk=None):
