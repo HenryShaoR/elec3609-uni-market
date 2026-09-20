@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { CategoryChip } from './CategoryChip'
 import type { ProductSummary } from '../lib/api'
 
 const STATUS_STYLES: Record<string, string> = {
@@ -54,9 +55,12 @@ export function ProductCard({ product, index }: { product: ProductSummary; index
           <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{money}</span>
         </div>
 
-        <p className="text-xs text-ink-soft">
-          {product.category.name} · {CONDITION_LABELS[product.condition] ?? product.condition}
-        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <CategoryChip slug={product.category.slug} name={product.category.name} />
+          <span className="text-xs text-ink-soft">
+            {CONDITION_LABELS[product.condition] ?? product.condition}
+          </span>
+        </div>
 
         <p className="mt-0.5 truncate text-xs text-ink-faint">
           {product.seller.display_name || product.seller.username}

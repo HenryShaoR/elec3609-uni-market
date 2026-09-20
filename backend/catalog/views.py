@@ -62,9 +62,11 @@ class ProductViewSet(viewsets.ModelViewSet):
                 Q(title__icontains=keyword) | Q(description__icontains=keyword)
             )
 
-        category = params.get('category', '').strip()
-        if category:
-            products = products.filter(category__slug=category)
+        categories = [
+            slug.strip() for slug in params.get('category', '').split(',') if slug.strip()
+        ]
+        if categories:
+            products = products.filter(category__slug__in=categories)
 
         condition = params.get('condition', '').strip()
         if condition:

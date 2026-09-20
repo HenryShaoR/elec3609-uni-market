@@ -90,6 +90,24 @@
 @layer base {
   :root {
     color-scheme: light dark;
+
+  --cat-fg: #5c5f57;
+  --cat-bg: #eeefe9;
+
+  --cat-textbooks: #92400e;
+  --cat-textbooks-bg: #fdf0d5;
+  --cat-electronics: #1d4ed8;
+  --cat-electronics-bg: #e6edfd;
+  --cat-furniture: #9a3412;
+  --cat-furniture-bg: #fdeadf;
+  --cat-clothing: #6d28d9;
+  --cat-clothing-bg: #f0e9fd;
+  --cat-appliances: #0f766e;
+  --cat-appliances-bg: #dcf5f1;
+  --cat-sports: #a21caf;
+  --cat-sports-bg: #fae8fb;
+  --cat-other: #4b5563;
+  --cat-other-bg: #edeff2;
   }
 
   html {
@@ -123,6 +141,24 @@
       --color-brand-tint: #0f2a1d;
       --color-flag: #f97066;
       --color-flag-tint: #2a1413;
+
+      --cat-fg: #a6a9a0;
+      --cat-bg: #24261f;
+
+      --cat-textbooks: #f3c96b;
+      --cat-textbooks-bg: #332709;
+      --cat-electronics: #93b4fb;
+      --cat-electronics-bg: #17224a;
+      --cat-furniture: #f6a97c;
+      --cat-furniture-bg: #3a1f10;
+      --cat-clothing: #c4a8fb;
+      --cat-clothing-bg: #271a45;
+      --cat-appliances: #6fd7c8;
+      --cat-appliances-bg: #0c2f2b;
+      --cat-sports: #eaa0ee;
+      --cat-sports-bg: #351036;
+      --cat-other: #aab2bf;
+      --cat-other-bg: #23272e;
     }
   }
 }

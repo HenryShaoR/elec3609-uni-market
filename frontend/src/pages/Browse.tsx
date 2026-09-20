@@ -4,6 +4,7 @@ import { Alert } from '../components/Alert'
 import { AppHeader } from '../components/AppHeader'
 import { BackToTop } from '../components/BackToTop'
 import { Button } from '../components/Button'
+import { CategoryFilter } from '../components/CategoryFilter'
 import { PriceRange } from '../components/PriceRange'
 import { ProductCard } from '../components/ProductCard'
 import { Select } from '../components/Select'
@@ -12,6 +13,7 @@ import type { CatalogMeta, Category, Page, ProductSummary, User } from '../lib/a
 
 const PAGE_SIZE = 12
 const FILTER_KEYS = ['q', 'category', 'condition', 'min_price', 'max_price'] as const
+const CLEARABLE = ['q', 'condition', 'min_price', 'max_price'] as const
 
 type Draft = Record<(typeof FILTER_KEYS)[number], string>
 
@@ -115,7 +117,7 @@ export function Browse() {
   const pages = Math.max(Math.ceil(total / (meta?.page_size ?? PAGE_SIZE)), 1)
   const from = total === 0 ? 0 : (current - 1) * (meta?.page_size ?? PAGE_SIZE) + 1
   const to = Math.min(current * (meta?.page_size ?? PAGE_SIZE), total)
-  const filtered = FILTER_KEYS.some((key) => applied[key])
+  const filtered = CLEARABLE.some((key) => applied[key])
 
   return (
     <div className="min-h-dvh bg-paper">
@@ -151,7 +153,16 @@ export function Browse() {
           onSubmit={applyFilters}
           className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4"
         >
-          <div className="grid gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-[1.3fr_0.95fr_0.95fr_2.1fr_auto] lg:items-end">
+          <div className="mb-3">
+            <CategoryFilter
+              categories={categories}
+              name="category"
+              defaultValue={applied.category}
+              onSelect={() => filterBar.current?.querySelector('form')?.requestSubmit()}
+            />
+          </div>
+
+          <div className="grid gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_2.1fr_auto] lg:items-end">
             <Control label="Search keyword">
               <input
                 type="search"
@@ -159,21 +170,6 @@ export function Browse() {
                 defaultValue={applied.q}
                 placeholder="e.g. calculator"
                 className={inputClass}
-              />
-            </Control>
-
-            <Control label="Category">
-              <Select
-                name="category"
-                defaultValue={applied.category}
-                ariaLabel="Category"
-                options={[
-                  { value: '', label: 'All categories' },
-                  ...categories.map((category) => ({
-                    value: category.slug,
-                    label: category.name,
-                  })),
-                ]}
               />
             </Control>
 

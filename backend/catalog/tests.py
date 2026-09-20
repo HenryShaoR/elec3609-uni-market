@@ -230,6 +230,24 @@ class ProductSearchTests(TestCase):
     def test_category_filter(self):
         self.assertEqual(self.titles('category=textbooks'), ['Engineering Mathematics'])
 
+    def test_several_categories_can_be_combined(self):
+        titles = self.titles('category=textbooks,sports')
+
+        self.assertEqual(len(titles), 3)
+        self.assertIn('Engineering Mathematics', titles)
+        self.assertIn('Road bike 54cm', titles)
+
+    def test_blank_entries_in_the_category_list_are_ignored(self):
+        self.assertEqual(
+            self.titles('category=textbooks,%20,'), ['Engineering Mathematics']
+        )
+
+    def test_an_empty_category_list_filters_nothing(self):
+        self.assertEqual(len(self.titles('category=')), 3)
+
+    def test_an_unknown_category_returns_nothing(self):
+        self.assertEqual(self.titles('category=spaceships'), [])
+
     def test_condition_filter(self):
         self.assertEqual(self.titles('condition=fair'), ['Road bike 54cm'])
 
