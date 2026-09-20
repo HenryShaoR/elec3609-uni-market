@@ -119,7 +119,7 @@ export function CodeInput({
             disabled:opacity-55
             ${invalid
               ? 'border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]'
-              : 'border-line hover:border-line-strong focus:-translate-y-0.5 focus:border-relay focus:shadow-[0_0_0_3px_var(--color-relay-tint)]'}`}
+              : 'border-line hover:border-line-strong focus:-translate-y-0.5 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]'}`}
         />
       ))}
     </div>

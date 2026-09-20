@@ -10,9 +10,9 @@
   --color-line: #e3e4dd;
   --color-line-strong: #cfd1c8;
 
-  --color-relay: #12b76a;
-  --color-relay-dark: #0e9457;
-  --color-relay-tint: #e9f9f0;
+  --color-brand: #12b76a;
+  --color-brand-dark: #0e9457;
+  --color-brand-tint: #e9f9f0;
 
   --color-flag: #d92d20;
   --color-flag-tint: #fdeceb;
@@ -105,7 +105,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-relay);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
 
@@ -120,7 +120,7 @@
       --color-line: #2a2c26;
       --color-line-strong: #3a3d35;
 
-      --color-relay-tint: #0f2a1d;
+      --color-brand-tint: #0f2a1d;
       --color-flag: #f97066;
       --color-flag-tint: #2a1413;
     }

@@ -13,7 +13,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <aside className="relative flex flex-col justify-between overflow-hidden bg-ink px-6 py-8 text-paper sm:px-10 lg:py-12">
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-24 -top-24 size-72 animate-pop rounded-full bg-relay/25 blur-3xl [animation-duration:1.2s]"
+          className="pointer-events-none absolute -right-24 -top-24 size-72 animate-pop rounded-full bg-brand/25 blur-3xl [animation-duration:1.2s]"
         />
         <Logo className="relative animate-settle text-lg text-paper" />
 
@@ -22,7 +22,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             Pass it on to the next student.
           </h1>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-paper/70">
-            Relay is the second-hand marketplace for your campus. Textbooks, desks, bikes,
+            UniMarket is the second-hand marketplace for your campus. Textbooks, desks, bikes,
             kettles — whatever got you through the year, someone else needs next.
           </p>
           <ul className="mt-8 flex max-w-sm flex-col gap-3">
@@ -30,7 +30,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
               <li key={point} className="flex items-start gap-3 text-sm text-paper/70">
                 <span
                   aria-hidden
-                  className="mt-1.5 size-1.5 shrink-0 rounded-full bg-relay"
+                  className="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand"
                 />
                 {point}
               </li>

@@ -239,7 +239,7 @@ export function Register() {
           <Link
             to="/login"
             className="font-medium text-ink underline decoration-line-strong underline-offset-4
-              transition-colors duration-200 hover:decoration-relay"
+              transition-colors duration-200 hover:decoration-brand"
           >
             Log in
           </Link>
@@ -254,7 +254,7 @@ function UsernameStatus({ availability }: { availability: Availability }) {
     return <span className="text-xs text-ink-faint">Checking…</span>
   }
   if (availability.state === 'free') {
-    return <span className="text-xs font-medium text-relay">Available</span>
+    return <span className="text-xs font-medium text-brand">Available</span>
   }
   if (availability.state === 'taken') {
     return <span className="text-xs font-medium text-flag">Taken</span>

@@ -9,7 +9,7 @@ class UserAdmin(DjangoUserAdmin):
     list_display = ['username', 'email', 'display_name', 'is_email_verified', 'is_staff']
     list_filter = ['is_email_verified', 'is_staff', 'is_active']
     fieldsets = DjangoUserAdmin.fieldsets + (
-        ('Relay', {'fields': ('display_name', 'is_email_verified', 'email_verified_at')}),
+        ('UniMarket', {'fields': ('display_name', 'is_email_verified', 'email_verified_at')}),
     )
 
 

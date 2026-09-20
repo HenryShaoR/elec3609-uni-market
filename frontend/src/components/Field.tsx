@@ -35,7 +35,7 @@ export function Field({ label, hint, errors, note, status, className = '', ...re
           transition-[border-color,box-shadow,background-color] duration-200 ease-soft
           ${invalid
             ? 'border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]'
-            : 'border-line hover:border-line-strong focus:border-relay focus:shadow-[0_0_0_3px_var(--color-relay-tint)]'}
+            : 'border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]'}
           ${className}`}
       />
 
