@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../components/Alert'
 import { AppHeader } from '../components/AppHeader'
+import { BackToTop } from '../components/BackToTop'
 import { Button } from '../components/Button'
 import { PriceRange } from '../components/PriceRange'
 import { ProductCard } from '../components/ProductCard'
@@ -24,6 +25,7 @@ const EMPTY_DRAFT: Draft = {
 
 export function Browse() {
   const [params, setParams] = useSearchParams()
+  const filterBar = useRef<HTMLDivElement>(null)
 
   const [user, setUser] = useState<User | null>(null)
   const [authLoaded, setAuthLoaded] = useState(false)
@@ -83,6 +85,7 @@ export function Browse() {
     }
     if (!('page' in next)) merged.delete('page')
     setParams(merged, { replace: true })
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {
@@ -95,6 +98,7 @@ export function Browse() {
 
   function clearFilters() {
     setParams(new URLSearchParams(), { replace: true })
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   async function resendVerification() {
@@ -141,12 +145,13 @@ export function Browse() {
 
         {resent && <Alert tone="success">{resent}</Alert>}
 
+        <div ref={filterBar}>
         <form
           key={`${key}|${categories.length}|${meta?.conditions.length ?? 0}|${meta?.price_ceiling ?? 0}`}
           onSubmit={applyFilters}
-          className="rounded-2xl border border-line bg-surface p-4 sm:p-5"
+          className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4"
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1.4fr_auto] lg:items-end">
+          <div className="grid gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-[1.3fr_0.95fr_0.95fr_2.1fr_auto] lg:items-end">
             <Control label="Search keyword">
               <input
                 type="search"
@@ -204,6 +209,7 @@ export function Browse() {
             </div>
           </div>
         </form>
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm tabular-nums text-ink-soft" aria-live="polite">
@@ -298,6 +304,8 @@ export function Browse() {
           </nav>
         )}
       </main>
+
+      <BackToTop watch={filterBar} />
     </div>
   )
 }
@@ -309,7 +317,7 @@ const inputClass =
 
 function Control({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1.5">
+    <label className="flex flex-col gap-1">
       <span className="text-xs font-medium text-ink-soft">{label}</span>
       {children}
     </label>
