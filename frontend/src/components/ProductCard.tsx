@@ -40,8 +40,8 @@ export function ProductCard({ product, index }: { product: ProductSummary; index
           />
         )}
         <span
-          className={`absolute top-2.5 right-2.5 rounded-md border bg-surface/90 px-1.5 py-0.5
-            text-[10px] font-semibold backdrop-blur-sm ${STATUS_STYLES[product.status] ?? ''}`}
+          className={`absolute top-2.5 right-2.5 rounded-md border bg-surface px-1.5 py-0.5
+            text-[10px] font-semibold ${STATUS_STYLES[product.status] ?? ''}`}
         >
           {product.status.charAt(0).toUpperCase() + product.status.slice(1)}
         </span>

@@ -176,6 +176,31 @@
   .stagger > *:nth-child(7) { animation-delay: 0.26s; }
   .stagger > *:nth-child(8) { animation-delay: 0.30s; }
 
+  .cat-chip {
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    color: var(--color-ink-soft);
+  }
+
+  .cat-chip:hover {
+    color: var(--chip);
+    border-color: color-mix(in oklab, var(--chip) 42%, transparent);
+    box-shadow:
+      0 0 0 3px color-mix(in oklab, var(--chip) 11%, transparent),
+      0 8px 22px -12px color-mix(in oklab, var(--chip) 72%, transparent);
+    transform: translateY(-1px);
+  }
+
+  .cat-chip[aria-pressed='true']:hover {
+    box-shadow:
+      0 0 0 3px color-mix(in oklab, var(--chip) 20%, transparent),
+      0 10px 26px -12px color-mix(in oklab, var(--chip) 90%, transparent);
+  }
+
+  .cat-chip:active {
+    transform: translateY(0) scale(0.97);
+  }
+
   .check-draw {
     stroke-dasharray: 32;
     animation: var(--animate-draw);

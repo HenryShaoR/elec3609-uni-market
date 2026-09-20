@@ -40,7 +40,7 @@ export function BackToTop({ watch, fallbackThreshold = 320 }: Props) {
       aria-label="Back to top"
       className={`group fixed top-1/2 z-20 flex h-28 w-11 -translate-y-1/2 flex-col
         items-center justify-center gap-1.5 rounded-2xl border border-line
-        bg-surface/85 text-ink-soft backdrop-blur-md
+        bg-surface text-ink-soft
         shadow-[0_10px_34px_-18px_rgb(0_0_0/0.5)]
         transition-[opacity,transform,border-color,color,box-shadow] duration-300 ease-soft
         hover:border-brand hover:text-brand-dark

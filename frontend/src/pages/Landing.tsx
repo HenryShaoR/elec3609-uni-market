@@ -62,7 +62,7 @@ export function Landing() {
 
   return (
     <div className="min-h-dvh bg-paper">
-      <header className="sticky top-0 z-10 animate-settle border-b border-line/70 bg-paper/80 backdrop-blur-md">
+      <header className="sticky top-0 z-10 animate-settle border-b border-line bg-paper">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Logo className="text-base" />
           <nav className="flex items-center gap-2">

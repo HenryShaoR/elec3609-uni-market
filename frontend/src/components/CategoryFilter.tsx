@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CategoryIcon } from './CategoryIcon'
-import { categoryStyle } from '../lib/categories'
+import { categoryStyle, chipVariables } from '../lib/categories'
 import type { Category } from '../lib/api'
 
 interface Props {
@@ -46,12 +46,12 @@ export function CategoryFilter({ categories, name, defaultValue = '', onSelect }
         type="button"
         aria-pressed={chosen.length === 0}
         onClick={reset}
-        className={`grow basis-auto rounded-lg border px-2.5 py-1.5 text-center text-xs font-medium
-          transition-[background-color,border-color,color,transform] duration-200 ease-soft
-          active:scale-[0.97] ${
-            chosen.length === 0
-              ? 'border-ink bg-ink text-paper'
-              : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink'
+        style={chipVariables()}
+        className={`cat-chip grow basis-auto rounded-lg border px-2.5 py-1.5 text-center
+          text-xs font-medium
+          transition-[background-color,border-color,color,transform,box-shadow]
+          duration-200 ease-soft ${
+            chosen.length === 0 ? 'border-ink bg-ink text-paper' : ''
           }`}
       >
         All
@@ -65,14 +65,15 @@ export function CategoryFilter({ categories, name, defaultValue = '', onSelect }
             type="button"
             aria-pressed={active}
             onClick={() => toggle(category.slug)}
-            style={active ? categoryStyle(category.slug) : undefined}
-            className={`inline-flex grow basis-auto items-center justify-center gap-1.5
+            style={{
+              ...chipVariables(category.slug),
+              ...(active ? categoryStyle(category.slug) : {}),
+            }}
+            className={`cat-chip inline-flex grow basis-auto items-center justify-center gap-1.5
               rounded-lg border px-2.5 py-1.5 text-xs font-medium
-              transition-[background-color,border-color,color,transform] duration-200 ease-soft
-              active:scale-[0.97] ${
-                active
-                  ? 'border-transparent'
-                  : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink'
+              transition-[background-color,border-color,color,transform,box-shadow]
+              duration-200 ease-soft ${
+                active ? 'border-transparent' : ''
               }`}
           >
             <span style={active ? undefined : categoryStyle(category.slug)} className="contents">
