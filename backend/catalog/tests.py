@@ -1,11 +1,15 @@
+import tempfile
 from decimal import Decimal
+from io import BytesIO
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.utils import IntegrityError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
 from accounts.models import User
-from .models import Category, Product, Tag
+from .models import Category, Product, ProductImage, Tag
 
 
 def category(name):
@@ -258,3 +262,101 @@ class ProductSearchTests(TestCase):
         self.assertIn('count', body)
         self.assertIn('next', body)
         self.assertEqual(body['count'], 3)
+
+
+def make_upload(name='photo.png', fmt='PNG', content_type='image/png', size=(20, 20), pad=0):
+    buffer = BytesIO()
+    Image.new('RGB', size, 'white').save(buffer, format=fmt)
+    payload = buffer.getvalue() + b'\0' * pad
+    return SimpleUploadedFile(name, payload, content_type=content_type)
+
+
+@override_settings(
+    MEDIA_ROOT=tempfile.mkdtemp(),
+    PRODUCT_IMAGE_MAX_BYTES=2048,
+    PRODUCT_IMAGE_MAX_COUNT=3,
+    PRODUCT_IMAGE_TYPES=['image/jpeg', 'image/png'],
+)
+class ProductImageUploadTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('seller')
+        self.other = make_user('other')
+        self.product = Product.objects.create(
+            seller=self.seller, category=category('Textbooks'), title='Book',
+            description='Clean copy', price=Decimal('20.00'), condition='good',
+        )
+        self.url = reverse('catalog:product-upload-image', args=[self.product.pk])
+
+    def upload(self, **kwargs):
+        return self.client.post(self.url, {'image': make_upload(**kwargs)})
+
+    def test_the_seller_can_upload(self):
+        self.client.force_login(self.seller)
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.product.images.count(), 1)
+
+    def test_another_user_cannot_upload(self):
+        self.client.force_login(self.other)
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_guests_cannot_upload(self):
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_oversized_images_are_rejected(self):
+        self.client.force_login(self.seller)
+
+        response = self.upload(pad=4096)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('smaller than', response.json()['image'][0])
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_disallowed_types_are_rejected(self):
+        self.client.force_login(self.seller)
+
+        response = self.upload(name='photo.gif', fmt='GIF', content_type='image/gif')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Upload one of', response.json()['image'][0])
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_a_renamed_non_image_is_rejected(self):
+        self.client.force_login(self.seller)
+
+        fake = SimpleUploadedFile('photo.png', b'not an image at all', content_type='image/png')
+        response = self.client.post(self.url, {'image': fake})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_the_image_count_is_capped(self):
+        self.client.force_login(self.seller)
+        for _ in range(3):
+            self.assertEqual(self.upload().status_code, 201)
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('at most 3 images', response.json()['image'][0])
+        self.assertEqual(self.product.images.count(), 3)
+
+    def test_uploaded_images_appear_on_the_product(self):
+        self.client.force_login(self.seller)
+        self.upload()
+
+        body = self.client.get(
+            reverse('catalog:product-detail', args=[self.product.pk])
+        ).json()
+
+        self.assertEqual(len(body['images']), 1)
+        self.assertTrue(ProductImage.objects.get().image.name.startswith('products/'))

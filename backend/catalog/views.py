@@ -128,7 +128,9 @@ class ProductViewSet(viewsets.ModelViewSet):
     def upload_image(self, request, pk=None):
         product = self.get_object()
         self.check_object_permissions(request, product)
-        serializer = ProductImageSerializer(data=request.data)
+        serializer = ProductImageSerializer(
+            data=request.data, context={'product': product}
+        )
         serializer.is_valid(raise_exception=True)
         image = ProductImage.objects.create(product=product, **serializer.validated_data)
         return Response(

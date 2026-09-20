@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import serializers
 
 from .models import Category, Product, ProductImage, Tag
@@ -19,6 +20,29 @@ class ProductImageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductImage
         fields = ['id', 'image', 'position']
+
+    def validate_image(self, value):
+        limit = settings.PRODUCT_IMAGE_MAX_BYTES
+        if value.size > limit:
+            raise serializers.ValidationError(
+                f'Images must be smaller than {limit // (1024 * 1024)} MB.'
+            )
+
+        content_type = getattr(value, 'content_type', '') or ''
+        allowed = settings.PRODUCT_IMAGE_TYPES
+        if content_type not in allowed:
+            readable = ', '.join(kind.split('/')[-1].upper() for kind in allowed)
+            raise serializers.ValidationError(f'Upload one of: {readable}.')
+        return value
+
+    def validate(self, attrs):
+        product = self.context.get('product')
+        limit = settings.PRODUCT_IMAGE_MAX_COUNT
+        if product is not None and product.images.count() >= limit:
+            raise serializers.ValidationError(
+                {'image': [f'A listing can have at most {limit} images.']}
+            )
+        return attrs
 
 
 class SellerSerializer(serializers.Serializer):

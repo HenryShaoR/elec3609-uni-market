@@ -149,6 +149,13 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / env('MEDIA_ROOT', default='media')
 
+PRODUCT_IMAGE_MAX_BYTES = env.int('PRODUCT_IMAGE_MAX_BYTES', default=5 * 1024 * 1024)
+PRODUCT_IMAGE_MAX_COUNT = env.int('PRODUCT_IMAGE_MAX_COUNT', default=8)
+PRODUCT_IMAGE_TYPES = env.list(
+    'PRODUCT_IMAGE_TYPES',
+    default=['image/jpeg', 'image/png', 'image/webp'],
+)
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
