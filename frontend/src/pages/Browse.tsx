@@ -9,6 +9,7 @@ import { PriceRange } from '../components/PriceRange'
 import { ProductCard } from '../components/ProductCard'
 import { Select } from '../components/Select'
 import { ApiError, api } from '../lib/api'
+import { pageWindow } from '../lib/pagination'
 import type { CatalogMeta, Category, Page, ProductSummary, User } from '../lib/api'
 
 const PAGE_SIZE = 12
@@ -35,8 +36,11 @@ export function Browse() {
   const [meta, setMeta] = useState<CatalogMeta | null>(null)
 
   const [result, setResult] = useState<{ key: string; page: Page<ProductSummary> } | null>(null)
-  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
+  const [failure, setFailure] = useState<
+    { key: string; message: string; status: number } | null
+  >(null)
   const [resent, setResent] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   const applied = useMemo(() => {
     const next = { ...EMPTY_DRAFT }
@@ -69,14 +73,16 @@ export function Browse() {
         setFailure({
           key,
           message: error instanceof ApiError ? error.message : 'Could not load products.',
+          status: error instanceof ApiError ? error.status : 0,
         })
       })
 
     return () => controller.abort()
-  }, [key])
+  }, [key, attempt])
 
   const page = result?.key === key ? result.page : null
   const problem = failure?.key === key ? failure.message : null
+  const badPage = failure?.key === key && failure.status === 404 && current > 1
   const loading = page === null && problem === null
 
   function commit(next: Partial<Draft & { sort: string; page: string }>) {
@@ -223,16 +229,38 @@ export function Browse() {
           </div>
         </div>
 
-        {problem && <Alert tone="error">{problem}</Alert>}
-
         {loading ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, index) => (
+            {Array.from({ length: meta?.page_size ?? PAGE_SIZE }).map((_, index) => (
               <div
                 key={index}
                 className="h-64 animate-pulse rounded-2xl border border-line bg-surface"
               />
             ))}
+          </div>
+        ) : problem ? (
+          <div className="rounded-2xl border border-flag/30 bg-flag-tint px-6 py-14 text-center">
+            <h2 className="text-lg font-semibold tracking-tight text-ink">
+              {badPage ? 'That page does not exist' : 'Could not load products'}
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
+              {badPage
+                ? 'The listings may have changed since this link was made.'
+                : problem}
+            </p>
+            <Button
+              onClick={() => {
+                if (badPage) {
+                  commit({ page: '' })
+                  return
+                }
+                setFailure(null)
+                setAttempt((count) => count + 1)
+              }}
+              className="mt-5"
+            >
+              {badPage ? 'Back to the first page' : 'Try again'}
+            </Button>
           </div>
         ) : total === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
@@ -270,25 +298,32 @@ export function Browse() {
               >
                 ‹ Previous
               </Button>
-              {Array.from({ length: pages }).map((_, index) => {
-                const number = index + 1
-                const active = number === current
-                return (
+              {pageWindow(current, pages).map((slot, index) =>
+                slot === 'gap' ? (
+                  <span
+                    key={`gap-${index}`}
+                    aria-hidden
+                    className="px-1 text-sm text-ink-faint"
+                  >
+                    …
+                  </span>
+                ) : (
                   <button
-                    key={number}
+                    key={slot}
                     type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => commit({ page: String(number) })}
+                    aria-current={slot === current ? 'page' : undefined}
+                    aria-label={`Page ${slot}`}
+                    onClick={() => commit({ page: String(slot) })}
                     className={`size-9 rounded-lg border text-sm tabular-nums transition-colors duration-200 ${
-                      active
+                      slot === current
                         ? 'border-brand bg-brand-tint font-medium text-brand-dark'
                         : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink'
                     }`}
                   >
-                    {number}
+                    {slot}
                   </button>
-                )
-              })}
+                ),
+              )}
               <Button
                 variant="ghost"
                 disabled={current >= pages}
