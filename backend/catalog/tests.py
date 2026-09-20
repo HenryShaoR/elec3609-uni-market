@@ -1,0 +1,380 @@
+import tempfile
+from decimal import Decimal
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db.utils import IntegrityError
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+
+from accounts.models import User
+from .models import Category, Product, ProductImage, Tag
+
+
+def category(name):
+    return Category.objects.get_or_create(name=name)[0]
+
+
+def tag(name):
+    return Tag.objects.get_or_create(name=name)[0]
+
+
+def make_user(username, verified=True):
+    user = User.objects.create_user(
+        username=username, email=f'{username}@sydney.edu.au', password='Market!2026'
+    )
+    if verified:
+        user.mark_email_verified()
+    return user
+
+
+class ProductModelTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('seller')
+        self.category = category('Textbooks')
+
+    def build(self, **overrides):
+        fields = dict(
+            seller=self.seller, category=self.category, title='Book',
+            description='Clean copy', price=Decimal('20.00'), condition='good',
+        )
+        fields.update(overrides)
+        return Product.objects.create(**fields)
+
+    def test_slug_is_derived_from_the_name(self):
+        self.assertEqual(category('Desks & Chairs').slug, 'desks-chairs')
+        self.assertEqual(tag('Lab Gear').slug, 'lab-gear')
+
+    def test_new_listings_start_available_and_editable(self):
+        product = self.build()
+
+        self.assertEqual(product.status, Product.Status.AVAILABLE)
+        self.assertTrue(product.is_available)
+        self.assertTrue(product.is_editable)
+
+    def test_sold_listings_are_not_editable(self):
+        product = self.build(status=Product.Status.SOLD)
+
+        self.assertFalse(product.is_editable)
+        self.assertFalse(product.is_available)
+
+    def test_database_rejects_a_listing_with_no_trade_method(self):
+        with self.assertRaises(IntegrityError):
+            self.build(allows_pickup=False, allows_delivery=False)
+
+    def test_database_rejects_a_delivery_fee_without_delivery(self):
+        with self.assertRaises(IntegrityError):
+            self.build(allows_delivery=False, delivery_fee=Decimal('5.00'))
+
+    def test_tags_are_many_to_many(self):
+        product = self.build()
+        engineering = tag('engineering')
+        first_year = tag('first-year')
+
+        product.tags.set([engineering, first_year])
+
+        self.assertEqual(product.tags.count(), 2)
+        self.assertEqual(engineering.products.count(), 1)
+
+
+class ProductAccessTests(TestCase):
+    def setUp(self):
+        self.category = category('Textbooks')
+        self.seller = make_user('seller')
+        self.other = make_user('other')
+        self.unverified = make_user('pending', verified=False)
+        self.product = Product.objects.create(
+            seller=self.seller, category=self.category, title='Book',
+            description='Clean copy', price=Decimal('20.00'), condition='good',
+        )
+        self.list_url = reverse('catalog:product-list')
+        self.detail_url = reverse('catalog:product-detail', args=[self.product.pk])
+
+    def login(self, user):
+        self.client.force_login(user)
+
+    def payload(self, **overrides):
+        body = {
+            'title': 'Lamp', 'description': 'Works fine', 'price': '12.00',
+            'condition': 'good', 'category_id': self.category.pk,
+        }
+        body.update(overrides)
+        return body
+
+    def test_guests_can_browse_and_read(self):
+        self.assertEqual(self.client.get(self.list_url).status_code, 200)
+        self.assertEqual(self.client.get(self.detail_url).status_code, 200)
+
+    def test_guests_cannot_create(self):
+        response = self.client.post(self.list_url, self.payload(), content_type='application/json')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(Product.objects.count(), 1)
+
+    def test_unverified_users_cannot_create(self):
+        self.login(self.unverified)
+
+        response = self.client.post(self.list_url, self.payload(), content_type='application/json')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('Verify', response.json()['detail'])
+
+    def test_verified_users_can_create_and_become_the_seller(self):
+        self.login(self.seller)
+
+        response = self.client.post(self.list_url, self.payload(), content_type='application/json')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['seller']['username'], 'seller')
+
+    def test_only_the_seller_can_edit(self):
+        self.login(self.other)
+
+        response = self.client.patch(
+            self.detail_url, {'price': '1.00'}, content_type='application/json'
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.price, Decimal('20.00'))
+
+    def test_only_the_seller_can_delete(self):
+        self.login(self.other)
+
+        self.assertEqual(self.client.delete(self.detail_url).status_code, 403)
+        self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
+
+    def test_the_seller_can_edit_and_delete(self):
+        self.login(self.seller)
+
+        patched = self.client.patch(
+            self.detail_url, {'price': '18.50'}, content_type='application/json'
+        )
+        self.assertEqual(patched.status_code, 200)
+        self.assertEqual(self.client.delete(self.detail_url).status_code, 204)
+
+    def test_a_sold_listing_cannot_be_edited_or_deleted(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+        self.login(self.seller)
+
+        patched = self.client.patch(
+            self.detail_url, {'price': '5.00'}, content_type='application/json'
+        )
+        self.assertEqual(patched.status_code, 400)
+        self.assertEqual(self.client.delete(self.detail_url).status_code, 400)
+
+    def test_is_mine_reflects_the_viewer(self):
+        self.login(self.seller)
+        self.assertTrue(self.client.get(self.detail_url).json()['is_mine'])
+
+        self.client.logout()
+        self.login(self.other)
+        self.assertFalse(self.client.get(self.detail_url).json()['is_mine'])
+
+    def test_trade_method_rules_are_enforced_by_the_api(self):
+        self.login(self.seller)
+
+        no_method = self.client.post(
+            self.list_url,
+            self.payload(allows_pickup=False, allows_delivery=False),
+            content_type='application/json',
+        )
+        self.assertEqual(no_method.status_code, 400)
+        self.assertIn('allows_pickup', no_method.json())
+
+        stray_fee = self.client.post(
+            self.list_url,
+            self.payload(allows_delivery=False, delivery_fee='5.00'),
+            content_type='application/json',
+        )
+        self.assertEqual(stray_fee.status_code, 400)
+        self.assertIn('delivery_fee', stray_fee.json())
+
+
+class ProductSearchTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        seller = make_user('seller')
+        books = category('Textbooks')
+        sports = category('Sports')
+        engineering = tag('engineering')
+
+        cls.maths = Product.objects.create(
+            seller=seller, category=books, title='Engineering Mathematics',
+            description='Clean copy', price=Decimal('55.00'), condition='like_new',
+        )
+        cls.maths.tags.add(engineering)
+        cls.bike = Product.objects.create(
+            seller=seller, category=sports, title='Road bike 54cm',
+            description='Needs new brake pads', price=Decimal('180.00'), condition='fair',
+        )
+        cls.lamp = Product.objects.create(
+            seller=seller, category=sports, title='Desk lamp',
+            description='Works fine', price=Decimal('12.00'), condition='good',
+        )
+        cls.url = reverse('catalog:product-list')
+
+    def titles(self, query=''):
+        body = self.client.get(f'{self.url}?{query}').json()
+        return [row['title'] for row in body['results']]
+
+    def test_keyword_matches_title_and_description(self):
+        self.assertEqual(self.titles('q=bike'), ['Road bike 54cm'])
+        self.assertEqual(self.titles('q=brake'), ['Road bike 54cm'])
+
+    def test_keyword_is_case_insensitive(self):
+        self.assertEqual(self.titles('q=MATHEMATICS'), ['Engineering Mathematics'])
+
+    def test_category_filter(self):
+        self.assertEqual(self.titles('category=textbooks'), ['Engineering Mathematics'])
+
+    def test_several_categories_can_be_combined(self):
+        titles = self.titles('category=textbooks,sports')
+
+        self.assertEqual(len(titles), 3)
+        self.assertIn('Engineering Mathematics', titles)
+        self.assertIn('Road bike 54cm', titles)
+
+    def test_blank_entries_in_the_category_list_are_ignored(self):
+        self.assertEqual(
+            self.titles('category=textbooks,%20,'), ['Engineering Mathematics']
+        )
+
+    def test_an_empty_category_list_filters_nothing(self):
+        self.assertEqual(len(self.titles('category=')), 3)
+
+    def test_an_unknown_category_returns_nothing(self):
+        self.assertEqual(self.titles('category=spaceships'), [])
+
+    def test_condition_filter(self):
+        self.assertEqual(self.titles('condition=fair'), ['Road bike 54cm'])
+
+    def test_tag_filter(self):
+        self.assertEqual(self.titles('tag=engineering'), ['Engineering Mathematics'])
+
+    def test_price_range_filter(self):
+        self.assertEqual(sorted(self.titles('min_price=20&max_price=100')),
+                         ['Engineering Mathematics'])
+
+    def test_a_malformed_price_is_ignored_rather_than_crashing(self):
+        response = self.client.get(f'{self.url}?min_price=abc')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 3)
+
+    def test_sorting_by_price(self):
+        self.assertEqual(self.titles('sort=asc')[0], 'Desk lamp')
+        self.assertEqual(self.titles('sort=desc')[0], 'Road bike 54cm')
+
+    def test_no_match_returns_an_empty_page(self):
+        body = self.client.get(f'{self.url}?q=xylophone').json()
+
+        self.assertEqual(body['count'], 0)
+        self.assertEqual(body['results'], [])
+
+    def test_results_are_paginated(self):
+        body = self.client.get(self.url).json()
+
+        self.assertIn('count', body)
+        self.assertIn('next', body)
+        self.assertEqual(body['count'], 3)
+
+
+def make_upload(name='photo.png', fmt='PNG', content_type='image/png', size=(20, 20), pad=0):
+    buffer = BytesIO()
+    Image.new('RGB', size, 'white').save(buffer, format=fmt)
+    payload = buffer.getvalue() + b'\0' * pad
+    return SimpleUploadedFile(name, payload, content_type=content_type)
+
+
+@override_settings(
+    MEDIA_ROOT=tempfile.mkdtemp(),
+    PRODUCT_IMAGE_MAX_BYTES=2048,
+    PRODUCT_IMAGE_MAX_COUNT=3,
+    PRODUCT_IMAGE_TYPES=['image/jpeg', 'image/png'],
+)
+class ProductImageUploadTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('seller')
+        self.other = make_user('other')
+        self.product = Product.objects.create(
+            seller=self.seller, category=category('Textbooks'), title='Book',
+            description='Clean copy', price=Decimal('20.00'), condition='good',
+        )
+        self.url = reverse('catalog:product-upload-image', args=[self.product.pk])
+
+    def upload(self, **kwargs):
+        return self.client.post(self.url, {'image': make_upload(**kwargs)})
+
+    def test_the_seller_can_upload(self):
+        self.client.force_login(self.seller)
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.product.images.count(), 1)
+
+    def test_another_user_cannot_upload(self):
+        self.client.force_login(self.other)
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_guests_cannot_upload(self):
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_oversized_images_are_rejected(self):
+        self.client.force_login(self.seller)
+
+        response = self.upload(pad=4096)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('smaller than', response.json()['image'][0])
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_disallowed_types_are_rejected(self):
+        self.client.force_login(self.seller)
+
+        response = self.upload(name='photo.gif', fmt='GIF', content_type='image/gif')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Upload one of', response.json()['image'][0])
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_a_renamed_non_image_is_rejected(self):
+        self.client.force_login(self.seller)
+
+        fake = SimpleUploadedFile('photo.png', b'not an image at all', content_type='image/png')
+        response = self.client.post(self.url, {'image': fake})
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.product.images.count(), 0)
+
+    def test_the_image_count_is_capped(self):
+        self.client.force_login(self.seller)
+        for _ in range(3):
+            self.assertEqual(self.upload().status_code, 201)
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('at most 3 images', response.json()['image'][0])
+        self.assertEqual(self.product.images.count(), 3)
+
+    def test_uploaded_images_appear_on_the_product(self):
+        self.client.force_login(self.seller)
+        self.upload()
+
+        body = self.client.get(
+            reverse('catalog:product-detail', args=[self.product.pk])
+        ).json()
+
+        self.assertEqual(len(body['images']), 1)
+        self.assertTrue(ProductImage.objects.get().image.name.startswith('products/'))

@@ -14,11 +14,11 @@ def send_verification_email(user, token):
     subject = 'Verify your student account'
     body = (
         f'Hi {user.display_name or user.username},\n\n'
-        f'Confirm this address to activate trading on Relay.\n\n'
+        f'Confirm this address to activate trading on UniMarket.\n\n'
         f'{link}\n\n'
         f'The link expires in {hours} hours. Until you open it your account stays '
         f'unverified and cannot list or buy.\n\n'
-        f'If you did not create a Relay account, ignore this email.\n'
+        f'If you did not create a UniMarket account, ignore this email.\n'
     )
     send_mail(subject, body, None, [user.email])
     return link
@@ -26,12 +26,12 @@ def send_verification_email(user, token):
 
 def send_password_reset_code(user, code):
     minutes = settings.PASSWORD_RESET_CODE_TTL_MINUTES
-    subject = 'Your Relay password reset code'
+    subject = 'Your UniMarket password reset code'
     body = (
         f'Hi {user.display_name or user.username},\n\n'
         f'Your password reset code is {code}\n\n'
         f'It expires in {minutes} minutes and can only be used once.\n\n'
-        f'If you did not ask to reset your Relay password, ignore this email — '
+        f'If you did not ask to reset your UniMarket password, ignore this email — '
         f'nothing has changed.\n'
     )
     send_mail(subject, body, None, [user.email])

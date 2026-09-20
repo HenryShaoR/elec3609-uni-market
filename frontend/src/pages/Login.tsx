@@ -50,7 +50,7 @@ export function Login() {
   return (
     <AuthLayout>
       <header className="mb-7">
-        <h2 className="text-2xl font-semibold tracking-tight text-ink">Log in to Relay</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-ink">Log in to UniMarket</h2>
         <p className="mt-1.5 text-sm text-ink-soft">Welcome back.</p>
       </header>
 
@@ -78,7 +78,7 @@ export function Login() {
           name="identifier"
           autoComplete="username"
           autoFocus
-          placeholder="you@sydney.edu.au"
+          placeholder="example@uni.example.edu.au"
           value={identifier}
           onChange={(event) => setIdentifier(event.target.value)}
           errors={errors.identifier}
@@ -106,7 +106,7 @@ export function Login() {
           </Link>
           <Link
             to="/register"
-            className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-relay"
+            className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-brand"
           >
             Create an account
           </Link>

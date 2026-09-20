@@ -54,7 +54,7 @@ export function VerifyEmail() {
         <Centered
           title="Nothing to verify"
           body="This page needs the link from your verification email."
-          action={<Link to="/register" className="text-sm font-medium text-relay underline underline-offset-4">Back to sign up</Link>}
+          action={<Link to="/register" className="text-sm font-medium text-brand underline underline-offset-4">Back to sign up</Link>}
         />
       )}
 
@@ -81,7 +81,7 @@ function Centered({
       {spinner && (
         <span
           aria-hidden
-          className="size-6 animate-spin rounded-full border-2 border-line border-t-relay"
+          className="size-6 animate-spin rounded-full border-2 border-line border-t-brand"
         />
       )}
       <h2 className="text-2xl font-semibold tracking-tight text-ink">{title}</h2>
@@ -96,7 +96,7 @@ function Verified({ body }: { body: VerifyResponse }) {
     <div className="stagger flex flex-col gap-5">
       <span
         aria-hidden
-        className="grid size-11 animate-pop place-items-center rounded-full bg-relay-tint text-relay"
+        className="grid size-11 animate-pop place-items-center rounded-full bg-brand-tint text-brand"
       >
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
           <path className="check-draw" d="m20 6-11 11-5-5" />
@@ -129,7 +129,7 @@ function Row({ label, value, verified }: { label: string; value: string; verifie
       <dd className="flex items-center gap-2 font-medium text-ink">
         {value}
         {verified && (
-          <span className="rounded-md bg-relay-tint px-1.5 py-0.5 text-[11px] font-semibold text-relay-dark">
+          <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-dark">
             Verified
           </span>
         )}

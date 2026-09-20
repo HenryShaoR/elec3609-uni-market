@@ -9,8 +9,8 @@ const tones: Record<Tone, { wrap: string; tag: string; label: string }> = {
     label: 'Error',
   },
   success: {
-    wrap: 'border-relay/30 bg-relay-tint text-ink',
-    tag: 'bg-relay text-white',
+    wrap: 'border-brand/30 bg-brand-tint text-ink',
+    tag: 'bg-brand text-white',
     label: 'Success',
   },
   info: {

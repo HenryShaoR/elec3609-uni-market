@@ -31,7 +31,7 @@ const REASONS = [
   },
   {
     title: 'No middleman',
-    body: 'You keep what you sell. Relay handles the listing, the messages and the record — not your money.',
+    body: 'You keep what you sell. UniMarket handles the listing, the messages and the record — not your money.',
   },
   {
     title: 'Built for campus',
@@ -62,7 +62,7 @@ export function Landing() {
 
   return (
     <div className="min-h-dvh bg-paper">
-      <header className="sticky top-0 z-10 animate-settle border-b border-line/70 bg-paper/80 backdrop-blur-md">
+      <header className="sticky top-0 z-10 animate-settle border-b border-line bg-paper">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <Logo className="text-base" />
           <nav className="flex items-center gap-2">
@@ -92,12 +92,12 @@ export function Landing() {
           <div
             aria-hidden
             className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2
-              animate-pop rounded-full bg-relay/12 blur-3xl [animation-duration:1.4s]"
+              animate-pop rounded-full bg-brand/12 blur-3xl [animation-duration:1.4s]"
           />
           <div className="relative mx-auto grid max-w-6xl gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1fr] lg:items-center lg:py-24">
             <div className="stagger">
               <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
-                <Icon name="shield" className="size-3.5 text-relay" />
+                <Icon name="shield" className="size-3.5 text-brand" />
                 Students only · verified edu.au
               </span>
 
@@ -108,7 +108,7 @@ export function Landing() {
               </h1>
 
               <p className="mt-5 max-w-lg text-base leading-relaxed text-ink-soft">
-                Relay is the second-hand marketplace for your campus. Textbooks, desks, bikes,
+                UniMarket is the second-hand marketplace for your campus. Textbooks, desks, bikes,
                 kettles — whatever got you through the year, someone else needs next.
               </p>
 
@@ -149,7 +149,7 @@ export function Landing() {
                   hover:shadow-[0_18px_40px_-28px_rgb(0_0_0/0.45)]"
               >
                 <div className="flex items-center justify-between">
-                  <span className="grid size-10 place-items-center rounded-xl bg-relay-tint text-relay-dark transition-transform duration-300 ease-soft group-hover:scale-105">
+                  <span className="grid size-10 place-items-center rounded-xl bg-brand-tint text-brand-dark transition-transform duration-300 ease-soft group-hover:scale-105">
                     <Icon name={step.icon} />
                   </span>
                   <span className="text-xs tabular-nums text-ink-faint">0{index + 1}</span>
@@ -169,7 +169,7 @@ export function Landing() {
             <div className="mt-10 grid gap-8 sm:grid-cols-3">
               {REASONS.map((reason) => (
                 <div key={reason.title}>
-                  <span aria-hidden className="block h-px w-10 bg-relay" />
+                  <span aria-hidden className="block h-px w-10 bg-brand" />
                   <h3 className="mt-4 font-semibold tracking-tight">{reason.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-paper/65">{reason.body}</p>
                 </div>
@@ -180,7 +180,7 @@ export function Landing() {
 
         <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8">
           <h2 className="text-sm font-semibold tracking-wide text-ink-faint uppercase">
-            What moves on Relay
+            What moves on UniMarket
           </h2>
           <ul className="mt-6 flex flex-wrap gap-2.5">
             {CATEGORIES.map((category) => (
@@ -188,7 +188,7 @@ export function Landing() {
                 key={category}
                 className="rounded-full border border-line bg-surface px-4 py-2 text-sm text-ink-soft
                   transition-[color,border-color,transform] duration-200 ease-soft
-                  hover:-translate-y-px hover:border-relay hover:text-ink"
+                  hover:-translate-y-px hover:border-brand hover:text-ink"
               >
                 {category}
               </li>
@@ -200,7 +200,7 @@ export function Landing() {
           <div className="relative overflow-hidden rounded-[28px] border border-line bg-surface px-6 py-14 text-center sm:px-12">
             <div
               aria-hidden
-              className="pointer-events-none absolute -bottom-32 left-1/2 size-96 -translate-x-1/2 rounded-full bg-relay/12 blur-3xl"
+              className="pointer-events-none absolute -bottom-32 left-1/2 size-96 -translate-x-1/2 rounded-full bg-brand/12 blur-3xl"
             />
             <div className="relative">
               <h2 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
@@ -253,7 +253,7 @@ function HeroCards() {
 }
 
 const tones = {
-  available: { label: 'Available', className: 'border-relay text-relay-dark' },
+  available: { label: 'Available', className: 'border-brand text-brand-dark' },
   reserved: { label: 'Reserved', className: 'border-dashed border-ink-faint text-ink-soft' },
   sold: { label: 'Sold', className: 'border-ink-faint bg-ink-faint/15 text-ink-soft' },
 }

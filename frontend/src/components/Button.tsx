@@ -17,8 +17,8 @@ const base =
 
 const variants: Record<Variant, string> = {
   primary:
-    'bg-relay text-white shadow-[0_1px_2px_rgb(18_183_106/0.24)] hover:-translate-y-px ' +
-    'hover:bg-relay-dark hover:shadow-[0_6px_16px_-6px_rgb(18_183_106/0.55)]',
+    'bg-brand text-white shadow-[0_1px_2px_rgb(18_183_106/0.24)] hover:-translate-y-px ' +
+    'hover:bg-brand-dark hover:shadow-[0_6px_16px_-6px_rgb(18_183_106/0.55)]',
   ghost:
     'border border-line bg-surface text-ink hover:-translate-y-px hover:border-line-strong ' +
     'hover:shadow-[0_4px_12px_-8px_rgb(0_0_0/0.35)]',

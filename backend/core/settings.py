@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'rest_framework',
 
     'accounts',
+    'catalog',
 ]
 
 MIDDLEWARE = [
@@ -143,6 +144,17 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / env('MEDIA_ROOT', default='media')
+
+PRODUCT_IMAGE_MAX_BYTES = env.int('PRODUCT_IMAGE_MAX_BYTES', default=5 * 1024 * 1024)
+PRODUCT_IMAGE_MAX_COUNT = env.int('PRODUCT_IMAGE_MAX_COUNT', default=8)
+PRODUCT_IMAGE_TYPES = env.list(
+    'PRODUCT_IMAGE_TYPES',
+    default=['image/jpeg', 'image/png', 'image/webp'],
+)
 
 
 # Email
@@ -173,7 +185,7 @@ ALLOWED_EMAIL_SUFFIXES = env.list('ALLOWED_EMAIL_SUFFIXES', default=['edu.au'])
 
 EMAIL_VERIFICATION_TTL_HOURS = env.int('EMAIL_VERIFICATION_TTL_HOURS', default=24)
 
-DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='Relay <no-reply@relay.local>')
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='UniMarket <no-reply@unimarket.local>')
 
 FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:5173').rstrip('/')
 
@@ -211,6 +223,8 @@ REST_FRAMEWORK = {
         'reset_confirm': '10/hour',
     },
     'UNAUTHENTICATED_USER': None,
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 12,
 }
 
 

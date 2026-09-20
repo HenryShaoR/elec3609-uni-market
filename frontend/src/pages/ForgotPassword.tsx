@@ -116,7 +116,7 @@ export function ForgotPassword() {
             Remembered it?{' '}
             <Link
               to="/login"
-              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-relay"
+              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-brand"
             >
               Back to log in
             </Link>
@@ -173,7 +173,7 @@ export function ForgotPassword() {
             </button>
             <Link
               to="/login"
-              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-relay"
+              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-brand"
             >
               Back to log in
             </Link>

@@ -1,0 +1,127 @@
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils.text import slugify
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=60, unique=True)
+    slug = models.SlugField(max_length=70, unique=True, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['position', 'name']
+        verbose_name_plural = 'categories'
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+
+class Tag(models.Model):
+    name = models.CharField(max_length=40, unique=True)
+    slug = models.SlugField(max_length=50, unique=True, blank=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+
+class Product(models.Model):
+    class Condition(models.TextChoices):
+        NEW = 'new', 'New'
+        LIKE_NEW = 'like_new', 'Like new'
+        GOOD = 'good', 'Good'
+        FAIR = 'fair', 'Fair'
+
+    class Status(models.TextChoices):
+        AVAILABLE = 'available', 'Available'
+        RESERVED = 'reserved', 'Reserved'
+        SOLD = 'sold', 'Sold'
+
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='listings'
+    )
+    category = models.ForeignKey(
+        Category, on_delete=models.PROTECT, related_name='products'
+    )
+    tags = models.ManyToManyField(Tag, related_name='products', blank=True)
+
+    title = models.CharField(max_length=120)
+    description = models.TextField(max_length=4000)
+    price = models.DecimalField(
+        max_digits=9, decimal_places=2, validators=[MinValueValidator(0)]
+    )
+    condition = models.CharField(max_length=10, choices=Condition.choices)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.AVAILABLE
+    )
+
+    allows_pickup = models.BooleanField(default=True)
+    allows_delivery = models.BooleanField(default=False)
+    delivery_fee = models.DecimalField(
+        max_digits=7, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status', '-created_at']),
+            models.Index(fields=['category', 'status']),
+            models.Index(fields=['price']),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(allows_pickup=True) | models.Q(allows_delivery=True),
+                name='product_offers_a_trade_method',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(allows_delivery=True) | models.Q(delivery_fee__isnull=True),
+                name='delivery_fee_needs_delivery',
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_available(self):
+        return self.status == self.Status.AVAILABLE
+
+    @property
+    def is_editable(self):
+        return self.status != self.Status.SOLD
+
+
+def product_image_path(instance, filename):
+    return f'products/{instance.product_id}/{filename}'
+
+
+class ProductImage(models.Model):
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name='images'
+    )
+    image = models.ImageField(upload_to=product_image_path)
+    position = models.PositiveSmallIntegerField(default=0)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['position', 'id']
+
+    def __str__(self):
+        return f'{self.product.title} #{self.position}'

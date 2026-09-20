@@ -23,7 +23,7 @@ export function PasswordChecklist({ rules, value, showFailures }: Props) {
         className="mb-2.5 h-1 overflow-hidden rounded-full bg-line"
       >
         <div
-          className="h-full rounded-full bg-relay transition-[width] duration-500 ease-soft"
+          className="h-full rounded-full bg-brand transition-[width] duration-500 ease-soft"
           style={{ width: `${(met / rules.length) * 100}%` }}
         />
       </div>

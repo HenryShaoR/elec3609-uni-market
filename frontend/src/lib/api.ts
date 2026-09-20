@@ -118,6 +118,58 @@ export interface ResetVerifyResponse {
   expires_in_minutes: number
 }
 
+export interface Category {
+  id: number
+  name: string
+  slug: string
+}
+
+export interface Tag {
+  id: number
+  name: string
+  slug: string
+}
+
+export interface ProductSummary {
+  id: number
+  title: string
+  price: string
+  condition: string
+  status: string
+  category: Category
+  seller: { id: number; username: string; display_name: string }
+  cover: string | null
+  created_at: string
+}
+
+export interface Page<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
+}
+
+export interface ProductFilters {
+  q?: string
+  category?: string
+  condition?: string
+  tag?: string
+  status?: string
+  min_price?: string
+  max_price?: string
+  seller?: string
+  sort?: string
+  page?: string
+}
+
+export interface CatalogMeta {
+  price_ceiling: number
+  conditions: { value: string; label: string }[]
+  statuses: { value: string; label: string }[]
+  sorts: { value: string; label: string }[]
+  page_size: number
+}
+
 export interface AvailabilityResponse {
   username?: { value: string; available: boolean; suggestion?: string }
   email?: { value: string; available: boolean; educational: boolean }
@@ -179,6 +231,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  products: (filters: ProductFilters, signal?: AbortSignal) => {
+    const query = new URLSearchParams(
+      Object.entries(filters).filter(([, value]) => Boolean(value)) as [string, string][],
+    )
+    return request<Page<ProductSummary>>(`/api/products/?${query}`, { signal })
+  },
+
+  categories: () => request<Category[]>('/api/categories/'),
+
+  catalogMeta: () => request<CatalogMeta>('/api/products/meta/'),
 
   availability: (params: { username?: string; email?: string }, signal?: AbortSignal) => {
     const query = new URLSearchParams(

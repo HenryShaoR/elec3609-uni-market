@@ -53,7 +53,7 @@ export function ResetPassword() {
         </p>
         <Link
           to="/forgot-password"
-          className="mt-6 inline-block text-sm font-medium text-relay underline underline-offset-4"
+          className="mt-6 inline-block text-sm font-medium text-brand underline underline-offset-4"
         >
           Send a new code
         </Link>

@@ -10,9 +10,9 @@
   --color-line: #e3e4dd;
   --color-line-strong: #cfd1c8;
 
-  --color-relay: #12b76a;
-  --color-relay-dark: #0e9457;
-  --color-relay-tint: #e9f9f0;
+  --color-brand: #12b76a;
+  --color-brand-dark: #0e9457;
+  --color-brand-tint: #e9f9f0;
 
   --color-flag: #d92d20;
   --color-flag-tint: #fdeceb;
@@ -90,6 +90,24 @@
 @layer base {
   :root {
     color-scheme: light dark;
+
+  --cat-fg: #5c5f57;
+  --cat-bg: #eeefe9;
+
+  --cat-textbooks: #92400e;
+  --cat-textbooks-bg: #fdf0d5;
+  --cat-electronics: #1d4ed8;
+  --cat-electronics-bg: #e6edfd;
+  --cat-furniture: #9a3412;
+  --cat-furniture-bg: #fdeadf;
+  --cat-clothing: #6d28d9;
+  --cat-clothing-bg: #f0e9fd;
+  --cat-appliances: #0f766e;
+  --cat-appliances-bg: #dcf5f1;
+  --cat-sports: #a21caf;
+  --cat-sports-bg: #fae8fb;
+  --cat-other: #4b5563;
+  --cat-other-bg: #edeff2;
   }
 
   html {
@@ -105,7 +123,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-relay);
+    outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
 
@@ -120,9 +138,27 @@
       --color-line: #2a2c26;
       --color-line-strong: #3a3d35;
 
-      --color-relay-tint: #0f2a1d;
+      --color-brand-tint: #0f2a1d;
       --color-flag: #f97066;
       --color-flag-tint: #2a1413;
+
+      --cat-fg: #a6a9a0;
+      --cat-bg: #24261f;
+
+      --cat-textbooks: #f3c96b;
+      --cat-textbooks-bg: #332709;
+      --cat-electronics: #93b4fb;
+      --cat-electronics-bg: #17224a;
+      --cat-furniture: #f6a97c;
+      --cat-furniture-bg: #3a1f10;
+      --cat-clothing: #c4a8fb;
+      --cat-clothing-bg: #271a45;
+      --cat-appliances: #6fd7c8;
+      --cat-appliances-bg: #0c2f2b;
+      --cat-sports: #eaa0ee;
+      --cat-sports-bg: #351036;
+      --cat-other: #aab2bf;
+      --cat-other-bg: #23272e;
     }
   }
 }
@@ -140,6 +176,31 @@
   .stagger > *:nth-child(7) { animation-delay: 0.26s; }
   .stagger > *:nth-child(8) { animation-delay: 0.30s; }
 
+  .cat-chip {
+    border-color: var(--color-line);
+    background-color: var(--color-surface);
+    color: var(--color-ink-soft);
+  }
+
+  .cat-chip:hover {
+    color: var(--chip);
+    border-color: color-mix(in oklab, var(--chip) 42%, transparent);
+    box-shadow:
+      0 0 0 3px color-mix(in oklab, var(--chip) 11%, transparent),
+      0 8px 22px -12px color-mix(in oklab, var(--chip) 72%, transparent);
+    transform: translateY(-1px);
+  }
+
+  .cat-chip[aria-pressed='true']:hover {
+    box-shadow:
+      0 0 0 3px color-mix(in oklab, var(--chip) 20%, transparent),
+      0 10px 26px -12px color-mix(in oklab, var(--chip) 90%, transparent);
+  }
+
+  .cat-chip:active {
+    transform: translateY(0) scale(0.97);
+  }
+
   .check-draw {
     stroke-dasharray: 32;
     animation: var(--animate-draw);
@@ -153,5 +214,68 @@
     animation: none !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+  .range-track {
+    position: relative;
+    height: 1.5rem;
+    display: flex;
+    align-items: center;
+  }
+
+  .range-input {
+    position: absolute;
+    inset-inline: 0;
+    width: 100%;
+    height: 1.5rem;
+    margin: 0;
+    background: transparent;
+    pointer-events: none;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .range-input::-webkit-slider-thumb {
+    pointer-events: auto;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    border-radius: 9999px;
+    background: var(--color-surface);
+    border: 2px solid var(--color-brand);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+    cursor: grab;
+    transition: transform 0.18s var(--ease-soft), box-shadow 0.18s var(--ease-soft);
+  }
+
+  .range-input::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+  }
+
+  .range-input:active::-webkit-slider-thumb {
+    cursor: grabbing;
+    transform: scale(1.04);
+  }
+
+  .range-input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--color-brand-tint);
+  }
+
+  .range-input::-moz-range-thumb {
+    pointer-events: auto;
+    width: 1.05rem;
+    height: 1.05rem;
+    border-radius: 9999px;
+    background: var(--color-surface);
+    border: 2px solid var(--color-brand);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+    cursor: grab;
+  }
+
+  .range-input::-moz-range-track {
+    background: transparent;
   }
 }
