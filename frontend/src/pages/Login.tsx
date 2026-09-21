@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Alert } from "../components/Alert";
-import { AuthLayout } from "../layouts/AuthLayout.tsx";
+
 import { Button } from "../components/Button";
 import { Field, PasswordField } from "../components/Field";
 import { ApiError, api } from "../lib/api";
@@ -54,7 +54,7 @@ export function Login() {
   }
 
   return (
-    <AuthLayout>
+    <>
       <header className="mb-7">
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           Log in to UniMarket
@@ -143,9 +143,9 @@ export function Login() {
 
       <Link to="/products">
         <Button variant="ghost" full>
-          Continue as guest — browse only
+          Continue as guest
         </Button>
       </Link>
-    </AuthLayout>
+    </>
   );
 }

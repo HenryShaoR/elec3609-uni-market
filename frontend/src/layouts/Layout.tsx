@@ -37,9 +37,7 @@ export function Layout() {
           <div className="flex items-center gap-2.5 text-sm">
             {loaded && user === null && (
               <>
-                <span className="hidden text-ink-soft sm:inline">
-                  Browsing as guest
-                </span>
+                <span className="hidden text-ink-soft sm:inline">Guest</span>
                 <Link to="/login">
                   <Button variant="ghost">Log in</Button>
                 </Link>

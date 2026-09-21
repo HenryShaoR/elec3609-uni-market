@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Alert } from "../components/Alert";
-import { AuthLayout } from "../layouts/AuthLayout.tsx";
+
 import { Button } from "../components/Button";
 import { PasswordField } from "../components/Field";
 import { PasswordChecklist } from "../components/PasswordChecklist";
@@ -43,7 +43,7 @@ export function ResetPassword() {
 
   if (!state.ticket) {
     return (
-      <AuthLayout>
+      <>
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           This reset link is no longer active
         </h2>
@@ -57,7 +57,7 @@ export function ResetPassword() {
         >
           Send a new code
         </Link>
-      </AuthLayout>
+      </>
     );
   }
 
@@ -91,7 +91,7 @@ export function ResetPassword() {
   const mismatch = submitted && confirm.length > 0 && password !== confirm;
 
   return (
-    <AuthLayout>
+    <>
       <header className="mb-7">
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           Choose a new password
@@ -154,6 +154,6 @@ export function ResetPassword() {
           {saving ? "Saving…" : "Update password"}
         </Button>
       </form>
-    </AuthLayout>
+    </>
   );
 }

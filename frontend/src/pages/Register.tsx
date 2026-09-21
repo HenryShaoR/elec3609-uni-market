@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Alert } from "../components/Alert";
-import { AuthLayout } from "../layouts/AuthLayout.tsx";
+
 import { Button } from "../components/Button";
 import { Field, PasswordField } from "../components/Field";
 import { PasswordChecklist } from "../components/PasswordChecklist";
@@ -140,17 +140,13 @@ export function Register() {
   }
 
   if (result) {
-    return (
-      <AuthLayout>
-        <RegistrationSuccess result={result} />
-      </AuthLayout>
-    );
+    return <RegistrationSuccess result={result} />;
   }
 
   const suffixHint = suffixes.length ? suffixes.join(" or ") : "edu.au";
 
   return (
-    <AuthLayout>
+    <>
       <header className="mb-7">
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           Create your account
@@ -262,7 +258,7 @@ export function Register() {
           </Link>
         </p>
       </form>
-    </AuthLayout>
+    </>
   );
 }
 

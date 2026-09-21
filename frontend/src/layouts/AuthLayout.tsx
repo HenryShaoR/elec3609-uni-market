@@ -1,6 +1,5 @@
-import type { ReactNode } from "react";
+import { Outlet, Link } from "react-router-dom";
 import { Logo } from "../components/Logo.tsx";
-import { Link } from "react-router-dom";
 
 const POINTS = [
   "Verified students only — every account is tied to a university address.",
@@ -8,7 +7,7 @@ const POINTS = [
   "Meet on campus or arrange delivery. Your call.",
 ];
 
-export function AuthLayout({ children }: { children: ReactNode }) {
+export function AuthLayout() {
   return (
     <div className="min-h-dvh lg:h-dvh lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <aside className="relative flex flex-col justify-between overflow-hidden bg-ink px-6 py-8 text-paper sm:px-10 lg:py-12">
@@ -49,7 +48,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="flex items-start justify-center px-5 py-10 sm:px-8 lg:items-center lg:py-12 lg:overflow-y-auto lg:h-full">
-        <div className="w-full max-w-[460px] animate-rise">{children}</div>
+        <div className="w-full max-w-[460px] animate-rise">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

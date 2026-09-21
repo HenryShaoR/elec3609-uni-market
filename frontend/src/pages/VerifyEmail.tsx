@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Alert } from "../components/Alert";
-import { AuthLayout } from "../layouts/AuthLayout.tsx";
+
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { ApiError, api } from "../lib/api";
@@ -44,7 +44,7 @@ export function VerifyEmail() {
   }, [token]);
 
   return (
-    <AuthLayout>
+    <>
       {status.kind === "working" && (
         <Centered
           title="Verifying your account…"
@@ -71,7 +71,7 @@ export function VerifyEmail() {
       {status.kind === "done" && <Verified body={status.body} />}
 
       {status.kind === "failed" && <Failed {...status} />}
-    </AuthLayout>
+    </>
   );
 }
 

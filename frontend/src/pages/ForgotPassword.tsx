@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Alert } from "../components/Alert";
-import { AuthLayout } from "../layouts/AuthLayout.tsx";
+
 import { Button } from "../components/Button";
 import { CodeInput } from "../components/CodeInput";
 import { Field } from "../components/Field";
@@ -81,7 +81,7 @@ export function ForgotPassword() {
   }
 
   return (
-    <AuthLayout>
+    <>
       <header className="mb-7">
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           {stage === "email" ? "Forgot your password?" : "Enter your code"}
@@ -190,6 +190,6 @@ export function ForgotPassword() {
           </div>
         </div>
       )}
-    </AuthLayout>
+    </>
   );
 }
