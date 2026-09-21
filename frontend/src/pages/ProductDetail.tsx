@@ -7,10 +7,12 @@ import { CategoryChip } from '../components/CategoryChip'
 import { ProductGallery } from '../components/ProductGallery'
 import { Select } from '../components/Select'
 import { Stars } from '../components/Stars'
+import { useSavedCount } from '../lib/savedCount'
 import { ApiError, api } from '../lib/api'
 import type { Product, User } from '../lib/api'
 import {
   CONDITION_LABELS,
+  STATUS_BADGE,
   STATUS_LABELS,
   STATUS_STYLES,
   formatDate,
@@ -26,6 +28,7 @@ const STATUS_OPTIONS = [
 export function ProductDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { refresh: refreshSaved } = useSavedCount()
 
   const [user, setUser] = useState<User | null>(null)
   const [authLoaded, setAuthLoaded] = useState(false)
@@ -34,6 +37,7 @@ export function ProductDetail() {
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [savingToggle, setSavingToggle] = useState(false)
 
   useEffect(() => {
     api
@@ -70,6 +74,23 @@ export function ProductDetail() {
       setNotice(error instanceof ApiError ? error.message : 'Could not change the status.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function toggleSaved() {
+    if (!product) return
+    const next = !product.is_saved
+    setSavingToggle(true)
+    setProduct({ ...product, is_saved: next })
+    try {
+      if (next) await api.saveProduct(product.id)
+      else await api.unsaveProduct(product.id)
+      refreshSaved()
+    } catch (error) {
+      setProduct({ ...product, is_saved: !next })
+      setNotice(error instanceof ApiError ? error.message : 'Could not update your wishlist.')
+    } finally {
+      setSavingToggle(false)
     }
   }
 
@@ -176,7 +197,14 @@ export function ProductDetail() {
               </h1>
               {!owner && (
                 <div className="flex shrink-0 gap-2 pt-0.5">
-                  <IconAction guest={guest} label="Save" hoverClass="hover:text-flag">
+                  <IconAction
+                    guest={guest}
+                    label={product.is_saved ? 'Remove from wishlist' : 'Save to wishlist'}
+                    hoverClass="hover:text-flag"
+                    onClick={toggleSaved}
+                    busy={savingToggle}
+                    active={product.is_saved}
+                  >
                     <path d="M12 20.5 4.2 12.9a4.6 4.6 0 0 1 6.5-6.5l1.3 1.2 1.3-1.2a4.6 4.6 0 0 1 6.5 6.5z" />
                   </IconAction>
                   <IconAction guest={guest} label="Report" hoverClass="hover:text-ink">
@@ -190,11 +218,7 @@ export function ProductDetail() {
               <span className="text-3xl font-semibold tabular-nums text-ink">
                 {formatMoney(product.price, true)}
               </span>
-              <span
-                className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
-                  STATUS_STYLES[product.status] ?? ''
-                }`}
-              >
+              <span className={`${STATUS_BADGE} ${STATUS_STYLES[product.status] ?? ''}`}>
                 {STATUS_LABELS[product.status] ?? product.status}
               </span>
             </div>
@@ -289,13 +313,13 @@ export function ProductDetail() {
                     <Button variant="ghost" onClick={() => setConfirmingDelete(false)}>
                       Cancel
                     </Button>
-                    <Button onClick={remove} loading={busy}>
+                    <Button variant="danger" onClick={remove} loading={busy}>
                       Confirm delete
                     </Button>
                   </>
                 ) : (
                   <Button
-                    variant="ghost"
+                    variant="danger"
                     disabled={sold}
                     onClick={() => setConfirmingDelete(true)}
                   >
@@ -337,7 +361,7 @@ function BuyerActions({ status, guest }: { status: string; guest: boolean }) {
 
       {guest ? (
         <Alert tone="info">
-          Buying, messaging, saving and reporting need a verified student account.{' '}
+          Buying, messaging, saving and reporting need a student account.{' '}
           <Link to="/login" className="font-medium underline underline-offset-4">
             Log in to continue
           </Link>
@@ -345,8 +369,8 @@ function BuyerActions({ status, guest }: { status: string; guest: boolean }) {
         </Alert>
       ) : (
         <Alert tone="pending">
-          Buying, messaging, saving and reporting are not built yet. The rest of this listing is
-          live.
+          Buying, messaging and reporting are not built yet. Saving works — the heart at the top
+          keeps this listing in your wishlist.
         </Alert>
       )}
     </section>
@@ -358,25 +382,32 @@ function IconAction({
   guest,
   label,
   hoverClass,
+  onClick,
+  busy = false,
+  active = false,
 }: {
   children: React.ReactNode
   guest: boolean
   label: string
   hoverClass: string
+  onClick?: () => void
+  busy?: boolean
+  active?: boolean
 }) {
   const shape =
-    'grid size-11 shrink-0 place-items-center rounded-full border border-line bg-surface text-ink-soft ' +
+    'grid size-11 shrink-0 place-items-center rounded-full border bg-surface ' +
     'transition-[color,border-color,transform,box-shadow] duration-200 ease-soft ' +
     'hover:-translate-y-0.5 hover:border-line-strong ' +
     'disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 ' +
-    `active:scale-95 ${hoverClass}`
+    `active:scale-95 ${hoverClass} ` +
+    (active ? 'border-flag/40 text-flag' : 'border-line text-ink-soft')
 
   const glyph = (
     <svg
       viewBox="0 0 24 24"
       aria-hidden
-      className="size-5"
-      fill="none"
+      className="size-5 transition-[fill] duration-200"
+      fill={active ? 'currentColor' : 'none'}
       stroke="currentColor"
       strokeWidth="1.8"
       strokeLinecap="round"
@@ -393,8 +424,23 @@ function IconAction({
       </Link>
     )
   }
+  if (!onClick) {
+    return (
+      <button type="button" disabled aria-label={label} title={`${label} — coming later`} className={shape}>
+        {glyph}
+      </button>
+    )
+  }
   return (
-    <button type="button" disabled aria-label={label} title={`${label} — coming later`} className={shape}>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      className={shape}
+    >
       {glyph}
     </button>
   )

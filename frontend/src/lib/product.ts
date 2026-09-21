@@ -11,9 +11,12 @@ export const STATUS_LABELS: Record<string, string> = {
   sold: 'Sold',
 }
 
+export const STATUS_BADGE =
+  'inline-block min-w-[4.75rem] rounded-md border px-2 py-0.5 text-center text-xs font-semibold'
+
 export const STATUS_STYLES: Record<string, string> = {
-  available: 'border-brand text-brand-dark',
-  reserved: 'border-dashed border-ink-faint text-ink-soft',
+  available: 'border-brand bg-brand-tint text-brand-dark',
+  reserved: 'border-warn bg-warn-tint text-warn',
   sold: 'border-ink-faint bg-ink-faint/15 text-ink-soft',
 }
 

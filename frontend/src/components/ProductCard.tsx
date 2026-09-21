@@ -1,6 +1,12 @@
 import { Link } from 'react-router-dom'
 import { CategoryChip } from './CategoryChip'
-import { CONDITION_LABELS, STATUS_STYLES, formatMoney } from '../lib/product'
+import {
+  CONDITION_LABELS,
+  STATUS_BADGE,
+  STATUS_LABELS,
+  STATUS_STYLES,
+  formatMoney,
+} from '../lib/product'
 import type { ProductSummary } from '../lib/api'
 
 export function ProductCard({ product, index }: { product: ProductSummary; index: number }) {
@@ -23,12 +29,15 @@ export function ProductCard({ product, index }: { product: ProductSummary; index
             className="size-full object-cover transition-transform duration-500 ease-soft group-hover:scale-[1.03]"
           />
         )}
-        <span
-          className={`absolute top-2.5 right-2.5 rounded-md border bg-surface px-1.5 py-0.5
-            text-[10px] font-semibold ${STATUS_STYLES[product.status] ?? ''}`}
-        >
-          {product.status.charAt(0).toUpperCase() + product.status.slice(1)}
-        </span>
+        {product.status !== 'available' && (
+          <span
+            className={`absolute top-2.5 right-2.5 ${STATUS_BADGE} ${
+              STATUS_STYLES[product.status] ?? ''
+            }`}
+          >
+            {STATUS_LABELS[product.status] ?? product.status}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-1 p-3.5">

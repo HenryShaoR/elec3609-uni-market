@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button } from './Button'
 import { Logo } from './Logo'
 import { api } from '../lib/api'
+import { useSavedCount } from '../lib/savedCount'
 import type { User } from '../lib/api'
 
 interface Props {
@@ -11,9 +12,11 @@ interface Props {
 
 export function AppHeader({ user, loaded }: Props) {
   const navigate = useNavigate()
+  const { count, setCount } = useSavedCount()
 
   async function signOut() {
     await api.logout().catch(() => undefined)
+    setCount(0)
     navigate('/login', { replace: true })
   }
 
@@ -38,6 +41,37 @@ export function AppHeader({ user, loaded }: Props) {
               <span className="hidden text-ink-soft sm:inline">
                 {user.display_name || user.username}
               </span>
+              <Link
+                to="/saved"
+                aria-label={`Wishlist, ${count} ${count === 1 ? 'item' : 'items'}`}
+                className="group relative grid size-9 place-items-center rounded-full border
+                  border-line bg-surface text-ink-soft
+                  transition-[color,border-color,transform] duration-200 ease-soft
+                  hover:-translate-y-0.5 hover:border-line-strong hover:text-flag"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden
+                  className="size-4.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 20.5 4.2 12.9a4.6 4.6 0 0 1 6.5-6.5l1.3 1.2 1.3-1.2a4.6 4.6 0 0 1 6.5 6.5z" />
+                </svg>
+                {count > 0 && (
+                  <span
+                    aria-hidden
+                    className="absolute -top-1 -right-1 grid min-w-4.5 animate-pop place-items-center
+                      rounded-full bg-flag px-1 text-[10px] font-semibold text-white
+                      [animation-duration:0.3s]"
+                  >
+                    {count > 99 ? '99+' : count}
+                  </span>
+                )}
+              </Link>
               <Button variant="ghost" onClick={signOut}>
                 Sign out
               </Button>

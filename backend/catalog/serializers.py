@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from accounts.models import Rating
 
-from .models import Category, Product, ProductImage, Tag
+from .models import Category, Product, ProductImage, SavedProduct, Tag
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -102,6 +102,7 @@ class ProductSerializer(serializers.ModelSerializer):
     )
     images = ProductImageSerializer(many=True, read_only=True)
     is_mine = serializers.SerializerMethodField()
+    is_saved = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -109,7 +110,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'price', 'condition', 'status',
             'category', 'category_id', 'tags', 'tag_ids', 'images',
             'allows_pickup', 'allows_delivery', 'delivery_fee',
-            'seller', 'is_mine', 'created_at', 'updated_at',
+            'seller', 'is_mine', 'is_saved', 'created_at', 'updated_at',
         ]
         read_only_fields = ['seller', 'created_at', 'updated_at']
 
@@ -117,6 +118,13 @@ class ProductSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         user = getattr(request, 'user', None)
         return bool(user and user.is_authenticated and product.seller_id == user.id)
+
+    def get_is_saved(self, product):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user is None or not user.is_authenticated:
+            return False
+        return SavedProduct.objects.filter(user=user, product=product).exists()
 
     def validate_price(self, value):
         if value < 0:
@@ -167,3 +175,17 @@ class ProductSerializer(serializers.ModelSerializer):
         if tags is not None:
             instance.tags.set(tags)
         return instance
+
+
+class SavedProductSerializer(serializers.ModelSerializer):
+    product = ProductListSerializer(read_only=True)
+
+    class Meta:
+        model = SavedProduct
+        fields = ['id', 'product', 'created_at']
+
+
+class SaveProductSerializer(serializers.Serializer):
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(), source='product'
+    )

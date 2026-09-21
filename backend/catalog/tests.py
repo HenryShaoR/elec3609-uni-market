@@ -9,7 +9,7 @@ from django.urls import reverse
 from PIL import Image
 
 from accounts.models import Rating, User
-from .models import Category, Product, ProductImage, Tag
+from .models import Category, Product, ProductImage, SavedProduct, Tag
 
 
 def category(name):
@@ -274,6 +274,20 @@ class ProductSearchTests(TestCase):
         self.assertEqual(body['count'], 0)
         self.assertEqual(body['results'], [])
 
+    def test_browse_only_returns_available_listings(self):
+        self.bike.status = Product.Status.SOLD
+        self.bike.save(update_fields=['status'])
+        self.lamp.status = Product.Status.RESERVED
+        self.lamp.save(update_fields=['status'])
+
+        self.assertEqual(self.titles(), ['Engineering Mathematics'])
+
+    def test_an_explicit_status_overrides_the_available_default(self):
+        self.bike.status = Product.Status.SOLD
+        self.bike.save(update_fields=['status'])
+
+        self.assertEqual(self.titles('status=sold'), ['Road bike 54cm'])
+
     def test_results_are_paginated(self):
         body = self.client.get(self.url).json()
 
@@ -425,3 +439,127 @@ class SellerSummaryTests(TestCase):
         body = self.client.get(reverse('catalog:product-list')).json()
 
         self.assertNotIn('rating_average', body['results'][0]['seller'])
+
+
+class SavedProductTests(TestCase):
+    def setUp(self):
+        self.owner = make_user('seller')
+        self.buyer = make_user('buyer')
+        self.other = make_user('other')
+        self.category = category('Textbooks')
+        self.product = Product.objects.create(
+            seller=self.owner, category=self.category, title='Book',
+            description='Clean copy', price=Decimal('20.00'), condition='good',
+        )
+        self.list_url = reverse('catalog:saved-list')
+
+    def save_product(self, product=None):
+        return self.client.post(
+            self.list_url,
+            {'product_id': (product or self.product).pk},
+            content_type='application/json',
+        )
+
+    def test_guests_cannot_save_or_list(self):
+        self.assertEqual(self.save_product().status_code, 403)
+        self.assertEqual(self.client.get(self.list_url).status_code, 403)
+
+    def test_an_authenticated_user_can_save_and_list(self):
+        self.client.force_login(self.buyer)
+
+        self.assertEqual(self.save_product().status_code, 201)
+
+        body = self.client.get(self.list_url).json()
+        self.assertEqual(len(body), 1)
+        self.assertEqual(body[0]['product']['title'], 'Book')
+
+    def test_saving_twice_is_idempotent(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+
+        second = self.save_product()
+
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(SavedProduct.objects.count(), 1)
+
+    def test_removing_a_save(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+
+        response = self.client.delete(
+            reverse('catalog:saved-detail', args=[self.product.pk])
+        )
+
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(SavedProduct.objects.count(), 0)
+
+    def test_a_user_only_sees_their_own_saves(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+        self.client.logout()
+
+        self.client.force_login(self.other)
+
+        self.assertEqual(self.client.get(self.list_url).json(), [])
+
+    def test_one_user_cannot_remove_another_users_save(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+        self.client.logout()
+        self.client.force_login(self.other)
+
+        response = self.client.delete(
+            reverse('catalog:saved-detail', args=[self.product.pk])
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(SavedProduct.objects.count(), 1)
+
+    def test_the_count_endpoint(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+
+        self.assertEqual(self.client.get(reverse('catalog:saved-count')).json(), {'count': 1})
+
+    def test_is_saved_reflects_the_viewer(self):
+        detail = reverse('catalog:product-detail', args=[self.product.pk])
+        self.assertFalse(self.client.get(detail).json()['is_saved'])
+
+        self.client.force_login(self.buyer)
+        self.save_product()
+        self.assertTrue(self.client.get(detail).json()['is_saved'])
+
+        self.client.logout()
+        self.client.force_login(self.other)
+        self.assertFalse(self.client.get(detail).json()['is_saved'])
+
+    def test_saved_listings_stay_visible_once_sold(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+
+        browse = self.client.get(reverse('catalog:product-list')).json()
+        self.assertEqual(browse['count'], 0)
+
+        saved = self.client.get(self.list_url).json()
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]['product']['status'], 'sold')
+
+    def test_saved_entries_report_the_live_status(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+
+        body = self.client.get(self.list_url).json()
+        self.assertEqual(body[0]['product']['status'], 'sold')
+
+    def test_deleting_a_listing_clears_it_from_saved_lists(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+
+        self.product.delete()
+
+        self.assertEqual(self.client.get(self.list_url).json(), [])

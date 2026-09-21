@@ -170,8 +170,15 @@ export interface Product {
     rating_count: number
   }
   is_mine: boolean
+  is_saved: boolean
   created_at: string
   updated_at: string
+}
+
+export interface SavedEntry {
+  id: number
+  product: ProductSummary
+  created_at: string
 }
 
 export interface Page<T> {
@@ -282,6 +289,19 @@ export const api = {
 
   deleteProduct: (id: string | number) =>
     request<null>(`/api/products/${id}/`, { method: 'DELETE' }),
+
+  saved: () => request<SavedEntry[]>('/api/saved/'),
+
+  savedCount: () => request<{ count: number }>('/api/saved/count/'),
+
+  saveProduct: (productId: number) =>
+    request<SavedEntry>('/api/saved/', {
+      method: 'POST',
+      body: JSON.stringify({ product_id: productId }),
+    }),
+
+  unsaveProduct: (productId: number) =>
+    request<null>(`/api/saved/${productId}/`, { method: 'DELETE' }),
 
   categories: () => request<Category[]>('/api/categories/'),
 
