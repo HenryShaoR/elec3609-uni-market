@@ -1,20 +1,31 @@
-import { useId, useState } from 'react'
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import { useId, useState } from "react";
+import type { InputHTMLAttributes, ReactNode } from "react";
 
-interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
-  label: string
-  hint?: ReactNode
-  errors?: string[]
-  note?: ReactNode
-  status?: ReactNode
+interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
+  label: string;
+  hint?: ReactNode;
+  errors?: string[];
+  note?: ReactNode;
+  status?: ReactNode;
 }
 
-export function Field({ label, hint, errors, note, status, className = '', ...rest }: Props) {
-  const id = useId()
-  const describedBy = [errors?.length ? `${id}-error` : null, hint ? `${id}-hint` : null]
+export function Field({
+  label,
+  hint,
+  errors,
+  note,
+  status,
+  className = "",
+  ...rest
+}: Props) {
+  const id = useId();
+  const describedBy = [
+    errors?.length ? `${id}-error` : null,
+    hint ? `${id}-hint` : null,
+  ]
     .filter(Boolean)
-    .join(' ')
-  const invalid = Boolean(errors?.length)
+    .join(" ");
+  const invalid = Boolean(errors?.length);
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -33,9 +44,11 @@ export function Field({ label, hint, errors, note, status, className = '', ...re
         className={`w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink
           placeholder:text-ink-faint outline-none
           transition-[border-color,box-shadow,background-color] duration-200 ease-soft
-          ${invalid
-            ? 'border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]'
-            : 'border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]'}
+          ${
+            invalid
+              ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]"
+              : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"
+          }
           ${className}`}
       />
 
@@ -58,31 +71,31 @@ export function Field({ label, hint, errors, note, status, className = '', ...re
         </ul>
       )}
     </div>
-  )
+  );
 }
 
 interface PasswordProps extends Props {
-  value: string
+  value: string;
 }
 
 export function PasswordField({ value, ...props }: PasswordProps) {
-  const [revealed, setRevealed] = useState(false)
+  const [revealed, setRevealed] = useState(false);
 
   return (
     <Field
       {...props}
       value={value}
-      type={revealed ? 'text' : 'password'}
+      type={revealed ? "text" : "password"}
       status={
         <button
           type="button"
           onClick={() => setRevealed((shown) => !shown)}
           className="text-xs font-medium text-ink-soft underline-offset-2 transition-colors
-            duration-150 hover:text-ink hover:underline"
+            duration-150 hover:text-ink hover:underline cursor-pointer"
         >
-          {revealed ? 'Hide' : 'Show'}
+          {revealed ? "Hide" : "Show"}
         </button>
       }
     />
-  )
+  );
 }

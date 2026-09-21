@@ -1,3 +1,4 @@
 .npm-installed
 .backend-built
 .DS_Store
+.idea/
