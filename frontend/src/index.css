@@ -207,6 +207,11 @@
     transform: translateY(0) scale(0.97);
   }
 
+  .wipe-left {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 1.75rem);
+    mask-image: linear-gradient(to right, transparent 0, #000 1.75rem);
+  }
+
   .check-draw {
     stroke-dasharray: 32;
     animation: var(--animate-draw);

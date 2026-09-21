@@ -127,63 +127,82 @@ export function Saved() {
       <main className="mx-auto flex max-w-4xl flex-col gap-4 px-5 py-8 sm:px-8">
         <BackLink />
 
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Wishlist</h1>
-          <div className="flex items-center gap-3">
-            <span className="text-sm tabular-nums text-ink-soft">
-              {rows.length} {rows.length === 1 ? 'item' : 'items'}
-            </span>
-            {rows.length > 0 && !selecting && (
-              <Button variant="ghost" onClick={() => setSelecting(true)}>
-                Select
-              </Button>
-            )}
+
+          <div className="relative flex min-h-9 items-center justify-end">
+            <div
+              className={`absolute right-0 flex items-center gap-3 whitespace-nowrap
+                transition-[opacity,transform] duration-150 ease-soft ${
+                  selecting
+                    ? 'pointer-events-none -translate-x-2 opacity-0'
+                    : 'translate-x-0 opacity-100 delay-150'
+                }`}
+            >
+              <span className="text-sm tabular-nums text-ink-soft">
+                {rows.length} {rows.length === 1 ? 'item' : 'items'}
+              </span>
+              {rows.length > 0 && (
+                <Button variant="ghost" onClick={() => setSelecting(true)}>
+                  Select
+                </Button>
+              )}
+            </div>
+
+            <div
+              aria-hidden={!selecting}
+              className={`grid transition-[grid-template-columns] duration-400 ease-soft ${
+                selecting ? 'grid-cols-[1fr]' : 'grid-cols-[0fr]'
+              }`}
+            >
+              <div className="-m-1.5 overflow-hidden p-1.5">
+                <div
+                  className={`flex items-center gap-2 pl-1 whitespace-nowrap
+                    transition-opacity duration-200 ease-soft ${
+                      selecting ? 'opacity-100 delay-150' : 'opacity-0'
+                    }`}
+                >
+                  <Checkbox
+                    checked={allChosen}
+                    indeterminate={chosen.size > 0 && !allChosen}
+                    onChange={(checked) =>
+                      setChosen(checked ? new Set(rows.map((row) => row.product.id)) : new Set())
+                    }
+                    label="Select all items"
+                  />
+                  <span className="mr-1 text-sm tabular-nums text-ink-soft">
+                    {chosen.size} selected
+                  </span>
+                  {confirmingBulk ? (
+                    <>
+                      <Button variant="ghost" onClick={() => setConfirmingBulk(false)}>
+                        Cancel
+                      </Button>
+                      <Button variant="danger" loading={busy} onClick={removeChosen}>
+                        Remove {chosen.size}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="ghost" onClick={leaveSelection}>
+                        Done
+                      </Button>
+                      <Button
+                        variant="danger"
+                        disabled={chosen.size === 0}
+                        onClick={() => setConfirmingBulk(true)}
+                      >
+                        Remove
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
         {problem && <Alert tone="error">{problem}</Alert>}
-
-        {selecting && (
-          <div className="flex animate-settle flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5">
-            <Checkbox
-              checked={allChosen}
-              indeterminate={chosen.size > 0 && !allChosen}
-              onChange={(checked) =>
-                setChosen(checked ? new Set(rows.map((row) => row.product.id)) : new Set())
-              }
-              label="Select all items"
-            />
-            <span className="text-sm tabular-nums text-ink-soft">
-              {chosen.size} selected
-            </span>
-
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {confirmingBulk ? (
-                <>
-                  <Button variant="ghost" onClick={() => setConfirmingBulk(false)}>
-                    Cancel
-                  </Button>
-                  <Button variant="danger" loading={busy} onClick={removeChosen}>
-                    Remove {chosen.size}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button variant="ghost" onClick={leaveSelection}>
-                    Done
-                  </Button>
-                  <Button
-                    variant="danger"
-                    disabled={chosen.size === 0}
-                    onClick={() => setConfirmingBulk(true)}
-                  >
-                    Remove selected
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
 
         {entries === null ? (
           <div className="flex flex-col gap-3">
@@ -207,25 +226,19 @@ export function Saved() {
           </div>
         ) : (
           <ul className="stagger flex flex-col gap-3">
-            {rows.map((entry) => {
+            {rows.map((entry, index) => {
               const product = entry.product
               const picked = chosen.has(product.id)
+              const delayMs = Math.min(index, 8) * 25
+              const delay = `${delayMs}ms`
               return (
-                <li
-                  key={entry.id}
-                  className={`flex flex-wrap items-center gap-4 rounded-2xl border bg-surface p-3
-                    transition-[border-color,box-shadow] duration-300 ease-soft ${
-                      picked ? 'border-brand' : 'border-line hover:border-line-strong'
-                    }`}
-                >
-                  {selecting && (
-                    <Checkbox
-                      checked={picked}
-                      onChange={() => toggle(product.id)}
-                      label={`Select ${product.title}`}
-                    />
-                  )}
-
+                <li key={entry.id} className="flex items-stretch">
+                  <div
+                    className={`flex flex-1 flex-wrap items-center gap-4 rounded-2xl border
+                      bg-surface p-3 transition-[border-color,box-shadow] duration-300 ease-soft ${
+                        picked ? 'border-brand' : 'border-line hover:border-line-strong'
+                      }`}
+                  >
                   <Link
                     to={`/products/${product.id}`}
                     className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl
@@ -262,33 +275,79 @@ export function Saved() {
                     {STATUS_LABELS[product.status] ?? product.status}
                   </span>
 
-                  {!selecting && (
-                    <div className="flex shrink-0 gap-2">
-                      {pendingRow === product.id ? (
-                        <>
-                          <Button variant="ghost" onClick={() => setPendingRow(null)}>
-                            Cancel
-                          </Button>
-                          <Button
-                            variant="danger"
-                            loading={busy}
-                            onClick={() => removeOne(product.id)}
-                          >
-                            Confirm
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <Link to={`/products/${product.id}`}>
-                            <Button variant="ghost">View</Button>
-                          </Link>
-                          <Button variant="danger" onClick={() => setPendingRow(product.id)}>
-                            Remove
-                          </Button>
-                        </>
-                      )}
+                    <div
+                      className={`wipe-left relative h-[3.25rem] shrink-0 overflow-hidden
+                        transition-[width] duration-400 ease-soft ${
+                          selecting ? 'w-0' : 'w-[11.75rem]'
+                        }`}
+                      style={{ transitionDelay: delay }}
+                    >
+                      <div
+                        className={`absolute top-1/2 right-0 flex -translate-y-1/2 gap-2
+                          whitespace-nowrap transition-opacity ease-soft ${
+                            selecting ? 'opacity-0 duration-150' : 'opacity-100 duration-200'
+                          }`}
+                        style={{ transitionDelay: selecting ? delay : `${delayMs + 200}ms` }}
+                      >
+                        {pendingRow === product.id ? (
+                          <>
+                            <Button variant="ghost" onClick={() => setPendingRow(null)}>
+                              Cancel
+                            </Button>
+                            <Button
+                              variant="danger"
+                              loading={busy}
+                              onClick={() => removeOne(product.id)}
+                            >
+                              Confirm
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Link to={`/products/${product.id}`}>
+                              <Button variant="ghost">View</Button>
+                            </Link>
+                            <Button variant="danger" onClick={() => setPendingRow(product.id)}>
+                              Remove
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => toggle(product.id)}
+                    tabIndex={selecting ? 0 : -1}
+                    aria-hidden={!selecting}
+                    aria-pressed={picked}
+                    aria-label={`Select ${product.title}`}
+                    style={{ transitionDelay: delay }}
+                    className={`grid shrink-0 place-items-center overflow-hidden rounded-2xl border
+                      transition-[width,margin,opacity,border-color,background-color]
+                      duration-400 ease-soft ${
+                        selecting
+                          ? 'ml-3 w-14 opacity-100'
+                          : 'pointer-events-none ml-0 w-0 border-transparent opacity-0'
+                      } ${picked ? 'border-brand bg-brand-tint' : 'border-line bg-surface'}`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`grid size-5 place-items-center rounded-md border
+                        transition-[background-color,border-color,transform] duration-200 ease-soft ${
+                          picked
+                            ? 'scale-100 border-brand bg-brand text-white'
+                            : 'scale-95 border-line-strong bg-surface text-transparent'
+                        }`}
+                    >
+                      <svg viewBox="0 0 24 24" className="size-3.5" fill="none"
+                        stroke="currentColor" strokeWidth="3" strokeLinecap="round"
+                        strokeLinejoin="round">
+                        <path d="m20 6-11 11-5-5" />
+                      </svg>
+                    </span>
+                  </button>
                 </li>
               )
             })}
