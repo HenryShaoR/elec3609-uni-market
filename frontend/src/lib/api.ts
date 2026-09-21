@@ -258,7 +258,7 @@ export const api = {
     return request<Page<ProductSummary>>(`/api/products/?${query}`, { signal });
   },
 
-  categories: () => request<Category[]>("/api/categories/"),
+  categories: () => request<Category[]>("/api/products/categories/"),
 
   catalogMeta: () => request<CatalogMeta>("/api/products/meta/"),
 
