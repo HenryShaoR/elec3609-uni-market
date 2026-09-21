@@ -19,11 +19,7 @@ class RegisterSerializer(serializers.Serializer):
             'min_length': 'Username must be at least 3 characters.',
         },
     )
-    email = serializers.EmailField()
-    code = serializers.RegexField(
-        r'^[0-9]{6}$',
-        error_messages={'invalid': 'Enter the 6-digit code from the email.'},
-    )
+    ticket = serializers.CharField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     confirm_password = serializers.CharField(
         write_only=True, trim_whitespace=False, allow_blank=True
@@ -37,22 +33,21 @@ class RegisterSerializer(serializers.Serializer):
             )
         return value
 
-    def validate_email(self, value):
-        value = value.strip().lower()
-        try:
-            educational_email_domain(value)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.messages) from exc
-        if User.objects.filter(email__iexact=value).exists():
+    def validate_ticket(self, value):
+        from django.core.cache import cache
+        email = cache.get(f'ticket_registration_{value}')
+        if not email:
             raise serializers.ValidationError(
-                'An account already exists for this address. Log in instead.'
+                'This session has expired. Start again.'
             )
+        self.context['email'] = email
         return value
 
     def validate_password(self, value):
+        email = self.context.get('email')
         candidate = User(
             username=self.initial_data.get('username', '') or '',
-            email=(self.initial_data.get('email', '') or '').strip().lower(),
+            email=(email or '').strip().lower(),
         )
         try:
             django_validate_password(value, user=candidate)
@@ -62,19 +57,10 @@ class RegisterSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         errors = {}
-
         if not attrs.get('confirm_password'):
             errors['confirm_password'] = ['This field is required.']
         elif attrs.get('password') != attrs.get('confirm_password'):
             errors['confirm_password'] = ['Passwords do not match.']
-
-        email = attrs.get('email')
-        code = attrs.get('code')
-        if email and code:
-            from django.core.cache import cache
-            cached_code = cache.get(f'email_verification_{email}')
-            if cached_code != code:
-                errors['code'] = ['The code is incorrect or has expired.']
 
         if errors:
             raise serializers.ValidationError(errors)
@@ -83,16 +69,17 @@ class RegisterSerializer(serializers.Serializer):
     @transaction.atomic
     def create(self, validated_data):
         from django.core.cache import cache
-        email = validated_data.get('email')
+        email = self.context['email']
         
         validated_data.pop('confirm_password')
-        validated_data.pop('code')
+        ticket = validated_data.pop('ticket')
         password = validated_data.pop('password')
-        user = User(**validated_data)
+        
+        user = User(email=email, **validated_data)
         user.set_password(password)
         user.save()
         
-        cache.delete(f'email_verification_{email}')
+        cache.delete(f'ticket_registration_{ticket}')
         return user
 
 
@@ -109,8 +96,9 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
-class SendVerificationCodeSerializer(serializers.Serializer):
+class SendOtpSerializer(serializers.Serializer):
     email = serializers.EmailField()
+    purpose = serializers.ChoiceField(choices=['registration', 'password_reset'])
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -118,23 +106,57 @@ class SendVerificationCodeSerializer(serializers.Serializer):
             educational_email_domain(value)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
-        if User.objects.filter(email__iexact=value).exists():
-            raise serializers.ValidationError(
-                'An account already exists for this address. Log in instead.'
-            )
         return value
 
+    def validate(self, attrs):
+        email = attrs.get('email')
+        purpose = attrs.get('purpose')
+        if purpose == 'registration' and User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError(
+                {'email': ['An account already exists for this address. Log in instead.']}
+            )
+        return attrs
 
-class PasswordResetRequestSerializer(serializers.Serializer):
+
+class VerifyOtpSerializer(serializers.Serializer):
     email = serializers.EmailField()
-
-
-class PasswordResetVerifySerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    purpose = serializers.ChoiceField(choices=['registration', 'password_reset'])
     code = serializers.RegexField(
         r'^[0-9]{6}$',
         error_messages={'invalid': 'Enter the 6-digit code from the email.'},
     )
+
+    def validate(self, attrs):
+        email = attrs.get('email')
+        purpose = attrs.get('purpose')
+        code = attrs.get('code')
+        if not email or not purpose or not code:
+            return attrs
+
+        from django.core.cache import cache
+        from django.conf import settings
+        from django.contrib.auth.hashers import check_password
+        
+        record = cache.get(f'otp_{purpose}_{email}')
+        if not record:
+            raise serializers.ValidationError({'code': ['The code is incorrect or has expired.']})
+            
+        if not check_password(code, record['code']):
+            record['attempts'] += 1
+            left = max(settings.PASSWORD_RESET_MAX_ATTEMPTS - record['attempts'], 0)
+            if left == 0:
+                cache.delete(f'otp_{purpose}_{email}')
+            else:
+                cache.set(f'otp_{purpose}_{email}', record, timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60)
+                
+            detail = 'The code is incorrect.'
+            if left:
+                detail = f'{detail} {left} {"try" if left == 1 else "tries"} left.'
+            else:
+                detail = 'Too many incorrect codes. Request a new one.'
+            raise serializers.ValidationError({'code': [detail]})
+            
+        return attrs
 
 
 class PasswordResetConfirmSerializer(serializers.Serializer):
@@ -146,7 +168,7 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
     def validate_ticket(self, value):
         from django.core.cache import cache
-        email = cache.get(f'pwd_reset_ticket_{value}')
+        email = cache.get(f'ticket_password_reset_{value}')
         if not email:
             raise serializers.ValidationError(
                 'This reset session has expired. Start again.'

@@ -100,8 +100,7 @@ export interface User {
 
 export interface RegisterPayload {
   username: string;
-  email: string;
-  code: string;
+  ticket: string;
   password: string;
   confirm_password: string;
   display_name: string;
@@ -117,12 +116,12 @@ export interface LoginPayload {
   password: string;
 }
 
-export interface ResetRequestResponse {
+export interface OtpResponse {
   detail: string;
   expires_in_minutes: number;
 }
 
-export interface ResetVerifyResponse {
+export interface OtpVerifyResponse {
   ticket: string;
   expires_in_minutes: number;
 }
@@ -196,10 +195,20 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  sendVerificationCode: (email: string) =>
-    request<{ detail: string }>("/api/auth/send-verification-code/", {
+  sendOtp: (email: string, purpose: "registration" | "password_reset") =>
+    request<OtpResponse>("/api/auth/otp/send/", {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, purpose }),
+    }),
+
+  verifyOtp: (
+    email: string,
+    purpose: "registration" | "password_reset",
+    code: string,
+  ) =>
+    request<OtpVerifyResponse>("/api/auth/otp/verify/", {
+      method: "POST",
+      body: JSON.stringify({ email, purpose, code }),
     }),
 
   login: (payload: LoginPayload) =>
@@ -212,18 +221,6 @@ export const api = {
     request<{ detail: string }>("/api/auth/logout/", { method: "POST" }),
 
   me: () => request<{ user: User | null }>("/api/auth/me/"),
-
-  requestPasswordReset: (email: string) =>
-    request<ResetRequestResponse>("/api/auth/password-reset/request/", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    }),
-
-  verifyPasswordResetCode: (email: string, code: string) =>
-    request<ResetVerifyResponse>("/api/auth/password-reset/verify/", {
-      method: "POST",
-      body: JSON.stringify({ email, code }),
-    }),
 
   confirmPasswordReset: (payload: {
     ticket: string;

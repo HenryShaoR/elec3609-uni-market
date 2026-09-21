@@ -15,8 +15,8 @@ from . import throttling
 from .serializers import (
     LoginSerializer,
     PasswordResetConfirmSerializer,
-    PasswordResetRequestSerializer,
-    PasswordResetVerifySerializer,
+    SendOtpSerializer,
+    VerifyOtpSerializer,
     RegisterSerializer,
     UserSerializer,
     suggest_username,
@@ -111,107 +111,67 @@ class MeView(APIView):
 
 
 from django.core.cache import cache
-from .emails import send_verification_code
-from .models import generate_code
-from .serializers import SendVerificationCodeSerializer
+from .emails import send_verification_code, send_password_reset_code
+from .models import generate_code, generate_token
+from .serializers import SendOtpSerializer, VerifyOtpSerializer
 
-class SendVerificationCodeView(APIView):
+class SendOtpView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'resend'
 
     def post(self, request):
-        serializer = SendVerificationCodeSerializer(data=request.data)
+        serializer = SendOtpSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         email = serializer.validated_data['email']
-
-        code = generate_code()
-        cache.set(f'email_verification_{email}', code, timeout=10 * 60)
-        send_verification_code(email, code)
-
-        return Response(
-            {'detail': 'If that address is available, a 6-digit code is on its way.'},
-            status=status.HTTP_200_OK
-        )
-
-
-class PasswordResetRequestView(APIView):
-    permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'reset_request'
-
-    def post(self, request):
-        serializer = PasswordResetRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data['email'].strip().lower()
-
-        body = {
-            'detail': 'If that address has an account, a 6-digit code is on its way.',
-            'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES,
-        }
+        purpose = serializer.validated_data['purpose']
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-        if user is not None:
-            from django.contrib.auth.hashers import make_password
-            code = generate_code()
-            cache.set(
-                f'pwd_reset_code_{email}', 
-                {'code': make_password(code), 'attempts': 0}, 
-                timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60
+        if purpose == 'password_reset' and user is None:
+            return Response(
+                {'detail': 'If that address has an account, a 6-digit code is on its way.',
+                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
+                status=status.HTTP_200_OK
             )
+
+        from django.contrib.auth.hashers import make_password
+        code = generate_code()
+        cache.set(
+            f'otp_{purpose}_{email}',
+            {'code': make_password(code), 'attempts': 0},
+            timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60
+        )
+
+        if purpose == 'password_reset':
             send_password_reset_code(user, code)
-        return Response(body, status=status.HTTP_200_OK)
+            return Response(
+                {'detail': 'If that address has an account, a 6-digit code is on its way.',
+                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
+                status=status.HTTP_200_OK
+            )
+        else:
+            send_verification_code(email, code)
+            return Response(
+                {'detail': 'If that address is available, a 6-digit code is on its way.',
+                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
+                status=status.HTTP_200_OK
+            )
 
 
-class PasswordResetVerifyView(APIView):
+class VerifyOtpView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'reset_verify'
 
     def post(self, request):
-        serializer = PasswordResetVerifySerializer(data=request.data)
+        serializer = VerifyOtpSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data['email'].strip().lower()
-        code = serializer.validated_data['code']
+        email = serializer.validated_data['email']
+        purpose = serializer.validated_data['purpose']
 
-        rejection = Response(
-            {'detail': 'That code is not valid or has expired.', 'reason': 'invalid_code'},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-        user = User.objects.filter(email__iexact=email, is_active=True).first()
-        if user is None:
-            return rejection
-
-        record = cache.get(f'pwd_reset_code_{email}')
-        if record is None:
-            return rejection
-
-        from django.contrib.auth.hashers import check_password
-        if not check_password(code, record['code']):
-            record['attempts'] += 1
-            left = max(settings.PASSWORD_RESET_MAX_ATTEMPTS - record['attempts'], 0)
-            
-            if left == 0:
-                cache.delete(f'pwd_reset_code_{email}')
-            else:
-                cache.set(f'pwd_reset_code_{email}', record, timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60)
-                
-            detail = 'That code is not correct.'
-            if left:
-                detail = f'{detail} {left} {"try" if left == 1 else "tries"} left.'
-            else:
-                detail = 'Too many incorrect codes. Request a new one.'
-            return Response(
-                {'detail': detail,
-                 'reason': 'invalid_code' if left else 'exhausted',
-                 'attempts_remaining': left},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        cache.delete(f'pwd_reset_code_{email}')
+        cache.delete(f'otp_{purpose}_{email}')
         ticket = generate_token()
-        cache.set(f'pwd_reset_ticket_{ticket}', email, timeout=settings.PASSWORD_RESET_TICKET_TTL_MINUTES * 60)
+        cache.set(f'ticket_{purpose}_{ticket}', email, timeout=settings.PASSWORD_RESET_TICKET_TTL_MINUTES * 60)
 
         return Response({
             'ticket': ticket,
@@ -233,7 +193,7 @@ class PasswordResetConfirmView(APIView):
         user = User.objects.get(email=email)
         user.set_password(serializer.validated_data['password'])
         user.save(update_fields=['password'])
-        cache.delete(f'pwd_reset_ticket_{ticket}')
+        cache.delete(f'ticket_password_reset_{ticket}')
 
         return Response({'detail': 'Password updated. Log in with your new password.'})
 

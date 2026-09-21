@@ -4,7 +4,7 @@ import { Alert } from "../components/Alert";
 
 import { Button } from "../components/Button";
 import { Field, PasswordField } from "../components/Field";
-import { CodeInput } from "../components/CodeInput";
+import { OtpVerification } from "../components/OtpVerification";
 import { PasswordChecklist } from "../components/PasswordChecklist";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors, RegisterResponse } from "../lib/api";
@@ -29,7 +29,6 @@ type UsernameCheck = { value: string; available: boolean; suggestion?: string };
 const DEFAULT_MIN_LENGTH = 8;
 const DEBOUNCE_MS = 450;
 const MIN_USERNAME_LENGTH = 3;
-const RESEND_COOLDOWN = 45;
 
 export function Register() {
   const [form, setForm] = useState<Form>(EMPTY);
@@ -37,12 +36,9 @@ export function Register() {
   const [summary, setSummary] = useState<string | null>(null);
 
   const [stage, setStage] = useState<"form" | "code">("form");
-  const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState<RegisterResponse | null>(null);
-
-  const [cooldown, setCooldown] = useState(0);
 
   const [minLength, setMinLength] = useState(DEFAULT_MIN_LENGTH);
   const [check, setCheck] = useState<UsernameCheck | null>(null);
@@ -63,12 +59,6 @@ export function Register() {
       live = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [cooldown]);
 
   const typedUsername = form.username.trim();
 
@@ -130,9 +120,7 @@ export function Register() {
     setSubmitting(true);
 
     try {
-      await api.sendVerificationCode(form.email.trim());
-      setCooldown(RESEND_COOLDOWN);
-      setCode("");
+      await api.sendOtp(form.email.trim(), "registration");
       setStage("code");
     } catch (error) {
       if (error instanceof ApiError) {
@@ -151,8 +139,7 @@ export function Register() {
     }
   }
 
-  async function handleRegister(enteredCode: string) {
-    if (enteredCode.length !== 6) return;
+  async function handleRegister(ticket: string) {
     setSummary(null);
     setErrors({});
     setSubmitting(true);
@@ -160,8 +147,7 @@ export function Register() {
     try {
       const response = await api.register({
         username: form.username.trim(),
-        email: form.email.trim(),
-        code: enteredCode,
+        ticket: ticket,
         password: form.password,
         confirm_password: form.confirm_password,
         display_name: form.display_name.trim(),
@@ -170,16 +156,12 @@ export function Register() {
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.fields);
-        if (error.fields.code) {
-          setSummary(error.fields.code[0]);
-        } else {
-          setSummary(
-            error.fieldCount > 0
-              ? `${error.fieldCount} ${error.fieldCount === 1 ? "field needs" : "fields need"} attention before your account can be created.`
-              : error.message,
-          );
-        }
-        setCode("");
+        setSummary(
+          error.fieldCount > 0
+            ? `${error.fieldCount} ${error.fieldCount === 1 ? "field needs" : "fields need"} attention before your account can be created.`
+            : error.message,
+        );
+        setStage("form"); // Back to form to correct inputs
       } else {
         setSummary("Something went wrong. Please try again.");
       }
@@ -334,64 +316,15 @@ export function Register() {
           </p>
         </form>
       ) : (
-        <div className="flex flex-col gap-5">
-          <div className="flex animate-settle items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5">
-            <span className="truncate text-sm text-ink-soft">
-              Sent to{" "}
-              <b className="font-medium text-ink">{form.email.trim()}</b>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setStage("form");
-                setSummary(null);
-              }}
-              className="shrink-0 text-xs font-medium text-ink-soft underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline cursor-pointer"
-            >
-              Change
-            </button>
-          </div>
-
-          <CodeInput
-            value={code}
-            onChange={setCode}
-            onComplete={handleRegister}
-            invalid={Boolean(summary)}
-            disabled={submitting}
-            autoFocus
-          />
-
-          <Button
-            type="button"
-            full
-            loading={submitting}
-            disabled={code.length !== 6}
-            onClick={() => handleRegister(code)}
-          >
-            {submitting ? "Creating account…" : "Verify and create account"}
-          </Button>
-
-          <div className="flex items-center justify-between gap-3 text-sm">
-            <button
-              type="button"
-              onClick={() => handleSendCode()}
-              disabled={cooldown > 0 || submitting}
-              className={`font-medium text-ink-soft underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:text-ink-soft ${cooldown > 0 ? "" : "cursor-pointer"}`}
-            >
-              {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStage("form");
-                setSummary(null);
-              }}
-              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-brand cursor-pointer"
-            >
-              Back to form
-            </button>
-          </div>
-        </div>
+        <OtpVerification
+          email={form.email}
+          purpose="registration"
+          onVerified={handleRegister}
+          onChangeEmail={() => {
+            setStage("form");
+            setSummary(null);
+          }}
+        />
       )}
     </>
   );
