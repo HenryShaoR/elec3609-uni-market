@@ -5,8 +5,11 @@ import { AppHeader } from '../components/AppHeader'
 import { BackLink } from '../components/BackLink'
 import { Button } from '../components/Button'
 import { CategoryChip } from '../components/CategoryChip'
+import { Checkbox } from '../components/Checkbox'
 import { ApiError, api } from '../lib/api'
 import type { SavedEntry, User } from '../lib/api'
+import { useBadges } from '../lib/badges'
+import { loginPath, useDocumentTitle } from '../lib/navigation'
 import {
   CONDITION_LABELS,
   STATUS_BADGE,
@@ -14,8 +17,6 @@ import {
   STATUS_STYLES,
   formatMoney,
 } from '../lib/product'
-import { useBadges } from '../lib/badges'
-import { loginPath, useDocumentTitle } from '../lib/navigation'
 
 export function Saved() {
   const navigate = useNavigate()
@@ -25,17 +26,21 @@ export function Saved() {
   const [authLoaded, setAuthLoaded] = useState(false)
 
   useDocumentTitle('Wishlist')
+
   const [entries, setEntries] = useState<SavedEntry[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [removing, setRemoving] = useState<number | null>(null)
+  const [selecting, setSelecting] = useState(false)
+  const [chosen, setChosen] = useState<Set<number>>(new Set())
+  const [pendingRow, setPendingRow] = useState<number | null>(null)
+  const [confirmingBulk, setConfirmingBulk] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     api
       .me()
       .then((body) => {
         setUser(body.user)
-        if (body.user === null)
-          navigate(loginPath(window.location.pathname), { replace: true })
+        if (body.user === null) navigate(loginPath('/saved'), { replace: true })
       })
       .catch(() => setUser(null))
       .finally(() => setAuthLoaded(true))
@@ -54,40 +59,131 @@ export function Saved() {
       })
   }, [setSaved])
 
-  async function remove(productId: number) {
-    setRemoving(productId)
+  function drop(ids: number[]) {
+    setEntries((rows) => {
+      const next = (rows ?? []).filter((row) => !ids.includes(row.product.id))
+      setSaved(next.length)
+      return next
+    })
+    setChosen((current) => {
+      const next = new Set(current)
+      ids.forEach((productId) => next.delete(productId))
+      return next
+    })
+  }
+
+  async function removeOne(productId: number) {
+    setBusy(true)
     try {
       await api.unsaveProduct(productId)
-      setEntries((rows) => {
-        const next = (rows ?? []).filter((row) => row.product.id !== productId)
-        setSaved(next.length)
-        return next
-      })
+      drop([productId])
     } catch (error) {
       setProblem(error instanceof ApiError ? error.message : 'Could not remove that item.')
       refresh()
     } finally {
-      setRemoving(null)
+      setBusy(false)
+      setPendingRow(null)
     }
   }
+
+  async function removeChosen() {
+    const ids = [...chosen]
+    setBusy(true)
+    try {
+      await api.bulkUnsave(ids)
+      drop(ids)
+      setConfirmingBulk(false)
+      setSelecting(false)
+    } catch (error) {
+      setProblem(error instanceof ApiError ? error.message : 'Could not remove those items.')
+      refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function toggle(productId: number) {
+    setChosen((current) => {
+      const next = new Set(current)
+      if (next.has(productId)) next.delete(productId)
+      else next.add(productId)
+      return next
+    })
+  }
+
+  function leaveSelection() {
+    setSelecting(false)
+    setChosen(new Set())
+    setConfirmingBulk(false)
+  }
+
+  const rows = entries ?? []
+  const allChosen = rows.length > 0 && chosen.size === rows.length
 
   return (
     <div className="min-h-dvh bg-paper">
       <AppHeader user={user} loaded={authLoaded} />
 
-      <main className="mx-auto flex max-w-4xl flex-col gap-5 px-5 py-8 sm:px-8">
+      <main className="mx-auto flex max-w-4xl flex-col gap-4 px-5 py-8 sm:px-8">
         <BackLink />
 
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Wishlist</h1>
-          {entries !== null && (
+          <div className="flex items-center gap-3">
             <span className="text-sm tabular-nums text-ink-soft">
-              {entries.length} {entries.length === 1 ? 'item' : 'items'}
+              {rows.length} {rows.length === 1 ? 'item' : 'items'}
             </span>
-          )}
+            {rows.length > 0 && !selecting && (
+              <Button variant="ghost" onClick={() => setSelecting(true)}>
+                Select
+              </Button>
+            )}
+          </div>
         </div>
 
         {problem && <Alert tone="error">{problem}</Alert>}
+
+        {selecting && (
+          <div className="flex animate-settle flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5">
+            <Checkbox
+              checked={allChosen}
+              indeterminate={chosen.size > 0 && !allChosen}
+              onChange={(checked) =>
+                setChosen(checked ? new Set(rows.map((row) => row.product.id)) : new Set())
+              }
+              label="Select all items"
+            />
+            <span className="text-sm tabular-nums text-ink-soft">
+              {chosen.size} selected
+            </span>
+
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {confirmingBulk ? (
+                <>
+                  <Button variant="ghost" onClick={() => setConfirmingBulk(false)}>
+                    Cancel
+                  </Button>
+                  <Button variant="danger" loading={busy} onClick={removeChosen}>
+                    Remove {chosen.size}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="ghost" onClick={leaveSelection}>
+                    Done
+                  </Button>
+                  <Button
+                    variant="danger"
+                    disabled={chosen.size === 0}
+                    onClick={() => setConfirmingBulk(true)}
+                  >
+                    Remove selected
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         {entries === null ? (
           <div className="flex flex-col gap-3">
@@ -98,11 +194,9 @@ export function Saved() {
               />
             ))}
           </div>
-        ) : entries.length === 0 ? (
+        ) : rows.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
-            <h2 className="text-lg font-semibold tracking-tight text-ink">
-              Nothing saved yet
-            </h2>
+            <h2 className="text-lg font-semibold tracking-tight text-ink">Nothing saved yet</h2>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
               Tap the heart on any listing to keep it here. Saved items show their live status,
               so you will see when one gets reserved or sold.
@@ -113,15 +207,25 @@ export function Saved() {
           </div>
         ) : (
           <ul className="stagger flex flex-col gap-3">
-            {entries.map((entry) => {
+            {rows.map((entry) => {
               const product = entry.product
+              const picked = chosen.has(product.id)
               return (
                 <li
                   key={entry.id}
-                  className="flex flex-wrap items-center gap-4 rounded-2xl border border-line
-                    bg-surface p-3 transition-[border-color,box-shadow] duration-300 ease-soft
-                    hover:border-line-strong"
+                  className={`flex flex-wrap items-center gap-4 rounded-2xl border bg-surface p-3
+                    transition-[border-color,box-shadow] duration-300 ease-soft ${
+                      picked ? 'border-brand' : 'border-line hover:border-line-strong'
+                    }`}
                 >
+                  {selecting && (
+                    <Checkbox
+                      checked={picked}
+                      onChange={() => toggle(product.id)}
+                      label={`Select ${product.title}`}
+                    />
+                  )}
+
                   <Link
                     to={`/products/${product.id}`}
                     className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl
@@ -158,18 +262,33 @@ export function Saved() {
                     {STATUS_LABELS[product.status] ?? product.status}
                   </span>
 
-                  <div className="flex shrink-0 gap-2">
-                    <Link to={`/products/${product.id}`}>
-                      <Button variant="ghost">View</Button>
-                    </Link>
-                    <Button
-                      variant="danger"
-                      loading={removing === product.id}
-                      onClick={() => remove(product.id)}
-                    >
-                      Remove
-                    </Button>
-                  </div>
+                  {!selecting && (
+                    <div className="flex shrink-0 gap-2">
+                      {pendingRow === product.id ? (
+                        <>
+                          <Button variant="ghost" onClick={() => setPendingRow(null)}>
+                            Cancel
+                          </Button>
+                          <Button
+                            variant="danger"
+                            loading={busy}
+                            onClick={() => removeOne(product.id)}
+                          >
+                            Confirm
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Link to={`/products/${product.id}`}>
+                            <Button variant="ghost">View</Button>
+                          </Link>
+                          <Button variant="danger" onClick={() => setPendingRow(product.id)}>
+                            Remove
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </li>
               )
             })}

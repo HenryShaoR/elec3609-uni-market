@@ -515,6 +515,59 @@ class SavedProductTests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(SavedProduct.objects.count(), 1)
 
+    def test_bulk_remove_clears_several_at_once(self):
+        second = Product.objects.create(
+            seller=self.owner, category=self.category, title='Lamp',
+            description='Works', price=Decimal('9.00'), condition='good',
+        )
+        self.client.force_login(self.buyer)
+        self.save_product()
+        self.save_product(second)
+
+        response = self.client.post(
+            reverse('catalog:saved-bulk-remove'),
+            {'product_ids': [self.product.pk, second.pk]},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.json(), {'removed': 2, 'count': 0})
+        self.assertEqual(SavedProduct.objects.count(), 0)
+
+    def test_bulk_remove_ignores_ids_that_are_not_yours(self):
+        self.client.force_login(self.buyer)
+        self.save_product()
+        self.client.logout()
+        self.client.force_login(self.other)
+
+        response = self.client.post(
+            reverse('catalog:saved-bulk-remove'),
+            {'product_ids': [self.product.pk]},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.json()['removed'], 0)
+        self.assertEqual(SavedProduct.objects.count(), 1)
+
+    def test_bulk_remove_rejects_an_empty_list(self):
+        self.client.force_login(self.buyer)
+
+        response = self.client.post(
+            reverse('catalog:saved-bulk-remove'),
+            {'product_ids': []},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_guests_cannot_bulk_remove(self):
+        response = self.client.post(
+            reverse('catalog:saved-bulk-remove'),
+            {'product_ids': [self.product.pk]},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+
     def test_the_count_endpoint(self):
         self.client.force_login(self.buyer)
         self.save_product()

@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from .models import Category, Product, ProductImage, SavedProduct, Tag
 from .permissions import CanListProducts, IsSellerOrReadOnly
 from .serializers import (
+    BulkUnsaveSerializer,
     CategorySerializer,
     SaveProductSerializer,
     SavedProductSerializer,
@@ -171,3 +172,14 @@ class SavedProductViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def count(self, request):
         return Response({'count': self.get_queryset().count()})
+
+    @action(detail=False, methods=['post'], url_path='bulk-remove')
+    def bulk_remove(self, request):
+        serializer = BulkUnsaveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        removed, _ = SavedProduct.objects.filter(
+            user=request.user, product_id__in=serializer.validated_data['product_ids']
+        ).delete()
+
+        return Response({'removed': removed, 'count': self.get_queryset().count()})

@@ -320,6 +320,12 @@ export const api = {
   unsaveProduct: (productId: number) =>
     request<null>(`/api/saved/${productId}/`, { method: 'DELETE' }),
 
+  bulkUnsave: (productIds: number[]) =>
+    request<{ removed: number; count: number }>('/api/saved/bulk-remove/', {
+      method: 'POST',
+      body: JSON.stringify({ product_ids: productIds }),
+    }),
+
   categories: () => request<Category[]>('/api/categories/'),
 
   catalogMeta: () => request<CatalogMeta>('/api/products/meta/'),
