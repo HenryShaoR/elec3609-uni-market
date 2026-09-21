@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Logo } from "../components/Logo.tsx";
+import { Link } from "react-router-dom";
 
 const POINTS = [
   "Verified students only — every account is tied to a university address.",
@@ -15,7 +16,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           aria-hidden
           className="pointer-events-none absolute -right-24 -top-24 size-72 animate-pop rounded-full bg-brand/25 blur-3xl [animation-duration:1.2s]"
         />
-        <Logo className="relative animate-settle text-lg text-paper" />
+        <Link to="/">
+          <Logo className="relative animate-settle text-lg text-paper" />
+        </Link>
 
         <div className="stagger relative hidden lg:block">
           <h1 className="max-w-md text-4xl leading-[1.1] font-semibold tracking-tight [animation-delay:0.08s]">
