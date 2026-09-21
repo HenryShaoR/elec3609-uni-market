@@ -329,6 +329,19 @@ class NotificationListView(APIView):
         return Response({'detail': 'All notifications marked as read.'})
 
 
+class NotificationReadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        notification = Notification.objects.filter(user=request.user, pk=pk).first()
+        if notification is None:
+            return Response(
+                {'detail': 'No such notification.'}, status=status.HTTP_404_NOT_FOUND
+            )
+        notification.mark_read()
+        return Response(NotificationSerializer(notification).data)
+
+
 class NotificationUnreadCountView(APIView):
     permission_classes = [IsAuthenticated]
 

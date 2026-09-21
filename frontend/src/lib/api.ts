@@ -366,6 +366,11 @@ export const api = {
   markNotificationsRead: () =>
     request<{ detail: string }>("/api/auth/notifications/", { method: "POST" }),
 
+  markNotificationRead: (id: number) =>
+    request<Notification>(`/api/auth/notifications/${id}/read/`, {
+      method: "POST",
+    }),
+
   saved: () => request<SavedEntry[]>("/api/saved/"),
 
   savedCount: () => request<{ count: number }>("/api/saved/count/"),

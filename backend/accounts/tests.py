@@ -6,7 +6,13 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import EmailVerificationToken, PasswordResetCode, Rating, User
+from .models import (
+    EmailVerificationToken,
+    Notification,
+    PasswordResetCode,
+    Rating,
+    User,
+)
 
 VALID = {
     'username': 'oscartest',
@@ -576,3 +582,67 @@ class RatingTests(TestCase):
     def test_nobody_can_rate_themselves(self):
         with self.assertRaises(IntegrityError):
             Rating.objects.create(subject=self.seller, rater=self.seller, score=5)
+
+
+class NotificationReadTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='reader', email='reader@sydney.edu.au', password='Market!2026'
+        )
+        self.user.mark_email_verified()
+        self.note = Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD, title='Desk was sold'
+        )
+
+    def url(self, pk):
+        return reverse('accounts:notification-read', args=[pk])
+
+    def test_reading_one_marks_only_that_row(self):
+        other = Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_RESERVED, title='Lamp reserved'
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.post(self.url(self.note.pk))
+        self.note.refresh_from_db()
+        other.refresh_from_db()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['is_read'])
+        self.assertTrue(self.note.is_read)
+        self.assertFalse(other.is_read)
+
+    def test_reading_twice_keeps_the_first_timestamp(self):
+        self.client.force_login(self.user)
+        self.client.post(self.url(self.note.pk))
+        self.note.refresh_from_db()
+        first = self.note.read_at
+
+        self.client.post(self.url(self.note.pk))
+        self.note.refresh_from_db()
+        self.assertEqual(self.note.read_at, first)
+
+    def test_unread_count_drops_by_one(self):
+        Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD, title='Chair sold'
+        )
+        self.client.force_login(self.user)
+
+        before = self.client.get(reverse('accounts:notifications-unread')).json()['count']
+        self.client.post(self.url(self.note.pk))
+        after = self.client.get(reverse('accounts:notifications-unread')).json()['count']
+        self.assertEqual(after, before - 1)
+
+    def test_strangers_cannot_read_someone_elses_notification(self):
+        intruder = User.objects.create_user(
+            username='intruder', email='intruder@sydney.edu.au', password='Market!2026'
+        )
+        intruder.mark_email_verified()
+        self.client.force_login(intruder)
+
+        self.assertEqual(self.client.post(self.url(self.note.pk)).status_code, 404)
+        self.note.refresh_from_db()
+        self.assertFalse(self.note.is_read)
+
+    def test_anonymous_cannot_read(self):
+        self.assertEqual(self.client.post(self.url(self.note.pk)).status_code, 403)

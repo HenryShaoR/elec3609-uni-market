@@ -13,6 +13,8 @@ urlpatterns = [
     path('notifications/', views.NotificationListView.as_view(), name='notifications'),
     path('notifications/unread-count/', views.NotificationUnreadCountView.as_view(),
          name='notifications-unread'),
+    path('notifications/<int:pk>/read/', views.NotificationReadView.as_view(),
+         name='notification-read'),
     path('verify-email/', views.VerifyEmailView.as_view(), name='verify-email'),
     path('password-reset/request/', views.PasswordResetRequestView.as_view(),
          name='reset-request'),

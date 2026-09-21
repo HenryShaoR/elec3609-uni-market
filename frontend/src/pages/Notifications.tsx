@@ -41,6 +41,8 @@ export function Notifications() {
   useDocumentTitle("Notifications");
   const [rows, setRows] = useState<Notification[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (authLoaded && user === null) {
@@ -53,10 +55,7 @@ export function Notifications() {
       .notifications()
       .then((body) => {
         setRows(body);
-        if (body.some((row) => !row.is_read)) {
-          api.markNotificationsRead().catch(() => undefined);
-          setUnread(0);
-        }
+        setUnread(body.filter((row) => !row.is_read).length);
       })
       .catch((error) => {
         setRows([]);
@@ -64,6 +63,42 @@ export function Notifications() {
           setProblem(error.message);
       });
   }, [setUnread]);
+
+  const all = rows ?? [];
+  const unread = all.filter((row) => !row.is_read).length;
+  const visible = unreadOnly ? all.filter((row) => !row.is_read) : all;
+
+  function readOne(row: Notification) {
+    if (row.is_read) return;
+    setRows((current) =>
+      (current ?? []).map((item) =>
+        item.id === row.id ? { ...item, is_read: true } : item,
+      ),
+    );
+    setUnread(Math.max(0, unread - 1));
+    api.markNotificationRead(row.id).catch(() => undefined);
+  }
+
+  async function markAllRead() {
+    setBusy(true);
+    try {
+      await api.markNotificationsRead();
+      setRows((current) =>
+        (current ?? []).map((row) =>
+          row.is_read ? row : { ...row, is_read: true },
+        ),
+      );
+      setUnread(0);
+    } catch (error) {
+      setProblem(
+        error instanceof ApiError
+          ? error.message
+          : "Could not mark them as read.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <>
@@ -74,10 +109,41 @@ export function Notifications() {
           <h1 className="text-2xl font-semibold tracking-tight text-ink">
             Notifications
           </h1>
-          {rows !== null && rows.length > 0 && (
-            <span className="text-sm tabular-nums text-ink-soft">
-              {rows.length}
-            </span>
+          {rows !== null && all.length > 0 && (
+            <div className="flex items-center gap-2">
+              <div
+                role="group"
+                aria-label="Filter notifications"
+                className="flex rounded-lg border border-line bg-surface p-0.5 text-xs"
+              >
+                {[
+                  { key: false, label: `All ${all.length}` },
+                  { key: true, label: `Unread ${unread}` },
+                ].map((tab) => (
+                  <button
+                    key={String(tab.key)}
+                    type="button"
+                    aria-pressed={unreadOnly === tab.key}
+                    onClick={() => setUnreadOnly(tab.key)}
+                    className={`cursor-pointer rounded-md px-2.5 py-1 font-medium tabular-nums transition-[background-color,color] duration-200 ease-soft ${
+                      unreadOnly === tab.key
+                        ? "bg-brand-tint text-brand-dark"
+                        : "text-ink-soft hover:text-ink"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="ghost"
+                loading={busy}
+                disabled={unread === 0}
+                onClick={markAllRead}
+              >
+                Mark all read
+              </Button>
+            </div>
           )}
         </div>
 
@@ -92,7 +158,7 @@ export function Notifications() {
               />
             ))}
           </div>
-        ) : rows.length === 0 ? (
+        ) : all.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
             <h2 className="text-lg font-semibold tracking-tight text-ink">
               Nothing yet
@@ -105,14 +171,31 @@ export function Notifications() {
               <Button>Browse listings</Button>
             </Link>
           </div>
+        ) : visible.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
+            <h2 className="text-lg font-semibold tracking-tight text-ink">
+              You are all caught up
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
+              Nothing unread right now.
+            </p>
+            <button
+              type="button"
+              onClick={() => setUnreadOnly(false)}
+              className="mt-4 cursor-pointer text-xs font-medium text-ink-soft underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:text-ink"
+            >
+              Show all {all.length}
+            </button>
+          </div>
         ) : (
           <ul className="stagger flex flex-col gap-2">
-            {rows.map((row) => (
+            {visible.map((row) => (
               <li key={row.id}>
                 <Link
                   to={
                     row.product_id ? `/products/${row.product_id}` : "/products"
                   }
+                  onClick={() => readOne(row)}
                   className={`flex items-start gap-3 rounded-2xl border bg-surface p-4
                     transition-[border-color,transform] duration-200 ease-soft
                     hover:-translate-y-0.5 hover:border-line-strong ${
