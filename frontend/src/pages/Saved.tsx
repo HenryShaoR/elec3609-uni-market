@@ -15,6 +15,7 @@ import {
   formatMoney,
 } from '../lib/product'
 import { useBadges } from '../lib/badges'
+import { loginPath, useDocumentTitle } from '../lib/navigation'
 
 export function Saved() {
   const navigate = useNavigate()
@@ -22,6 +23,8 @@ export function Saved() {
 
   const [user, setUser] = useState<User | null>(null)
   const [authLoaded, setAuthLoaded] = useState(false)
+
+  useDocumentTitle('Wishlist')
   const [entries, setEntries] = useState<SavedEntry[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [removing, setRemoving] = useState<number | null>(null)
@@ -31,7 +34,8 @@ export function Saved() {
       .me()
       .then((body) => {
         setUser(body.user)
-        if (body.user === null) navigate('/login', { replace: true })
+        if (body.user === null)
+          navigate(loginPath(window.location.pathname), { replace: true })
       })
       .catch(() => setUser(null))
       .finally(() => setAuthLoaded(true))

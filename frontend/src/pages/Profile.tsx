@@ -4,6 +4,7 @@ import { Alert } from '../components/Alert'
 import { AppHeader } from '../components/AppHeader'
 import { BackLink } from '../components/BackLink'
 import { api } from '../lib/api'
+import { loginPath, useDocumentTitle } from '../lib/navigation'
 import type { User } from '../lib/api'
 
 export function Profile() {
@@ -11,12 +12,15 @@ export function Profile() {
   const [user, setUser] = useState<User | null>(null)
   const [loaded, setLoaded] = useState(false)
 
+  useDocumentTitle('Your profile')
+
   useEffect(() => {
     api
       .me()
       .then((body) => {
         setUser(body.user)
-        if (body.user === null) navigate('/login', { replace: true })
+        if (body.user === null)
+          navigate(loginPath(window.location.pathname), { replace: true })
       })
       .catch(() => setUser(null))
       .finally(() => setLoaded(true))

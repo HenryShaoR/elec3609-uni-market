@@ -4,8 +4,11 @@ import { AppHeader } from '../components/AppHeader'
 import { Button } from '../components/Button'
 import { api } from '../lib/api'
 import type { User } from '../lib/api'
+import { useDocumentTitle } from '../lib/navigation'
 
 export function EditListing() {
+  useDocumentTitle('Edit listing')
+
   const { id } = useParams()
   const [user, setUser] = useState<User | null>(null)
   const [loaded, setLoaded] = useState(false)

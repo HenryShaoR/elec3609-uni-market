@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { ApiError, api } from '../lib/api'
 import type { Notification, User } from '../lib/api'
 import { useBadges } from '../lib/badges'
+import { loginPath, useDocumentTitle } from '../lib/navigation'
 
 function since(iso: string) {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
@@ -32,6 +33,8 @@ export function Notifications() {
 
   const [user, setUser] = useState<User | null>(null)
   const [authLoaded, setAuthLoaded] = useState(false)
+
+  useDocumentTitle('Notifications')
   const [rows, setRows] = useState<Notification[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -40,7 +43,8 @@ export function Notifications() {
       .me()
       .then((body) => {
         setUser(body.user)
-        if (body.user === null) navigate('/login', { replace: true })
+        if (body.user === null)
+          navigate(loginPath(window.location.pathname), { replace: true })
       })
       .catch(() => setUser(null))
       .finally(() => setAuthLoaded(true))

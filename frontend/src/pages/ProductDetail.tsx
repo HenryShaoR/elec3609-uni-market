@@ -8,6 +8,7 @@ import { ProductGallery } from '../components/ProductGallery'
 import { Select } from '../components/Select'
 import { Stars } from '../components/Stars'
 import { useBadges } from '../lib/badges'
+import { loginPath, useDocumentTitle } from '../lib/navigation'
 import { ApiError, api } from '../lib/api'
 import type { Product, User } from '../lib/api'
 import {
@@ -38,6 +39,8 @@ export function ProductDetail() {
   const [busy, setBusy] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [savingToggle, setSavingToggle] = useState(false)
+
+  useDocumentTitle(product?.title ?? null)
 
   useEffect(() => {
     api
@@ -251,10 +254,16 @@ export function ProductDetail() {
             <h2 className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
               Seller
             </h2>
-            <p className="mt-2 text-sm font-medium text-ink">
-              {product.seller.display_name || product.seller.username}
-            </p>
-            <p className="text-xs text-ink-faint">@{product.seller.username}</p>
+            <Link
+              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
+              className="mt-2 block w-fit rounded-lg transition-colors duration-200
+                hover:text-brand-dark"
+            >
+              <span className="block text-sm font-medium text-ink">
+                {product.seller.display_name || product.seller.username}
+              </span>
+              <span className="block text-xs text-ink-faint">@{product.seller.username}</span>
+            </Link>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {product.seller.rating_average !== null ? (
@@ -277,6 +286,14 @@ export function ProductDetail() {
               {product.seller.sold_count}{' '}
               {product.seller.sold_count === 1 ? 'item' : 'items'} sold on UniMarket
             </p>
+
+            <Link
+              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
+              className="mt-3 inline-block text-xs font-medium text-brand-dark underline
+                underline-offset-4 transition-opacity duration-200 hover:opacity-70"
+            >
+              See their other listings
+            </Link>
           </section>
 
           {notice && <Alert tone="info">{notice}</Alert>}
@@ -338,13 +355,17 @@ export function ProductDetail() {
 }
 
 function BuyerActions({ status, guest }: { status: string; guest: boolean }) {
+  const back = loginPath(window.location.pathname)
+
   return (
     <section className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2">
-        <Action guest={guest} primary>
+        <Action guest={guest} to={back} primary>
           Buy / Reserve
         </Action>
-        <Action guest={guest}>Contact seller</Action>
+        <Action guest={guest} to={back}>
+          Contact seller
+        </Action>
       </div>
 
       {status === 'reserved' && (
@@ -362,7 +383,7 @@ function BuyerActions({ status, guest }: { status: string; guest: boolean }) {
       {guest ? (
         <Alert tone="info">
           Buying, messaging, saving and reporting need a student account.{' '}
-          <Link to="/login" className="font-medium underline underline-offset-4">
+          <Link to={back} className="font-medium underline underline-offset-4">
             Log in to continue
           </Link>
           .
@@ -419,7 +440,12 @@ function IconAction({
 
   if (guest) {
     return (
-      <Link to="/login" aria-label={label} title={label} className={shape}>
+      <Link
+        to={loginPath(window.location.pathname)}
+        aria-label={label}
+        title={label}
+        className={shape}
+      >
         {glyph}
       </Link>
     )
@@ -449,17 +475,19 @@ function IconAction({
 function Action({
   children,
   guest,
+  to = '/login',
   primary = false,
   className = '',
 }: {
   children: React.ReactNode
   guest: boolean
+  to?: string
   primary?: boolean
   className?: string
 }) {
   if (guest) {
     return (
-      <Link to="/login" className={className}>
+      <Link to={to} className={className}>
         <Button full variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap">
           {children}
         </Button>

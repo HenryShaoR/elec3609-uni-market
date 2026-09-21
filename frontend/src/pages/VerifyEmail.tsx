@@ -6,6 +6,7 @@ import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { ApiError, api } from '../lib/api'
 import type { VerifyResponse } from '../lib/api'
+import { useDocumentTitle } from '../lib/navigation'
 
 type Status =
   | { kind: 'missing' }
@@ -14,6 +15,8 @@ type Status =
   | { kind: 'failed'; message: string; reason?: string; email?: string }
 
 export function VerifyEmail() {
+  useDocumentTitle('Verify your account')
+
   const [params] = useSearchParams()
   const token = params.get('token')
   const [status, setStatus] = useState<Status>(token ? { kind: 'working' } : { kind: 'missing' })

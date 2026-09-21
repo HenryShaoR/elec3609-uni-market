@@ -6,6 +6,7 @@ import { Button } from '../components/Button'
 import { Field, PasswordField } from '../components/Field'
 import { ApiError, api } from '../lib/api'
 import { useBadges } from '../lib/badges'
+import { safeNext, useDocumentTitle } from '../lib/navigation'
 import type { FieldErrors } from '../lib/api'
 
 export function Login() {
@@ -23,6 +24,9 @@ export function Login() {
   const summaryRef = useRef<HTMLDivElement>(null)
   const justVerified = params.get('verified') === '1'
   const justReset = params.get('reset') === '1'
+  const next = safeNext(params.get('next'))
+
+  useDocumentTitle('Log in')
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
@@ -33,7 +37,7 @@ export function Login() {
     try {
       const { user } = await api.login({ identifier: identifier.trim(), password })
       refreshBadges()
-      navigate(user.is_email_verified ? '/products' : '/products?unverified=1', {
+      navigate(next ?? (user.is_email_verified ? '/products' : '/products?unverified=1'), {
         replace: true,
       })
     } catch (error) {

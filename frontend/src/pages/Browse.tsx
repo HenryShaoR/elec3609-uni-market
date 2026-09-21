@@ -10,6 +10,7 @@ import { ProductCard } from '../components/ProductCard'
 import { Select } from '../components/Select'
 import { ApiError, api } from '../lib/api'
 import { pageWindow } from '../lib/pagination'
+import { useDocumentTitle } from '../lib/navigation'
 import type { CatalogMeta, Category, Page, ProductSummary, User } from '../lib/api'
 
 const PAGE_SIZE = 12
@@ -49,7 +50,10 @@ export function Browse() {
   }, [params])
 
   const key = params.toString()
+  const seller = params.get('seller')
   const sort = params.get('sort') ?? 'new'
+
+  useDocumentTitle(seller ? `Listings from @${seller}` : 'Browse')
   const current = Number(params.get('page') ?? '1')
 
   useEffect(() => {
@@ -85,7 +89,7 @@ export function Browse() {
   const badPage = failure?.key === key && failure.status === 404 && current > 1
   const loading = page === null && problem === null
 
-  function commit(next: Partial<Draft & { sort: string; page: string }>) {
+  function commit(next: Partial<Draft & { sort: string; page: string; seller: string }>) {
     const merged = new URLSearchParams(params)
     for (const [key, value] of Object.entries(next)) {
       if (value) merged.set(key, value)
@@ -212,6 +216,22 @@ export function Browse() {
           </div>
         </form>
         </div>
+
+        {seller && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm">
+            <span className="text-ink-soft">
+              Listings from <b className="font-medium text-ink">@{seller}</b>
+            </span>
+            <button
+              type="button"
+              onClick={() => commit({ seller: '' })}
+              className="ml-auto text-xs font-medium text-ink-soft underline decoration-line-strong
+                underline-offset-4 transition-colors duration-200 hover:text-ink"
+            >
+              Show everyone
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm tabular-nums text-ink-soft" aria-live="polite">
