@@ -4,6 +4,7 @@ import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { ApiError, api } from "../lib/api";
 import type { RegisterResponse } from "../lib/api";
+import { Mail } from "lucide-react";
 
 export function RegistrationSuccess({ result }: { result: RegisterResponse }) {
   const [resending, setResending] = useState(false);
@@ -33,18 +34,7 @@ export function RegistrationSuccess({ result }: { result: RegisterResponse }) {
           aria-hidden
           className="mb-5 grid size-11 animate-pop place-items-center rounded-full bg-brand-tint text-brand"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="m3 7 9 6 9-6" />
-            <rect x="3" y="5" width="18" height="14" rx="2" />
-          </svg>
+          <Mail className="size-5" />
         </span>
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           Check your inbox

@@ -6,6 +6,7 @@ import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { ApiError, api } from "../lib/api";
 import type { VerifyResponse } from "../lib/api";
+import { Check } from "lucide-react";
 
 type Status =
   | { kind: "missing" }
@@ -109,17 +110,7 @@ function Verified({ body }: { body: VerifyResponse }) {
         aria-hidden
         className="grid size-11 animate-pop place-items-center rounded-full bg-brand-tint text-brand"
       >
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path className="check-draw" d="m20 6-11 11-5-5" />
-        </svg>
+        <Check className="size-5" />
       </span>
 
       <div>

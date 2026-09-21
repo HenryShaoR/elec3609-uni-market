@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { Button } from "../components/Button";
+import { Image } from "lucide-react";
 
 export function ProductDetail() {
   const { id } = useParams();
@@ -11,19 +12,7 @@ export function ProductDetail() {
           aria-hidden
           className="mb-6 grid size-12 animate-pop place-items-center rounded-2xl border border-line bg-surface text-ink-faint"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="m3 15 5-4 4 3 3-2 6 4" />
-            <circle cx="8.5" cy="8.5" r="1.5" />
-          </svg>
+          <Image className="size-6" />
         </span>
 
         <h1 className="animate-rise text-2xl font-semibold tracking-tight text-ink">

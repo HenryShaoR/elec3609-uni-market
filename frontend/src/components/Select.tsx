@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 
 export interface Option {
   value: string;
@@ -119,7 +120,7 @@ export function Select({
         onKeyDown={onKeyDown}
         className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-surface
           px-3 py-2 text-left text-sm outline-none
-          transition-[border-color,box-shadow] duration-200 ease-soft
+          transition-[border-color,box-shadow] duration-200 ease-soft cursor-pointer
           ${
             open
               ? "border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]"
@@ -131,20 +132,9 @@ export function Select({
         >
           {current?.label ?? placeholder}
         </span>
-        <svg
-          viewBox="0 0 24 24"
-          aria-hidden
-          className={`size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-soft ${
-            open ? "rotate-180" : ""
-          }`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        <ChevronDown
+          className={`size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-soft ${open ? "rotate-180" : ""}`}
+        />
       </button>
 
       {open && (
@@ -170,23 +160,12 @@ export function Select({
                   onMouseEnter={() => setActive(position)}
                   onClick={() => choose(option)}
                   className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2
-                    text-left text-sm transition-colors duration-150
+                    text-left text-sm transition-colors duration-150 cursor-pointer
                     ${position === active ? "bg-paper text-ink" : "text-ink-soft"}`}
                 >
                   <span className="truncate">{option.label}</span>
                   {isSelected && (
-                    <svg
-                      viewBox="0 0 24 24"
-                      aria-hidden
-                      className="size-4 shrink-0 text-brand"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="m20 6-11 11-5-5" />
-                    </svg>
+                    <Check className="size-4 shrink-0 text-brand" />
                   )}
                 </button>
               </li>
