@@ -8,6 +8,7 @@ import { PasswordChecklist } from "../components/PasswordChecklist";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors } from "../lib/api";
 import { passwordRules } from "../lib/password";
+import { useDocumentTitle } from "../lib/navigation";
 
 interface ResetState {
   ticket?: string;
@@ -15,6 +16,8 @@ interface ResetState {
 }
 
 export function ResetPassword() {
+  useDocumentTitle("Choose a new password");
+
   const navigate = useNavigate();
   const state = (useLocation().state ?? {}) as ResetState;
 

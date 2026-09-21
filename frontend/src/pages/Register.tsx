@@ -10,6 +10,7 @@ import { ApiError, api } from "../lib/api";
 import type { FieldErrors, RegisterResponse } from "../lib/api";
 import { passwordRules } from "../lib/password";
 import { CheckCircle2 } from "lucide-react";
+import { useDocumentTitle } from "../lib/navigation";
 
 const EMPTY = {
   display_name: "",
@@ -31,6 +32,8 @@ const DEBOUNCE_MS = 450;
 const MIN_USERNAME_LENGTH = 3;
 
 export function Register() {
+  useDocumentTitle("Create your account");
+
   const [form, setForm] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [summary, setSummary] = useState<string | null>(null);

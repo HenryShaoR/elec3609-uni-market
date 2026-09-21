@@ -6,10 +6,14 @@ import { Button } from "../components/Button";
 import { Field, PasswordField } from "../components/Field";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors } from "../lib/api";
+import { safeNext, useDocumentTitle } from "../lib/navigation";
 
 export function Login() {
+  useDocumentTitle("Log in");
+
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const next = safeNext(params.get("next"));
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -33,7 +37,7 @@ export function Login() {
         identifier: identifier.trim(),
         password,
       });
-      navigate("/products", {
+      navigate(next ?? "/products", {
         replace: true,
       });
     } catch (error) {

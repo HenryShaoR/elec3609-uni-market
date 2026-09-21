@@ -3,8 +3,21 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from accounts.models import User
+from accounts.models import Rating, User
 from catalog.models import Category, Product, Tag
+
+RATINGS = [
+    (0, 1, 5, 'Met on campus, exactly as described.'),
+    (0, 2, 5, 'Quick replies and a fair price.'),
+    (0, 3, 4, 'Good condition, pickup was a bit of a trek.'),
+    (1, 0, 5, 'Textbook arrived spotless.'),
+    (1, 2, 4, 'Happy with it overall.'),
+    (1, 3, 5, 'Would buy from again.'),
+    (2, 0, 4, 'Slight delay but kept me updated.'),
+    (2, 1, 5, 'Very easy handover.'),
+    (3, 0, 3, 'Item fine, took a while to arrange a time.'),
+    (3, 2, 4, 'No complaints.'),
+]
 
 SELLERS = [
     ('seller1', 'Seller One'),
@@ -73,8 +86,6 @@ class Command(BaseCommand):
             if created:
                 user.set_password('Market!2026')
                 user.save(update_fields=['password'])
-            if not user.is_email_verified:
-                user.mark_email_verified()
             sellers.append(user)
 
         categories = {category.slug: category for category in Category.objects.all()}
@@ -101,6 +112,17 @@ class Command(BaseCommand):
                 product.tags.set([tags[slug] for slug in tag_slugs if slug in tags])
                 made += 1
 
+        rated = 0
+        for subject_index, rater_index, score, comment in RATINGS:
+            _entry, created = Rating.objects.get_or_create(
+                subject=sellers[subject_index],
+                rater=sellers[rater_index],
+                defaults={'score': score, 'comment': comment},
+            )
+            if created:
+                rated += 1
+
+        self.stdout.write(f'{rated} ratings created.')
         self.stdout.write(self.style.SUCCESS(
             f'{made} listings created, {Product.objects.count()} in total '
             f'across {len(sellers)} sellers.'

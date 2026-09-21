@@ -7,8 +7,11 @@ import { Field } from "../components/Field";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors } from "../lib/api";
 import { OtpVerification } from "../components/OtpVerification";
+import { useDocumentTitle } from "../lib/navigation";
 
 export function ForgotPassword() {
+  useDocumentTitle("Forgot password");
+
   const navigate = useNavigate();
 
   const [stage, setStage] = useState<"email" | "code">("email");

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
 
     'accounts',
     'catalog',
+    'orders',
 ]
 
 MIDDLEWARE = [
@@ -204,6 +205,9 @@ PASSWORD_RESET_CODE_TTL_MINUTES = env.int('PASSWORD_RESET_CODE_TTL_MINUTES', def
 PASSWORD_RESET_TICKET_TTL_MINUTES = env.int('PASSWORD_RESET_TICKET_TTL_MINUTES', default=10)
 PASSWORD_RESET_MAX_ATTEMPTS = env.int('PASSWORD_RESET_MAX_ATTEMPTS', default=5)
 
+ORDER_RESERVATION_TTL_MINUTES = env.int('ORDER_RESERVATION_TTL_MINUTES', default=120)
+ORDER_MAX_OPEN_PER_USER = env.int('ORDER_MAX_OPEN_PER_USER', default=2)
+
 LOGIN_MAX_ATTEMPTS = env.int('LOGIN_MAX_ATTEMPTS', default=5)
 LOGIN_LOCKOUT_SECONDS = env.int('LOGIN_LOCKOUT_SECONDS', default=900)
 
@@ -230,6 +234,7 @@ REST_FRAMEWORK = {
         'resend': '5/hour',
         'availability': '120/hour',
         'reset_request': '6/hour',
+        'reserve': '20/hour',
         'reset_verify': '20/hour',
         'reset_confirm': '10/hour',
     },

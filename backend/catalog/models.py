@@ -125,3 +125,24 @@ class ProductImage(models.Model):
 
     def __str__(self):
         return f'{self.product.title} #{self.position}'
+
+
+class SavedProduct(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='saved_products'
+    )
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name='saved_by'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'product'], name='one_save_per_user_and_product'
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.user.username} -> {self.product.title}'

@@ -1,19 +1,8 @@
 import { Link } from "react-router-dom";
 import { CategoryChip } from "./CategoryChip";
+import { ConditionMeter } from "./ConditionMeter";
 import type { ProductSummary } from "../lib/api";
-
-const STATUS_STYLES: Record<string, string> = {
-  available: "border-brand text-brand-dark",
-  reserved: "border-dashed border-ink-faint text-ink-soft",
-  sold: "border-ink-faint bg-ink-faint/15 text-ink-soft",
-};
-
-const CONDITION_LABELS: Record<string, string> = {
-  new: "New",
-  like_new: "Like new",
-  good: "Good",
-  fair: "Fair",
-};
+import { STATUS_LABELS, STATUS_STYLES, formatMoney } from "../lib/product";
 
 export function ProductCard({
   product,
@@ -22,11 +11,7 @@ export function ProductCard({
   product: ProductSummary;
   index: number;
 }) {
-  const money = new Intl.NumberFormat("en-AU", {
-    style: "currency",
-    currency: "AUD",
-    minimumFractionDigits: 0,
-  }).format(Number(product.price));
+  const money = formatMoney(product.price);
 
   return (
     <Link
@@ -47,10 +32,10 @@ export function ProductCard({
           />
         )}
         <span
-          className={`absolute top-2.5 right-2.5 rounded-md border bg-surface px-1.5 py-0.5
+          className={`absolute top-2.5 right-2.5 rounded-md border px-1.5 py-0.5
             text-[10px] font-semibold ${STATUS_STYLES[product.status] ?? ""}`}
         >
-          {product.status.charAt(0).toUpperCase() + product.status.slice(1)}
+          {STATUS_LABELS[product.status] ?? product.status}
         </span>
       </div>
 
@@ -69,9 +54,7 @@ export function ProductCard({
             slug={product.category.slug}
             name={product.category.name}
           />
-          <span className="text-xs text-ink-soft">
-            {CONDITION_LABELS[product.condition] ?? product.condition}
-          </span>
+          <ConditionMeter condition={product.condition} />
         </div>
 
         <p className="mt-0.5 truncate text-xs text-ink-faint">
