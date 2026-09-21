@@ -59,7 +59,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { ...headers, ...(init?.headers as Record<string, string>) },
     });
   } catch {
-    throw new ApiError(0, {}, "Could not reach the server. Check your connection and try again.",);
+    throw new ApiError(
+      0,
+      {},
+      "Could not reach the server. Check your connection and try again.",
+    );
   }
 
   const body = await response.json().catch(() => ({}));

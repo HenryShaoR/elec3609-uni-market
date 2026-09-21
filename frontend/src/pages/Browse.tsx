@@ -9,7 +9,7 @@ import { PriceRange } from "../components/PriceRange";
 import { ProductCard } from "../components/ProductCard";
 import { Select } from "../components/Select";
 import { ApiError, api } from "../lib/api";
-import { pageWindow } from "../lib/pagination";
+import { Pagination } from "../components/Pagination";
 import type {
   CatalogMeta,
   Category,
@@ -328,53 +328,14 @@ export function Browse() {
         )}
 
         {!loading && total > 0 && pages > 1 && (
-          <nav className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-            <span className="text-sm tabular-nums text-ink-soft">
-              Showing {from}–{to} of {total} products
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                variant="ghost"
-                disabled={current <= 1}
-                onClick={() => commit({ page: String(current - 1) })}
-              >
-                ‹ Previous
-              </Button>
-              {pageWindow(current, pages).map((slot, index) =>
-                slot === "gap" ? (
-                  <span
-                    key={`gap-${index}`}
-                    aria-hidden
-                    className="px-1 text-sm text-ink-faint"
-                  >
-                    …
-                  </span>
-                ) : (
-                  <button
-                    key={slot}
-                    type="button"
-                    aria-current={slot === current ? "page" : undefined}
-                    aria-label={`Page ${slot}`}
-                    onClick={() => commit({ page: String(slot) })}
-                    className={`size-9 rounded-lg border text-sm tabular-nums transition-colors duration-200 ${
-                      slot === current
-                        ? "border-brand bg-brand-tint font-medium text-brand-dark"
-                        : "border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink"
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                ),
-              )}
-              <Button
-                variant="ghost"
-                disabled={current >= pages}
-                onClick={() => commit({ page: String(current + 1) })}
-              >
-                Next ›
-              </Button>
-            </div>
-          </nav>
+          <Pagination
+            current={current}
+            pages={pages}
+            total={total}
+            from={from}
+            to={to}
+            onChange={(page) => commit({ page: String(page) })}
+          />
         )}
       </main>
 

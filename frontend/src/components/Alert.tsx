@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 type Tone = "error" | "success" | "info" | "warn";
 
-const tones: Record<Tone, { wrap: string; }> = {
+const tones: Record<Tone, { wrap: string }> = {
   error: {
     wrap: "border-flag/30 bg-flag-tint text-ink border-l-6",
   },
