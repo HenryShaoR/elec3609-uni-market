@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import EmailVerificationToken, PasswordResetCode, User
+from .models import EmailVerificationToken, Notification, PasswordResetCode, User
 from .validators import educational_email_domain
 
 
@@ -154,3 +154,12 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ['id', 'username', 'email', 'display_name', 'is_email_verified', 'can_trade']
         read_only_fields = fields
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    is_read = serializers.BooleanField(read_only=True)
+    product_id = serializers.IntegerField(source='product.id', read_only=True, default=None)
+
+    class Meta:
+        model = Notification
+        fields = ['id', 'kind', 'title', 'body', 'product_id', 'is_read', 'created_at']

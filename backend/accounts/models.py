@@ -206,3 +206,38 @@ class Rating(models.Model):
             'average': round(average, 1) if average is not None else None,
             'count': result['total'],
         }
+
+
+class Notification(models.Model):
+    class Kind(models.TextChoices):
+        SAVED_RESERVED = 'saved_reserved', 'Saved item reserved'
+        SAVED_SOLD = 'saved_sold', 'Saved item sold'
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications'
+    )
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    title = models.CharField(max_length=140)
+    body = models.CharField(max_length=300, blank=True)
+    product = models.ForeignKey(
+        'catalog.Product', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='notifications',
+    )
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['user', 'read_at'])]
+
+    def __str__(self):
+        return f'{self.user.username}: {self.title}'
+
+    @property
+    def is_read(self):
+        return self.read_at is not None
+
+    def mark_read(self):
+        if self.read_at is None:
+            self.read_at = timezone.now()
+            self.save(update_fields=['read_at'])

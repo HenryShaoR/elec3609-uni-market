@@ -7,7 +7,7 @@ import { CategoryChip } from '../components/CategoryChip'
 import { ProductGallery } from '../components/ProductGallery'
 import { Select } from '../components/Select'
 import { Stars } from '../components/Stars'
-import { useSavedCount } from '../lib/savedCount'
+import { useBadges } from '../lib/badges'
 import { ApiError, api } from '../lib/api'
 import type { Product, User } from '../lib/api'
 import {
@@ -28,7 +28,7 @@ const STATUS_OPTIONS = [
 export function ProductDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { refresh: refreshSaved } = useSavedCount()
+  const { refresh: refreshBadges } = useBadges()
 
   const [user, setUser] = useState<User | null>(null)
   const [authLoaded, setAuthLoaded] = useState(false)
@@ -85,7 +85,7 @@ export function ProductDetail() {
     try {
       if (next) await api.saveProduct(product.id)
       else await api.unsaveProduct(product.id)
-      refreshSaved()
+      refreshBadges()
     } catch (error) {
       setProduct({ ...product, is_saved: !next })
       setNotice(error instanceof ApiError ? error.message : 'Could not update your wishlist.')

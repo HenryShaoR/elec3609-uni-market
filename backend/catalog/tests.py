@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from accounts.models import Rating, User
+from accounts.models import Notification, Rating, User
 from .models import Category, Product, ProductImage, SavedProduct, Tag
 
 
@@ -563,3 +563,102 @@ class SavedProductTests(TestCase):
         self.product.delete()
 
         self.assertEqual(self.client.get(self.list_url).json(), [])
+
+
+class NotificationTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('seller')
+        self.watcher = make_user('watcher')
+        self.bystander = make_user('bystander')
+        self.product = Product.objects.create(
+            seller=self.seller, category=category('Textbooks'), title='Book',
+            description='Clean copy', price=Decimal('20.00'), condition='good',
+        )
+        SavedProduct.objects.create(user=self.watcher, product=self.product)
+
+    def titles(self, user):
+        return list(
+            Notification.objects.filter(user=user).values_list('title', flat=True)
+        )
+
+    def test_savers_hear_when_an_item_is_reserved(self):
+        self.product.status = Product.Status.RESERVED
+        self.product.save()
+
+        self.assertEqual(self.titles(self.watcher), ['Book was reserved'])
+
+    def test_savers_hear_when_an_item_is_sold(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+
+        self.assertEqual(self.titles(self.watcher), ['Book was sold'])
+
+    def test_people_who_did_not_save_hear_nothing(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+
+        self.assertEqual(self.titles(self.bystander), [])
+
+    def test_the_seller_is_not_notified_about_their_own_listing(self):
+        SavedProduct.objects.create(user=self.seller, product=self.product)
+
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+
+        self.assertEqual(self.titles(self.seller), [])
+
+    def test_going_back_to_available_notifies_nobody(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+        Notification.objects.all().delete()
+
+        self.product.status = Product.Status.AVAILABLE
+        self.product.save()
+
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_saving_without_a_status_change_notifies_nobody(self):
+        self.product.price = Decimal('25.00')
+        self.product.save()
+
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_creating_a_listing_notifies_nobody(self):
+        Notification.objects.all().delete()
+
+        Product.objects.create(
+            seller=self.seller, category=category('Textbooks'), title='Another',
+            description='New', price=Decimal('9.00'), condition='good',
+            status=Product.Status.SOLD,
+        )
+
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_the_api_lists_and_clears_unread(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+        self.client.force_login(self.watcher)
+
+        unread = self.client.get(reverse('accounts:notifications-unread')).json()
+        self.assertEqual(unread, {'count': 1})
+
+        rows = self.client.get(reverse('accounts:notifications')).json()
+        self.assertEqual(len(rows), 1)
+        self.assertFalse(rows[0]['is_read'])
+        self.assertEqual(rows[0]['product_id'], self.product.pk)
+
+        self.client.post(reverse('accounts:notifications'))
+        self.assertEqual(
+            self.client.get(reverse('accounts:notifications-unread')).json(), {'count': 0}
+        )
+
+    def test_a_user_only_sees_their_own_notifications(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+
+        self.client.force_login(self.bystander)
+
+        self.assertEqual(self.client.get(reverse('accounts:notifications')).json(), [])
+
+    def test_guests_cannot_read_notifications(self):
+        self.assertEqual(self.client.get(reverse('accounts:notifications')).status_code, 403)

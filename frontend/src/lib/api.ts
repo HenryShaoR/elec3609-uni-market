@@ -181,6 +181,16 @@ export interface SavedEntry {
   created_at: string
 }
 
+export interface Notification {
+  id: number
+  kind: string
+  title: string
+  body: string
+  product_id: number | null
+  is_read: boolean
+  created_at: string
+}
+
 export interface Page<T> {
   count: number
   next: string | null
@@ -289,6 +299,13 @@ export const api = {
 
   deleteProduct: (id: string | number) =>
     request<null>(`/api/products/${id}/`, { method: 'DELETE' }),
+
+  notifications: () => request<Notification[]>('/api/auth/notifications/'),
+
+  unreadCount: () => request<{ count: number }>('/api/auth/notifications/unread-count/'),
+
+  markNotificationsRead: () =>
+    request<{ detail: string }>('/api/auth/notifications/', { method: 'POST' }),
 
   saved: () => request<SavedEntry[]>('/api/saved/'),
 

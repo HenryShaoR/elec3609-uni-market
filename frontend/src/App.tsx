@@ -1,9 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { SavedCountProvider } from './components/SavedCountProvider'
+import { BadgeProvider } from './components/BadgeProvider'
 import { EditListing } from './pages/EditListing'
 import { ForgotPassword } from './pages/ForgotPassword'
 import { Landing } from './pages/Landing'
 import { Login } from './pages/Login'
+import { Notifications } from './pages/Notifications'
+import { Profile } from './pages/Profile'
 import { Browse } from './pages/Browse'
 import { ProductDetail } from './pages/ProductDetail'
 import { Register } from './pages/Register'
@@ -14,7 +16,7 @@ import { VerifyEmail } from './pages/VerifyEmail'
 export default function App() {
   return (
     <BrowserRouter>
-      <SavedCountProvider>
+      <BadgeProvider>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/register" element={<Register />} />
@@ -26,9 +28,11 @@ export default function App() {
         <Route path="/products/:id" element={<ProductDetail />} />
         <Route path="/products/:id/edit" element={<EditListing />} />
         <Route path="/saved" element={<Saved />} />
+        <Route path="/notifications" element={<Notifications />} />
+        <Route path="/profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      </SavedCountProvider>
+      </BadgeProvider>
     </BrowserRouter>
   )
 }

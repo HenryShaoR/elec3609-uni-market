@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../components/Alert'
 import { AppHeader } from '../components/AppHeader'
+import { BackLink } from '../components/BackLink'
 import { Button } from '../components/Button'
 import { CategoryChip } from '../components/CategoryChip'
 import { ApiError, api } from '../lib/api'
@@ -13,11 +14,11 @@ import {
   STATUS_STYLES,
   formatMoney,
 } from '../lib/product'
-import { useSavedCount } from '../lib/savedCount'
+import { useBadges } from '../lib/badges'
 
 export function Saved() {
   const navigate = useNavigate()
-  const { setCount, refresh } = useSavedCount()
+  const { setSaved, refresh } = useBadges()
 
   const [user, setUser] = useState<User | null>(null)
   const [authLoaded, setAuthLoaded] = useState(false)
@@ -41,13 +42,13 @@ export function Saved() {
       .saved()
       .then((rows) => {
         setEntries(rows)
-        setCount(rows.length)
+        setSaved(rows.length)
       })
       .catch((error) => {
         setEntries([])
         if (error instanceof ApiError && error.status !== 403) setProblem(error.message)
       })
-  }, [setCount])
+  }, [setSaved])
 
   async function remove(productId: number) {
     setRemoving(productId)
@@ -55,7 +56,7 @@ export function Saved() {
       await api.unsaveProduct(productId)
       setEntries((rows) => {
         const next = (rows ?? []).filter((row) => row.product.id !== productId)
-        setCount(next.length)
+        setSaved(next.length)
         return next
       })
     } catch (error) {
@@ -71,26 +72,7 @@ export function Saved() {
       <AppHeader user={user} loaded={authLoaded} />
 
       <main className="mx-auto flex max-w-4xl flex-col gap-5 px-5 py-8 sm:px-8">
-        <button
-          type="button"
-          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/products'))}
-          className="-ml-1 inline-flex w-fit items-center gap-1.5 rounded-lg px-1 py-0.5 text-sm
-            text-ink-soft transition-colors duration-200 hover:text-ink"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M19 12H5M11 18l-6-6 6-6" />
-          </svg>
-          Back
-        </button>
+        <BackLink />
 
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Wishlist</h1>

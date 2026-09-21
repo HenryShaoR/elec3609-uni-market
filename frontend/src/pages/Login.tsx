@@ -5,13 +5,13 @@ import { AuthLayout } from '../components/AuthLayout'
 import { Button } from '../components/Button'
 import { Field, PasswordField } from '../components/Field'
 import { ApiError, api } from '../lib/api'
-import { useSavedCount } from '../lib/savedCount'
+import { useBadges } from '../lib/badges'
 import type { FieldErrors } from '../lib/api'
 
 export function Login() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const { refresh: refreshSaved } = useSavedCount()
+  const { refresh: refreshBadges } = useBadges()
 
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -32,7 +32,7 @@ export function Login() {
 
     try {
       const { user } = await api.login({ identifier: identifier.trim(), password })
-      refreshSaved()
+      refreshBadges()
       navigate(user.is_email_verified ? '/products' : '/products?unverified=1', {
         replace: true,
       })
