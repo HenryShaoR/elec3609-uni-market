@@ -258,10 +258,6 @@ export function OrderDetail() {
             </div>
           </section>
         )}
-
-        <Link to="/orders" className="self-start">
-          <Button variant="ghost">All orders</Button>
-        </Link>
       </main>
     </div>
   )
