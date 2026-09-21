@@ -7,16 +7,7 @@ interface Props {
   categories: Category[];
   name: string;
   defaultValue?: string;
-  onSelect?: () => void;
-}
-
-function parse(value: string) {
-  return new Set(
-    value
-      .split(",")
-      .map((slug) => slug.trim())
-      .filter(Boolean),
-  );
+  onSelect: () => void;
 }
 
 export function CategoryFilter({
@@ -25,50 +16,45 @@ export function CategoryFilter({
   defaultValue = "",
   onSelect,
 }: Props) {
-  const [selected, setSelected] = useState(() => parse(defaultValue));
+  const [selected, setSelected] = useState(defaultValue);
 
   function submitLater() {
-    requestAnimationFrame(() => onSelect?.());
+    requestAnimationFrame(() => onSelect());
   }
 
   function toggle(slug: string) {
     setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(slug)) next.delete(slug);
-      else next.add(slug);
-      return next;
+      if (current === slug) return "";
+      return slug;
     });
     submitLater();
   }
 
   function reset() {
-    setSelected(new Set());
+    setSelected("");
     submitLater();
   }
 
-  const chosen = [...selected];
-
   return (
     <div role="group" aria-label="Category" className="flex flex-wrap gap-1.5">
-      <input type="hidden" name={name} value={chosen.join(",")} />
+      <input type="hidden" name={name} value={selected} />
 
       <button
         type="button"
-        aria-pressed={chosen.length === 0}
+        aria-pressed={selected === ""}
         onClick={reset}
         style={chipVariables()}
         className={`cat-chip grow basis-auto rounded-lg border px-2.5 py-1.5 text-center
           text-xs font-medium
           transition-[background-color,border-color,color,transform,box-shadow]
-          duration-200 ease-soft ${
-            chosen.length === 0 ? "border-ink bg-ink text-paper" : ""
-          }`}
+          duration-200 ease-soft ${selected === "" ? "border-ink bg-ink text-paper" : "cursor-pointer"}
+          `}
       >
         All
       </button>
 
       {categories.map((category) => {
-        const active = selected.has(category.slug);
+        const active = selected === category.slug;
         return (
           <button
             key={category.id}
@@ -82,7 +68,7 @@ export function CategoryFilter({
             className={`cat-chip inline-flex grow basis-auto items-center justify-center gap-1.5
               rounded-lg border px-2.5 py-1.5 text-xs font-medium
               transition-[background-color,border-color,color,transform,box-shadow]
-              duration-200 ease-soft ${active ? "border-transparent" : ""}`}
+              duration-200 ease-soft ${active ? "border-transparent" : ""} cursor-pointer`}
           >
             <span
               style={active ? undefined : categoryStyle(category.slug)}
