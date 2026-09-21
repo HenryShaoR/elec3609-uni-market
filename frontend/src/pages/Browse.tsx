@@ -9,6 +9,7 @@ import { ProductCard } from "../components/ProductCard";
 import { Select } from "../components/Select";
 import { ApiError, api } from "../lib/api";
 import { Pagination } from "../components/Pagination";
+import { useDocumentTitle } from "../lib/navigation";
 import type {
   CatalogMeta,
   Category,
@@ -40,6 +41,8 @@ const EMPTY_DRAFT: Draft = {
 export function Browse() {
   const [params, setParams] = useSearchParams();
   const filterBar = useRef<HTMLDivElement>(null);
+
+  useDocumentTitle("Browse");
 
   const { user, loaded: authLoaded } = useOutletContext<{
     user: User | null;
