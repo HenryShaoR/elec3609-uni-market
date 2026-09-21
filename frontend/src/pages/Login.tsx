@@ -1,75 +1,85 @@
-import { useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Alert } from '../components/Alert'
-import { AuthLayout } from '../components/AuthLayout'
-import { Button } from '../components/Button'
-import { Field, PasswordField } from '../components/Field'
-import { ApiError, api } from '../lib/api'
-import { useBadges } from '../lib/badges'
-import { safeNext, useDocumentTitle } from '../lib/navigation'
-import type { FieldErrors } from '../lib/api'
+import { useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Alert } from "../components/Alert";
+
+import { Button } from "../components/Button";
+import { Field, PasswordField } from "../components/Field";
+import { ApiError, api } from "../lib/api";
+import type { FieldErrors } from "../lib/api";
+import { safeNext, useDocumentTitle } from "../lib/navigation";
 
 export function Login() {
-  const [params] = useSearchParams()
-  const navigate = useNavigate()
-  const { refresh: refreshBadges } = useBadges()
+  useDocumentTitle("Log in");
 
-  const [identifier, setIdentifier] = useState('')
-  const [password, setPassword] = useState('')
-  const [errors, setErrors] = useState<FieldErrors>({})
-  const [summary, setSummary] = useState<string | null>(null)
-  const [locked, setLocked] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const next = safeNext(params.get("next"));
 
-  const summaryRef = useRef<HTMLDivElement>(null)
-  const justVerified = params.get('verified') === '1'
-  const justReset = params.get('reset') === '1'
-  const next = safeNext(params.get('next'))
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [summary, setSummary] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  useDocumentTitle('Log in')
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const justVerified = params.get("verified") === "1";
+  const justReset = params.get("reset") === "1";
 
   async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault()
-    setSummary(null)
-    setErrors({})
-    setSubmitting(true)
+    event.preventDefault();
+    setSummary(null);
+    setErrors({});
+    setSubmitting(true);
 
     try {
-      const { user } = await api.login({ identifier: identifier.trim(), password })
-      refreshBadges()
-      navigate(next ?? (user.is_email_verified ? '/products' : '/products?unverified=1'), {
-        replace: true,
-      })
+      const { user } = await api.login({
+        identifier: identifier.trim(),
+        password,
+      });
+      navigate(
+        next ??
+          (user.is_email_verified ? "/products" : "/products?unverified=1"),
+        {
+          replace: true,
+        },
+      );
     } catch (error) {
       if (error instanceof ApiError) {
-        setErrors(error.fields)
-        setSummary(error.message)
-        setLocked(error.status === 429)
-        requestAnimationFrame(() => summaryRef.current?.focus())
+        setErrors(error.fields);
+        setSummary(error.message);
+        setLocked(error.status === 429);
+        requestAnimationFrame(() => summaryRef.current?.focus());
       } else {
-        setSummary('Something went wrong. Please try again.')
+        setSummary("Something went wrong. Please try again.");
       }
     } finally {
-      setSubmitting(false)
+      setSubmitting(false);
     }
   }
 
   return (
-    <AuthLayout>
+    <>
       <header className="mb-7">
-        <h2 className="text-2xl font-semibold tracking-tight text-ink">Log in to UniMarket</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-ink">
+          Log in to UniMarket
+        </h2>
         <p className="mt-1.5 text-sm text-ink-soft">Welcome back.</p>
       </header>
 
       {justVerified && !summary && (
         <div className="mb-5">
-          <Alert tone="success">Your account is verified. Log in to continue.</Alert>
+          <Alert tone="success">
+            Your account is verified. Log in to continue.
+          </Alert>
         </div>
       )}
 
       {justReset && !summary && (
         <div className="mb-5">
-          <Alert tone="success">Password updated. Log in with your new password.</Alert>
+          <Alert tone="success">
+            Password updated. Log in with your new password.
+          </Alert>
         </div>
       )}
 
@@ -79,7 +89,11 @@ export function Login() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="stagger flex flex-col gap-4">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="stagger flex flex-col gap-4"
+      >
         <Field
           label="Email or username"
           name="identifier"
@@ -100,8 +114,14 @@ export function Login() {
           errors={errors.password}
         />
 
-        <Button type="submit" full loading={submitting} disabled={locked} className="mt-2">
-          {submitting ? 'Signing in…' : 'Log in'}
+        <Button
+          type="submit"
+          full
+          loading={submitting}
+          disabled={locked}
+          className="mt-2"
+        >
+          {submitting ? "Signing in…" : "Log in"}
         </Button>
 
         <div className="flex items-center justify-between gap-3 text-sm">
@@ -128,9 +148,9 @@ export function Login() {
 
       <Link to="/products">
         <Button variant="ghost" full>
-          Continue as guest — browse only
+          Continue as guest
         </Button>
       </Link>
-    </AuthLayout>
-  )
+    </>
+  );
 }

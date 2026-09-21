@@ -1,108 +1,122 @@
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Alert } from '../components/Alert'
-import { AppHeader } from '../components/AppHeader'
-import { BackLink } from '../components/BackLink'
-import { Button } from '../components/Button'
-import { ApiError, api } from '../lib/api'
-import type { Order, User } from '../lib/api'
-import { useBadges } from '../lib/badges'
-import { loginPath, useDocumentTitle } from '../lib/navigation'
-import { ORDER_BADGE, ORDER_STATUS_STYLES, formatCountdown, useCountdown } from '../lib/orders'
-import { formatDateTime, formatMoney } from '../lib/product'
+import { useEffect, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useParams,
+} from "react-router-dom";
+import { Alert } from "../components/Alert";
+import { BackLink } from "../components/BackLink";
+import { Button } from "../components/Button";
+import { ApiError, api } from "../lib/api";
+import type { Order, User } from "../lib/api";
+import { useBadges } from "../lib/badges";
+import { loginPath, useDocumentTitle } from "../lib/navigation";
+import {
+  ORDER_BADGE,
+  ORDER_STATUS_STYLES,
+  formatCountdown,
+  useCountdown,
+} from "../lib/orders";
+import { formatDateTime, formatMoney } from "../lib/product";
 
 const CLOSED_NOTES: Record<string, string> = {
-  paid: 'Payment is recorded and the listing is marked sold. Arrange the handover directly.',
-  cancelled: 'This reservation was cancelled, so the listing went back on the market.',
-  expired: 'The payment window closed, so the listing went back on the market.',
-}
+  paid: "Payment is recorded and the listing is marked sold. Arrange the handover directly.",
+  cancelled:
+    "This reservation was cancelled, so the listing went back on the market.",
+  expired: "The payment window closed, so the listing went back on the market.",
+};
 
 export function OrderDetail() {
-  const { number } = useParams()
-  const navigate = useNavigate()
-  const location = useLocation()
-  const { setOrders } = useBadges()
+  const { number } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { setOrders } = useBadges();
 
-  const justCreated = Boolean((location.state as { justCreated?: boolean } | null)?.justCreated)
+  const justCreated = Boolean(
+    (location.state as { justCreated?: boolean } | null)?.justCreated,
+  );
 
-  const [user, setUser] = useState<User | null>(null)
-  const [authLoaded, setAuthLoaded] = useState(false)
-  const [order, setOrder] = useState<Order | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState<'pay' | 'cancel' | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { user, loaded: authLoaded } = useOutletContext<{
+    user: User | null;
+    loaded: boolean;
+  }>();
+  const [order, setOrder] = useState<Order | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<"pay" | "cancel" | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  useDocumentTitle(number ? `Order ${number}` : 'Order')
-
-  useEffect(() => {
-    api
-      .me()
-      .then((body) => {
-        setUser(body.user)
-        if (body.user === null) {
-          navigate(loginPath(`/orders/${number ?? ''}`), { replace: true })
-        }
-      })
-      .catch(() => setUser(null))
-      .finally(() => setAuthLoaded(true))
-  }, [navigate, number])
+  useDocumentTitle(number ? `Order ${number}` : "Order");
 
   useEffect(() => {
-    if (!number) return
-    const controller = new AbortController()
+    if (authLoaded && user === null) {
+      navigate(loginPath(`/orders/${number ?? ""}`), { replace: true });
+    }
+  }, [authLoaded, user, navigate, number]);
+
+  useEffect(() => {
+    if (!number) return;
+    const controller = new AbortController();
     api
       .order(number, controller.signal)
       .then((body) => setOrder(body))
       .catch((error) => {
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 404) {
-          setFailure('That order does not exist, or it belongs to someone else.')
+          setFailure(
+            "That order does not exist, or it belongs to someone else.",
+          );
         } else if (error instanceof ApiError && error.status !== 403) {
-          setFailure(error.message)
+          setFailure(error.message);
         }
-      })
-    return () => controller.abort()
-  }, [number])
+      });
+    return () => controller.abort();
+  }, [number]);
 
-  const pending = order?.status === 'pending'
-  const remaining = useCountdown(order?.expires_at ?? null, pending)
+  const pending = order?.status === "pending";
+  const remaining = useCountdown(order?.expires_at ?? null, pending);
 
   useEffect(() => {
-    if (!pending || remaining > 0 || !number) return
+    if (!pending || remaining > 0 || !number) return;
     api
       .order(number)
       .then((body) => setOrder(body))
-      .catch(() => undefined)
-  }, [pending, remaining, number])
+      .catch(() => undefined);
+  }, [pending, remaining, number]);
 
   function syncCount() {
     api
       .openOrderCount()
       .then((body) => setOrders(body.count))
-      .catch(() => undefined)
+      .catch(() => undefined);
   }
 
   async function run(work: () => Promise<Order>, fallback: string) {
-    setBusy(true)
-    setProblem(null)
+    setBusy(true);
+    setProblem(null);
     try {
-      setOrder(await work())
-      setConfirming(null)
-      syncCount()
+      setOrder(await work());
+      setConfirming(null);
+      syncCount();
     } catch (error) {
-      setProblem(error instanceof ApiError ? error.message : fallback)
-      setConfirming(null)
-      if (number) api.order(number).then(setOrder).catch(() => undefined)
+      setProblem(error instanceof ApiError ? error.message : fallback);
+      setConfirming(null);
+      if (number)
+        api
+          .order(number)
+          .then(setOrder)
+          .catch(() => undefined);
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   if (failure) {
     return (
-      <div className="min-h-dvh bg-paper">
-        <AppHeader user={user} loaded={authLoaded} />
+      <>
+        {" "}
         <main className="mx-auto flex max-w-2xl flex-col gap-4 px-5 py-8 sm:px-8">
           <BackLink />
           <Alert tone="error">{failure}</Alert>
@@ -110,30 +124,28 @@ export function OrderDetail() {
             <Button variant="ghost">Back to orders</Button>
           </Link>
         </main>
-      </div>
-    )
+      </>
+    );
   }
 
   if (order === null) {
     return (
-      <div className="min-h-dvh bg-paper">
-        <AppHeader user={user} loaded={authLoaded} />
+      <>
+        {" "}
         <main className="mx-auto flex max-w-2xl flex-col gap-4 px-5 py-8 sm:px-8">
           <div className="h-40 animate-pulse rounded-2xl border border-line bg-surface" />
           <div className="h-24 animate-pulse rounded-2xl border border-line bg-surface" />
         </main>
-      </div>
-    )
+      </>
+    );
   }
 
-  const buyer = order.role === 'buyer'
-  const counterpart = buyer ? order.seller : order.buyer
-  const fee = order.delivery_fee === null ? null : Number(order.delivery_fee)
+  const buyer = order.role === "buyer";
+  const counterpart = buyer ? order.seller : order.buyer;
+  const fee = order.delivery_fee === null ? null : Number(order.delivery_fee);
 
   return (
-    <div className="min-h-dvh bg-paper">
-      <AppHeader user={user} loaded={authLoaded} />
-
+    <>
       <main className="mx-auto flex max-w-2xl flex-col gap-4 px-5 py-8 sm:px-8">
         <BackLink />
 
@@ -154,7 +166,9 @@ export function OrderDetail() {
                 {order.number}
               </span>
             </div>
-            <span className={`${ORDER_BADGE} ${ORDER_STATUS_STYLES[order.status] ?? ''}`}>
+            <span
+              className={`${ORDER_BADGE} ${ORDER_STATUS_STYLES[order.status] ?? ""}`}
+            >
               {order.status_label}
             </span>
           </div>
@@ -167,19 +181,25 @@ export function OrderDetail() {
               <span className="text-sm text-ink-soft">left to pay</span>
             </div>
           ) : (
-            <p className="text-sm leading-relaxed text-ink-soft">{CLOSED_NOTES[order.status]}</p>
+            <p className="text-sm leading-relaxed text-ink-soft">
+              {CLOSED_NOTES[order.status]}
+            </p>
           )}
 
           <dl className="flex flex-col gap-2 text-sm">
             <Row label="Placed">{formatDateTime(order.created_at)}</Row>
-            <Row label={buyer ? 'Seller' : 'Buyer'}>
+            <Row label={buyer ? "Seller" : "Buyer"}>
               {counterpart.display_name || counterpart.username}
             </Row>
             <Row label="Item price">{formatMoney(order.price, true)}</Row>
-            {fee !== null && <Row label="Delivery">{formatMoney(fee, true)}</Row>}
+            {fee !== null && (
+              <Row label="Delivery">{formatMoney(fee, true)}</Row>
+            )}
             <div className="mt-1 flex items-center justify-between border-t border-line pt-2">
               <dt className="font-medium text-ink">Total</dt>
-              <dd className="text-lg font-semibold text-ink">{formatMoney(order.total, true)}</dd>
+              <dd className="text-lg font-semibold text-ink">
+                {formatMoney(order.total, true)}
+              </dd>
             </div>
           </dl>
         </section>
@@ -201,7 +221,9 @@ export function OrderDetail() {
             <div className="size-16 shrink-0 rounded-xl bg-gradient-to-br from-line to-surface" />
           )}
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-sm font-medium text-ink">{order.product.title}</span>
+            <span className="truncate text-sm font-medium text-ink">
+              {order.product.title}
+            </span>
             <span className="text-xs text-ink-soft">View the listing</span>
           </div>
         </Link>
@@ -219,23 +241,30 @@ export function OrderDetail() {
 
             <div className="flex flex-wrap gap-2">
               {buyer &&
-                (confirming === 'pay' ? (
+                (confirming === "pay" ? (
                   <>
                     <Button variant="ghost" onClick={() => setConfirming(null)}>
                       Not yet
                     </Button>
                     <Button
                       loading={busy}
-                      onClick={() => run(() => api.payOrder(order.number), 'Could not record the payment.')}
+                      onClick={() =>
+                        run(
+                          () => api.payOrder(order.number),
+                          "Could not record the payment.",
+                        )
+                      }
                     >
                       Confirm payment
                     </Button>
                   </>
                 ) : (
-                  <Button onClick={() => setConfirming('pay')}>Mark as paid</Button>
+                  <Button onClick={() => setConfirming("pay")}>
+                    Mark as paid
+                  </Button>
                 ))}
 
-              {confirming === 'cancel' ? (
+              {confirming === "cancel" ? (
                 <>
                   <Button variant="ghost" onClick={() => setConfirming(null)}>
                     Keep it
@@ -243,14 +272,22 @@ export function OrderDetail() {
                   <Button
                     variant="danger"
                     loading={busy}
-                    onClick={() => run(() => api.cancelOrder(order.number), 'Could not cancel the order.')}
+                    onClick={() =>
+                      run(
+                        () => api.cancelOrder(order.number),
+                        "Could not cancel the order.",
+                      )
+                    }
                   >
                     Confirm cancel
                   </Button>
                 </>
               ) : (
                 confirming === null && (
-                  <Button variant="danger" onClick={() => setConfirming('cancel')}>
+                  <Button
+                    variant="danger"
+                    onClick={() => setConfirming("cancel")}
+                  >
                     Cancel reservation
                   </Button>
                 )
@@ -259,15 +296,21 @@ export function OrderDetail() {
           </section>
         )}
       </main>
-    </div>
-  )
+    </>
+  );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex items-center justify-between gap-3">
       <dt className="text-ink-soft">{label}</dt>
       <dd className="text-ink">{children}</dd>
     </div>
-  )
+  );
 }

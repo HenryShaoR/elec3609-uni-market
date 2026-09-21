@@ -1,9 +1,15 @@
-import { useState } from 'react'
-import type { ProductImage } from '../lib/api'
+import { useState } from "react";
+import type { ProductImage } from "../lib/api";
 
-export function ProductGallery({ images, title }: { images: ProductImage[]; title: string }) {
-  const [active, setActive] = useState(0)
-  const current = images[active]
+export function ProductGallery({
+  images,
+  title,
+}: {
+  images: ProductImage[];
+  title: string;
+}) {
+  const [active, setActive] = useState(0);
+  const current = images[active];
 
   return (
     <div className="flex flex-col gap-3">
@@ -30,15 +36,19 @@ export function ProductGallery({ images, title }: { images: ProductImage[]; titl
               className={`size-16 overflow-hidden rounded-xl border transition-[border-color,transform,box-shadow]
                 duration-200 ease-soft hover:-translate-y-0.5 ${
                   index === active
-                    ? 'border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]'
-                    : 'border-line hover:border-line-strong'
+                    ? "border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]"
+                    : "border-line hover:border-line-strong"
                 }`}
             >
-              <img src={image.image} alt="" className="size-full object-cover" />
+              <img
+                src={image.image}
+                alt=""
+                className="size-full object-cover"
+              />
             </button>
           ))}
         </div>
       )}
     </div>
-  )
+  );
 }

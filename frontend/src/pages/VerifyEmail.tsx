@@ -1,51 +1,54 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Alert } from '../components/Alert'
-import { AuthLayout } from '../components/AuthLayout'
-import { Button } from '../components/Button'
-import { Field } from '../components/Field'
-import { ApiError, api } from '../lib/api'
-import type { VerifyResponse } from '../lib/api'
-import { useDocumentTitle } from '../lib/navigation'
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Alert } from "../components/Alert";
+
+import { Button } from "../components/Button";
+import { Field } from "../components/Field";
+import { ApiError, api } from "../lib/api";
+import type { VerifyResponse } from "../lib/api";
+import { Check } from "lucide-react";
+import { useDocumentTitle } from "../lib/navigation";
 
 type Status =
-  | { kind: 'missing' }
-  | { kind: 'working' }
-  | { kind: 'done'; body: VerifyResponse }
-  | { kind: 'failed'; message: string; reason?: string; email?: string }
+  | { kind: "missing" }
+  | { kind: "working" }
+  | { kind: "done"; body: VerifyResponse }
+  | { kind: "failed"; message: string; reason?: string; email?: string };
 
 export function VerifyEmail() {
-  useDocumentTitle('Verify your account')
+  useDocumentTitle("Verify your account");
 
-  const [params] = useSearchParams()
-  const token = params.get('token')
-  const [status, setStatus] = useState<Status>(token ? { kind: 'working' } : { kind: 'missing' })
-  const attempted = useRef<string | null>(null)
+  const [params] = useSearchParams();
+  const token = params.get("token");
+  const [status, setStatus] = useState<Status>(
+    token ? { kind: "working" } : { kind: "missing" },
+  );
+  const attempted = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!token || attempted.current === token) return
-    attempted.current = token
+    if (!token || attempted.current === token) return;
+    attempted.current = token;
 
     api
       .verifyEmail(token)
-      .then((body) => setStatus({ kind: 'done', body }))
+      .then((body) => setStatus({ kind: "done", body }))
       .catch((error) => {
         if (error instanceof ApiError) {
           setStatus({
-            kind: 'failed',
+            kind: "failed",
             message: error.message,
             reason: error.fields.reason?.[0],
             email: error.fields.email?.[0],
-          })
+          });
         } else {
-          setStatus({ kind: 'failed', message: 'Could not verify right now.' })
+          setStatus({ kind: "failed", message: "Could not verify right now." });
         }
-      })
-  }, [token])
+      });
+  }, [token]);
 
   return (
-    <AuthLayout>
-      {status.kind === 'working' && (
+    <>
+      {status.kind === "working" && (
         <Centered
           title="Verifying your account…"
           body="This only takes a moment."
@@ -53,19 +56,26 @@ export function VerifyEmail() {
         />
       )}
 
-      {status.kind === 'missing' && (
+      {status.kind === "missing" && (
         <Centered
           title="Nothing to verify"
           body="This page needs the link from your verification email."
-          action={<Link to="/register" className="text-sm font-medium text-brand underline underline-offset-4">Back to sign up</Link>}
+          action={
+            <Link
+              to="/register"
+              className="text-sm font-medium text-brand underline underline-offset-4"
+            >
+              Back to sign up
+            </Link>
+          }
         />
       )}
 
-      {status.kind === 'done' && <Verified body={status.body} />}
+      {status.kind === "done" && <Verified body={status.body} />}
 
-      {status.kind === 'failed' && <Failed {...status} />}
-    </AuthLayout>
-  )
+      {status.kind === "failed" && <Failed {...status} />}
+    </>
+  );
 }
 
 function Centered({
@@ -74,10 +84,10 @@ function Centered({
   spinner,
   action,
 }: {
-  title: string
-  body: string
-  spinner?: boolean
-  action?: React.ReactNode
+  title: string;
+  body: string;
+  spinner?: boolean;
+  action?: React.ReactNode;
 }) {
   return (
     <div className="stagger flex flex-col gap-3">
@@ -87,11 +97,13 @@ function Centered({
           className="size-6 animate-spin rounded-full border-2 border-line border-t-brand"
         />
       )}
-      <h2 className="text-2xl font-semibold tracking-tight text-ink">{title}</h2>
+      <h2 className="text-2xl font-semibold tracking-tight text-ink">
+        {title}
+      </h2>
       <p className="text-sm leading-relaxed text-ink-soft">{body}</p>
       {action}
     </div>
-  )
+  );
 }
 
 function Verified({ body }: { body: VerifyResponse }) {
@@ -101,14 +113,16 @@ function Verified({ body }: { body: VerifyResponse }) {
         aria-hidden
         className="grid size-11 animate-pop place-items-center rounded-full bg-brand-tint text-brand"
       >
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-          <path className="check-draw" d="m20 6-11 11-5-5" />
-        </svg>
+        <Check className="size-5" />
       </span>
 
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight text-ink">You're verified</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body.detail}</p>
+        <h2 className="text-2xl font-semibold tracking-tight text-ink">
+          You're verified
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+          {body.detail}
+        </p>
       </div>
 
       {body.user && (
@@ -122,10 +136,18 @@ function Verified({ body }: { body: VerifyResponse }) {
         <Button full>Continue to log in</Button>
       </Link>
     </div>
-  )
+  );
 }
 
-function Row({ label, value, verified }: { label: string; value: string; verified?: boolean }) {
+function Row({
+  label,
+  value,
+  verified,
+}: {
+  label: string;
+  value: string;
+  verified?: boolean;
+}) {
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-3 transition-colors duration-200 hover:bg-paper">
       <dt className="text-ink-soft">{label}</dt>
@@ -138,27 +160,39 @@ function Row({ label, value, verified }: { label: string; value: string; verifie
         )}
       </dd>
     </div>
-  )
+  );
 }
 
-function Failed({ message, reason, email }: { message: string; reason?: string; email?: string }) {
-  const [address, setAddress] = useState(email ?? '')
-  const [sending, setSending] = useState(false)
-  const [sent, setSent] = useState<string | null>(null)
+function Failed({
+  message,
+  reason,
+  email,
+}: {
+  message: string;
+  reason?: string;
+  email?: string;
+}) {
+  const [address, setAddress] = useState(email ?? "");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
 
-  const expired = reason === 'expired' || reason === 'used'
+  const expired = reason === "expired" || reason === "used";
 
   async function resend(event: React.FormEvent) {
-    event.preventDefault()
-    setSending(true)
-    setSent(null)
+    event.preventDefault();
+    setSending(true);
+    setSent(null);
     try {
-      const body = await api.resendVerification(address)
-      setSent(body.detail)
+      const body = await api.resendVerification(address);
+      setSent(body.detail);
     } catch (error) {
-      setSent(error instanceof ApiError ? error.message : 'Could not resend right now.')
+      setSent(
+        error instanceof ApiError
+          ? error.message
+          : "Could not resend right now.",
+      );
     } finally {
-      setSending(false)
+      setSending(false);
     }
   }
 
@@ -166,7 +200,7 @@ function Failed({ message, reason, email }: { message: string; reason?: string; 
     <div className="stagger flex flex-col gap-5">
       <div>
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
-          {expired ? 'This link has expired' : 'This link is not valid'}
+          {expired ? "This link has expired" : "This link is not valid"}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">{message}</p>
       </div>
@@ -197,5 +231,5 @@ function Failed({ message, reason, email }: { message: string; reason?: string; 
         Create a different account
       </Link>
     </div>
-  )
+  );
 }

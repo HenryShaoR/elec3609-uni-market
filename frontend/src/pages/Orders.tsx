@@ -1,91 +1,101 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Alert } from '../components/Alert'
-import { AppHeader } from '../components/AppHeader'
-import { BackLink } from '../components/BackLink'
-import { ApiError, api } from '../lib/api'
-import type { Order, OrderCounts, OrderRole, User } from '../lib/api'
-import { useBadges } from '../lib/badges'
-import { loginPath, useDocumentTitle } from '../lib/navigation'
-import { ORDER_BADGE, ORDER_STATUS_STYLES, formatCountdown, useCountdown } from '../lib/orders'
-import { formatMoney } from '../lib/product'
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import { Plus } from "lucide-react";
+import { Alert } from "../components/Alert";
+import { BackLink } from "../components/BackLink";
+import { ApiError, api } from "../lib/api";
+import type { Order, OrderCounts, OrderRole, User } from "../lib/api";
+import { useBadges } from "../lib/badges";
+import { loginPath, useDocumentTitle } from "../lib/navigation";
+import {
+  ORDER_BADGE,
+  ORDER_STATUS_STYLES,
+  formatCountdown,
+  useCountdown,
+} from "../lib/orders";
+import { formatMoney } from "../lib/product";
 
 const TABS: { key: OrderRole; label: string; empty: string }[] = [
   {
-    key: 'buyer',
-    label: 'My orders',
-    empty: 'Nothing reserved yet. Browse the market and hold an item for two hours.',
+    key: "buyer",
+    label: "My orders",
+    empty:
+      "Nothing reserved yet. Browse the market and hold an item for two hours.",
   },
   {
-    key: 'seller',
-    label: 'My products',
-    empty: 'No one has reserved your listings yet.',
+    key: "seller",
+    label: "My products",
+    empty: "No one has reserved your listings yet.",
   },
-]
+];
 
 export function Orders() {
-  const navigate = useNavigate()
-  const { setOrders } = useBadges()
+  const navigate = useNavigate();
+  const { setOrders } = useBadges();
 
-  const [user, setUser] = useState<User | null>(null)
-  const [authLoaded, setAuthLoaded] = useState(false)
-  const [tab, setTab] = useState<OrderRole>('buyer')
-  const [data, setData] = useState<{ role: OrderRole; rows: Order[] } | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [counts, setCounts] = useState<OrderCounts>({ buyer: 0, seller: 0, count: 0 })
+  const { user, loaded: authLoaded } = useOutletContext<{
+    user: User | null;
+    loaded: boolean;
+  }>();
+  const [tab, setTab] = useState<OrderRole>("buyer");
+  const [data, setData] = useState<{ role: OrderRole; rows: Order[] } | null>(
+    null,
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  const [counts, setCounts] = useState<OrderCounts>({
+    buyer: 0,
+    seller: 0,
+    count: 0,
+  });
 
-  useDocumentTitle('Orders')
-
-  useEffect(() => {
-    api
-      .me()
-      .then((body) => {
-        setUser(body.user)
-        if (body.user === null) navigate(loginPath('/orders'), { replace: true })
-      })
-      .catch(() => setUser(null))
-      .finally(() => setAuthLoaded(true))
-  }, [navigate])
+  useDocumentTitle("Orders");
 
   useEffect(() => {
-    const controller = new AbortController()
+    if (authLoaded && user === null) {
+      navigate(loginPath("/orders"), { replace: true });
+    }
+  }, [authLoaded, user, navigate]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     api
       .orders(tab, controller.signal)
       .then((rows) => {
-        setData({ role: tab, rows })
-        setProblem(null)
+        setData({ role: tab, rows });
+        setProblem(null);
       })
       .catch((error) => {
-        if (controller.signal.aborted) return
-        setData({ role: tab, rows: [] })
-        if (error instanceof ApiError && error.status !== 403) setProblem(error.message)
-      })
-    return () => controller.abort()
-  }, [tab])
+        if (controller.signal.aborted) return;
+        setData({ role: tab, rows: [] });
+        if (error instanceof ApiError && error.status !== 403)
+          setProblem(error.message);
+      });
+    return () => controller.abort();
+  }, [tab]);
 
   useEffect(() => {
     api
       .openOrderCount()
       .then((body) => {
-        setCounts(body)
-        setOrders(body.count)
+        setCounts(body);
+        setOrders(body.count);
       })
-      .catch(() => undefined)
-  }, [setOrders, data])
+      .catch(() => undefined);
+  }, [setOrders, data]);
 
-  const loading = data === null || data.role !== tab
-  const rows = loading ? [] : data.rows
-  const active = TABS.find((entry) => entry.key === tab)
+  const loading = data === null || data.role !== tab;
+  const rows = loading ? [] : data.rows;
+  const active = TABS.find((entry) => entry.key === tab);
 
   return (
-    <div className="min-h-dvh bg-paper">
-      <AppHeader user={user} loaded={authLoaded} />
-
+    <>
       <main className="mx-auto flex max-w-4xl flex-col gap-4 px-5 py-8 sm:px-8">
         <BackLink />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Orders</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            Orders
+          </h1>
           <span className="text-sm tabular-nums text-ink-soft">
             {counts[tab]} awaiting payment
           </span>
@@ -106,8 +116,8 @@ export function Orders() {
               className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium
                 transition-[background-color,color,box-shadow] duration-200 ease-soft ${
                   tab === entry.key
-                    ? 'bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]'
-                    : 'text-ink-soft hover:text-ink'
+                    ? "bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
+                    : "text-ink-soft hover:text-ink"
                 }`}
             >
               {entry.label}
@@ -117,7 +127,7 @@ export function Orders() {
 
         {problem && <Alert tone="error">{problem}</Alert>}
 
-        {tab === 'seller' && <NewListingEntry />}
+        {tab === "seller" && <NewListingEntry />}
 
         {loading ? (
           <ul className="flex flex-col gap-3">
@@ -138,13 +148,13 @@ export function Orders() {
           </ul>
         )}
       </main>
-    </div>
-  )
+    </>
+  );
 }
 
 function OrderRow({ order }: { order: Order }) {
-  const pending = order.status === 'pending'
-  const remaining = useCountdown(order.expires_at, pending)
+  const pending = order.status === "pending";
+  const remaining = useCountdown(order.expires_at, pending);
 
   return (
     <li>
@@ -166,13 +176,21 @@ function OrderRow({ order }: { order: Order }) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="truncate text-sm font-medium text-ink">{order.product.title}</span>
-          <span className="font-mono text-xs tracking-wide text-ink-faint">{order.number}</span>
-          <span className="text-sm font-semibold text-ink">{formatMoney(order.total, true)}</span>
+          <span className="truncate text-sm font-medium text-ink">
+            {order.product.title}
+          </span>
+          <span className="font-mono text-xs tracking-wide text-ink-faint">
+            {order.number}
+          </span>
+          <span className="text-sm font-semibold text-ink">
+            {formatMoney(order.total, true)}
+          </span>
         </div>
 
         <div className="flex shrink-0 flex-col items-stretch gap-1">
-          <span className={`${ORDER_BADGE} ${ORDER_STATUS_STYLES[order.status] ?? ''}`}>
+          <span
+            className={`${ORDER_BADGE} ${ORDER_STATUS_STYLES[order.status] ?? ""}`}
+          >
             {order.status_label}
           </span>
           {pending && (
@@ -183,7 +201,7 @@ function OrderRow({ order }: { order: Order }) {
         </div>
       </Link>
     </li>
-  )
+  );
 }
 
 function NewListingEntry() {
@@ -200,17 +218,7 @@ function NewListingEntry() {
         className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed
           border-line-strong text-ink-faint"
       >
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        >
-          <path d="M12 5v14" />
-          <path d="M5 12h14" />
-        </svg>
+        <Plus className="size-5" strokeWidth={1.8} />
       </span>
 
       <span className="flex min-w-0 flex-col gap-0.5">
@@ -227,5 +235,5 @@ function NewListingEntry() {
         Coming later
       </span>
     </button>
-  )
+  );
 }

@@ -1,25 +1,32 @@
-import { useEffect } from 'react'
-import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
+import { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
+import { TriangleAlert, X } from "lucide-react";
 
 interface Props {
-  message: string
-  actionLabel?: string
-  actionTo?: string
-  onClose: () => void
-  duration?: number
+  message: string;
+  actionLabel?: string;
+  actionTo?: string;
+  onClose: () => void;
+  duration?: number;
 }
 
-export function Toast({ message, actionLabel, actionTo, onClose, duration = 9000 }: Props) {
+export function Toast({
+  message,
+  actionLabel,
+  actionTo,
+  onClose,
+  duration = 9000,
+}: Props) {
   useEffect(() => {
-    const id = window.setTimeout(onClose, duration)
-    return () => window.clearTimeout(id)
-  }, [onClose, duration])
+    const id = window.setTimeout(onClose, duration);
+    return () => window.clearTimeout(id);
+  }, [onClose, duration]);
 
   return createPortal(
     <div
       className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-4"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)' }}
+      style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 5.25rem)" }}
     >
       <div
         role="alert"
@@ -31,20 +38,12 @@ export function Toast({ message, actionLabel, actionTo, onClose, duration = 9000
           aria-hidden
           className="grid size-7 shrink-0 place-items-center rounded-full bg-warn-tint text-warn"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="M12 8v5" />
-            <path d="M12 16.5h.01" />
-          </svg>
+          <TriangleAlert className="size-4" strokeWidth={2} />
         </span>
 
-        <p className="min-w-0 flex-1 text-sm leading-relaxed text-ink">{message}</p>
+        <p className="min-w-0 flex-1 text-sm leading-relaxed text-ink">
+          {message}
+        </p>
 
         {actionLabel && actionTo && (
           <Link
@@ -64,20 +63,10 @@ export function Toast({ message, actionLabel, actionTo, onClose, duration = 9000
           className="shrink-0 rounded-lg p-1.5 text-ink-faint transition-colors duration-200
             hover:bg-paper hover:text-ink"
         >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+          <X className="size-4" strokeWidth={2} aria-hidden />
         </button>
       </div>
     </div>,
     document.body,
-  )
+  );
 }

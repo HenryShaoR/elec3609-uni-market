@@ -1,113 +1,120 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Alert } from '../components/Alert'
-import { AuthLayout } from '../components/AuthLayout'
-import { Button } from '../components/Button'
-import { Field, PasswordField } from '../components/Field'
-import { PasswordChecklist } from '../components/PasswordChecklist'
-import { ApiError, api } from '../lib/api'
-import type { FieldErrors, RegisterResponse } from '../lib/api'
-import { passwordRules } from '../lib/password'
-import { RegistrationSuccess } from './RegistrationSuccess'
-import { useDocumentTitle } from '../lib/navigation'
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Alert } from "../components/Alert";
+
+import { Button } from "../components/Button";
+import { Field, PasswordField } from "../components/Field";
+import { PasswordChecklist } from "../components/PasswordChecklist";
+import { ApiError, api } from "../lib/api";
+import type { FieldErrors, RegisterResponse } from "../lib/api";
+import { passwordRules } from "../lib/password";
+import { RegistrationSuccess } from "./RegistrationSuccess";
+import { useDocumentTitle } from "../lib/navigation";
 
 const EMPTY = {
-  display_name: '',
-  username: '',
-  email: '',
-  password: '',
-  confirm_password: '',
-}
+  display_name: "",
+  username: "",
+  email: "",
+  password: "",
+  confirm_password: "",
+};
 
-type Form = typeof EMPTY
-type Availability = { state: 'idle' | 'checking' | 'free' | 'taken'; suggestion?: string }
-type UsernameCheck = { value: string; available: boolean; suggestion?: string }
+type Form = typeof EMPTY;
+type Availability = {
+  state: "idle" | "checking" | "free" | "taken";
+  suggestion?: string;
+};
+type UsernameCheck = { value: string; available: boolean; suggestion?: string };
 
-const DEFAULT_MIN_LENGTH = 8
-const DEBOUNCE_MS = 450
-const MIN_USERNAME_LENGTH = 3
+const DEFAULT_MIN_LENGTH = 8;
+const DEBOUNCE_MS = 450;
+const MIN_USERNAME_LENGTH = 3;
 
 export function Register() {
-  useDocumentTitle('Create your account')
+  useDocumentTitle("Create your account");
 
-  const [form, setForm] = useState<Form>(EMPTY)
-  const [errors, setErrors] = useState<FieldErrors>({})
-  const [summary, setSummary] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
-  const [result, setResult] = useState<RegisterResponse | null>(null)
+  const [form, setForm] = useState<Form>(EMPTY);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [summary, setSummary] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [result, setResult] = useState<RegisterResponse | null>(null);
 
-  const [minLength, setMinLength] = useState(DEFAULT_MIN_LENGTH)
-  const [suffixes, setSuffixes] = useState<string[]>([])
-  const [check, setCheck] = useState<UsernameCheck | null>(null)
+  const [minLength, setMinLength] = useState(DEFAULT_MIN_LENGTH);
+  const [suffixes, setSuffixes] = useState<string[]>([]);
+  const [check, setCheck] = useState<UsernameCheck | null>(null);
 
-  const summaryRef = useRef<HTMLDivElement>(null)
-  const rules = useMemo(() => passwordRules(minLength), [minLength])
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const rules = useMemo(() => passwordRules(minLength), [minLength]);
 
   useEffect(() => {
-    let live = true
+    let live = true;
     api
       .passwordPolicy()
       .then((policy) => {
-        if (!live) return
-        setMinLength(policy.min_length)
-        setSuffixes(policy.allowed_email_suffixes)
+        if (!live) return;
+        setMinLength(policy.min_length);
+        setSuffixes(policy.allowed_email_suffixes);
       })
-      .catch(() => undefined)
+      .catch(() => undefined);
     return () => {
-      live = false
-    }
-  }, [])
+      live = false;
+    };
+  }, []);
 
-  const typedUsername = form.username.trim()
+  const typedUsername = form.username.trim();
 
   useEffect(() => {
-    if (typedUsername.length < MIN_USERNAME_LENGTH) return
+    if (typedUsername.length < MIN_USERNAME_LENGTH) return;
 
-    const controller = new AbortController()
+    const controller = new AbortController();
     const timer = setTimeout(() => {
       api
         .availability({ username: typedUsername }, controller.signal)
         .then((body) => {
-          if (body.username) setCheck({ ...body.username, value: typedUsername })
+          if (body.username)
+            setCheck({ ...body.username, value: typedUsername });
         })
-        .catch(() => undefined)
-    }, DEBOUNCE_MS)
+        .catch(() => undefined);
+    }, DEBOUNCE_MS);
 
     return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [typedUsername])
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [typedUsername]);
 
   const username: Availability =
     typedUsername.length < MIN_USERNAME_LENGTH
-      ? { state: 'idle' }
+      ? { state: "idle" }
       : check?.value !== typedUsername
-        ? { state: 'checking' }
+        ? { state: "checking" }
         : check.available
-          ? { state: 'free' }
-          : { state: 'taken', suggestion: check.suggestion }
+          ? { state: "free" }
+          : { state: "taken", suggestion: check.suggestion };
 
-  const update = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement>) => {
-    setForm((current) => ({ ...current, [key]: event.target.value }))
-    setErrors((current) => {
-      if (!current[key]) return current
-      const rest = { ...current }
-      delete rest[key]
-      return rest
-    })
-  }
+  const update =
+    (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement>) => {
+      setForm((current) => ({ ...current, [key]: event.target.value }));
+      setErrors((current) => {
+        if (!current[key]) return current;
+        const rest = { ...current };
+        delete rest[key];
+        return rest;
+      });
+    };
 
   const confirmMismatch =
-    submitted && form.confirm_password.length > 0 && form.password !== form.confirm_password
+    submitted &&
+    form.confirm_password.length > 0 &&
+    form.password !== form.confirm_password;
 
   async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault()
-    setSubmitted(true)
-    setSummary(null)
-    setErrors({})
-    setSubmitting(true)
+    event.preventDefault();
+    setSubmitted(true);
+    setSummary(null);
+    setErrors({});
+    setSubmitting(true);
 
     try {
       const response = await api.register({
@@ -116,39 +123,37 @@ export function Register() {
         password: form.password,
         confirm_password: form.confirm_password,
         display_name: form.display_name.trim(),
-      })
-      setResult(response)
+      });
+      setResult(response);
     } catch (error) {
       if (error instanceof ApiError) {
-        setErrors(error.fields)
+        setErrors(error.fields);
         setSummary(
           error.fieldCount > 0
-            ? `${error.fieldCount} ${error.fieldCount === 1 ? 'field needs' : 'fields need'} attention before your account can be created.`
+            ? `${error.fieldCount} ${error.fieldCount === 1 ? "field needs" : "fields need"} attention before your account can be created.`
             : error.message,
-        )
-        requestAnimationFrame(() => summaryRef.current?.focus())
+        );
+        requestAnimationFrame(() => summaryRef.current?.focus());
       } else {
-        setSummary('Something went wrong. Please try again.')
+        setSummary("Something went wrong. Please try again.");
       }
     } finally {
-      setSubmitting(false)
+      setSubmitting(false);
     }
   }
 
   if (result) {
-    return (
-      <AuthLayout>
-        <RegistrationSuccess result={result} />
-      </AuthLayout>
-    )
+    return <RegistrationSuccess result={result} />;
   }
 
-  const suffixHint = suffixes.length ? suffixes.join(' or ') : 'edu.au'
+  const suffixHint = suffixes.length ? suffixes.join(" or ") : "edu.au";
 
   return (
-    <AuthLayout>
+    <>
       <header className="mb-7">
-        <h2 className="text-2xl font-semibold tracking-tight text-ink">Create your account</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-ink">
+          Create your account
+        </h2>
         <p className="mt-1.5 text-sm text-ink-soft">
           Students only. Takes about a minute.
         </p>
@@ -160,7 +165,11 @@ export function Register() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="stagger flex flex-col gap-4">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="stagger flex flex-col gap-4"
+      >
         <Field
           label="Display name"
           status={<span className="text-xs text-ink-faint">Optional</span>}
@@ -168,7 +177,7 @@ export function Register() {
           autoComplete="name"
           placeholder="How other students see you"
           value={form.display_name}
-          onChange={update('display_name')}
+          onChange={update("display_name")}
           errors={errors.display_name}
         />
 
@@ -178,13 +187,13 @@ export function Register() {
           autoComplete="username"
           placeholder=""
           value={form.username}
-          onChange={update('username')}
+          onChange={update("username")}
           errors={errors.username}
           status={<UsernameStatus availability={username} />}
           hint={
-            username.state === 'taken' && username.suggestion
+            username.state === "taken" && username.suggestion
               ? `Taken. ${username.suggestion} is free.`
-              : 'Letters, numbers, dots, underscores and hyphens.'
+              : "Letters, numbers, dots, underscores and hyphens."
           }
         />
 
@@ -196,13 +205,13 @@ export function Register() {
           autoComplete="email"
           placeholder="example@uni.example.edu.au"
           value={form.email}
-          onChange={update('email')}
+          onChange={update("email")}
           errors={errors.email}
           hint={
             <>
-              Must be a university address ending in{' '}
-              <b className="font-medium text-ink">{suffixHint}</b>. We send a verification
-              link there.
+              Must be a university address ending in{" "}
+              <b className="font-medium text-ink">{suffixHint}</b>. We send a
+              verification link there.
             </>
           }
         />
@@ -212,11 +221,15 @@ export function Register() {
           name="password"
           autoComplete="new-password"
           value={form.password}
-          onChange={update('password')}
+          onChange={update("password")}
           errors={errors.password}
           note={
             <div className="mt-1">
-              <PasswordChecklist rules={rules} value={form.password} showFailures={submitted} />
+              <PasswordChecklist
+                rules={rules}
+                value={form.password}
+                showFailures={submitted}
+              />
             </div>
           }
         />
@@ -226,19 +239,19 @@ export function Register() {
           name="confirm_password"
           autoComplete="new-password"
           value={form.confirm_password}
-          onChange={update('confirm_password')}
+          onChange={update("confirm_password")}
           errors={
             errors.confirm_password ??
-            (confirmMismatch ? ['Passwords do not match.'] : undefined)
+            (confirmMismatch ? ["Passwords do not match."] : undefined)
           }
         />
 
         <Button type="submit" full loading={submitting} className="mt-2">
-          {submitting ? 'Creating account…' : 'Create account'}
+          {submitting ? "Creating account…" : "Create account"}
         </Button>
 
         <p className="text-center text-sm text-ink-soft">
-          Already have an account?{' '}
+          Already have an account?{" "}
           <Link
             to="/login"
             className="font-medium text-ink underline decoration-line-strong underline-offset-4
@@ -248,19 +261,19 @@ export function Register() {
           </Link>
         </p>
       </form>
-    </AuthLayout>
-  )
+    </>
+  );
 }
 
 function UsernameStatus({ availability }: { availability: Availability }) {
-  if (availability.state === 'checking') {
-    return <span className="text-xs text-ink-faint">Checking…</span>
+  if (availability.state === "checking") {
+    return <span className="text-xs text-ink-faint">Checking…</span>;
   }
-  if (availability.state === 'free') {
-    return <span className="text-xs font-medium text-brand">Available</span>
+  if (availability.state === "free") {
+    return <span className="text-xs font-medium text-brand">Available</span>;
   }
-  if (availability.state === 'taken') {
-    return <span className="text-xs font-medium text-flag">Taken</span>
+  if (availability.state === "taken") {
+    return <span className="text-xs font-medium text-flag">Taken</span>;
   }
-  return null
+  return null;
 }

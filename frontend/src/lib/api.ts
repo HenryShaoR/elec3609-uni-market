@@ -1,329 +1,349 @@
-export type FieldErrors = Record<string, string[]>
+export type FieldErrors = Record<string, string[]>;
 
 export class ApiError extends Error {
-  status: number
-  fields: FieldErrors
+  status: number;
+  fields: FieldErrors;
 
   constructor(status: number, fields: FieldErrors, message: string) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-    this.fields = fields
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.fields = fields;
   }
 
   get fieldCount() {
-    return Object.keys(this.fields).filter((key) => !NON_FIELD.includes(key)).length
+    return Object.keys(this.fields).filter((key) => !NON_FIELD.includes(key))
+      .length;
   }
 }
 
-const NON_FIELD = ['detail', 'non_field_errors', 'reason', 'email_context']
+const NON_FIELD = ["detail", "non_field_errors", "reason", "email_context"];
 
-const UNSAFE = ['POST', 'PUT', 'PATCH', 'DELETE']
+const UNSAFE = ["POST", "PUT", "PATCH", "DELETE"];
 
 function readCookie(name: string) {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
-  return match ? decodeURIComponent(match[1]) : ''
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : "";
 }
 
-let csrfPrimed = false
+const API_URL = import.meta.env.VITE_API_TARGET ?? "http://localhost:8000";
+
+let csrfPrimed = false;
 
 async function csrfToken() {
-  let token = readCookie('csrftoken')
+  let token = readCookie("csrftoken");
   if (!token && !csrfPrimed) {
-    csrfPrimed = true
-    await fetch('/api/auth/csrf/', { credentials: 'same-origin' }).catch(() => undefined)
-    token = readCookie('csrftoken')
+    csrfPrimed = true;
+    await fetch(`${API_URL}/api/auth/csrf/`, {
+      credentials: "include",
+    }).catch(() => undefined);
+    token = readCookie("csrftoken");
   }
-  return token
+  return token;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const method = (init?.method ?? 'GET').toUpperCase()
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const method = (init?.method ?? "GET").toUpperCase();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
   if (UNSAFE.includes(method)) {
-    headers['X-CSRFToken'] = await csrfToken()
+    headers["X-CSRFToken"] = await csrfToken();
   }
 
-  let response: Response
+  let response: Response;
   try {
-    response = await fetch(path, {
-      credentials: 'same-origin',
+    response = await fetch(`${API_URL}${path}`, {
+      credentials: "include",
       ...init,
       headers: { ...headers, ...(init?.headers as Record<string, string>) },
-    })
+    });
   } catch {
-    throw new ApiError(0, {}, 'Could not reach the server. Check your connection and try again.')
+    throw new ApiError(
+      0,
+      {},
+      "Could not reach the server. Check your connection and try again.",
+    );
   }
 
-  const body = await response.json().catch(() => ({}))
+  const body = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const fields: FieldErrors = {}
-    for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
-      if (Array.isArray(value)) fields[key] = value.map(String)
-      else if (typeof value === 'string') fields[key] = [value]
+    const fields: FieldErrors = {};
+    for (const [key, value] of Object.entries(
+      body as Record<string, unknown>,
+    )) {
+      if (Array.isArray(value)) {
+        fields[key] = value.map(String);
+      } else if (typeof value === "string") {
+        fields[key] = [value];
+      }
     }
     const summary =
       NON_FIELD.map((key) => fields[key]?.[0]).find(Boolean) ??
       (response.status === 429
-        ? 'Too many attempts. Wait a few minutes and try again.'
-        : 'Something went wrong. Please try again.')
-    throw new ApiError(response.status, fields, summary)
+        ? "Too many attempts. Wait a few minutes and try again."
+        : "Something went wrong. Please try again.");
+    throw new ApiError(response.status, fields, summary);
   }
 
-  return body as T
+  return body as T;
 }
 
 export interface User {
-  id: number
-  username: string
-  email: string
-  display_name: string
-  is_email_verified: boolean
-  can_trade: boolean
+  id: number;
+  username: string;
+  email: string;
+  display_name: string;
+  is_email_verified: boolean;
+  can_trade: boolean;
 }
 
 export interface RegisterPayload {
-  username: string
-  email: string
-  password: string
-  confirm_password: string
-  display_name?: string
+  username: string;
+  email: string;
+  password: string;
+  confirm_password: string;
+  display_name?: string;
 }
 
 export interface RegisterResponse {
-  user: User
-  detail: string
+  user: User;
+  detail: string;
 }
 
 export interface VerifyResponse {
-  detail: string
-  user?: User
-  reason?: 'invalid' | 'expired' | 'used' | 'already_verified'
-  email?: string
+  detail: string;
+  user?: User;
+  reason?: "invalid" | "expired" | "used" | "already_verified";
+  email?: string;
 }
 
 export interface LoginPayload {
-  identifier: string
-  password: string
+  identifier: string;
+  password: string;
 }
 
 export interface ResetRequestResponse {
-  detail: string
-  expires_in_minutes: number
+  detail: string;
+  expires_in_minutes: number;
 }
 
 export interface ResetVerifyResponse {
-  ticket: string
-  expires_in_minutes: number
+  ticket: string;
+  expires_in_minutes: number;
 }
 
 export interface Category {
-  id: number
-  name: string
-  slug: string
+  id: number;
+  name: string;
+  slug: string;
 }
 
 export interface Tag {
-  id: number
-  name: string
-  slug: string
+  id: number;
+  name: string;
+  slug: string;
 }
 
 export interface ProductSummary {
-  id: number
-  title: string
-  price: string
-  condition: string
-  status: string
-  category: Category
-  seller: { id: number; username: string; display_name: string }
-  cover: string | null
-  created_at: string
+  id: number;
+  title: string;
+  price: string;
+  condition: string;
+  status: string;
+  category: Category;
+  seller: { id: number; username: string; display_name: string };
+  cover: string | null;
+  created_at: string;
 }
 
 export interface ProductImage {
-  id: number
-  image: string
-  position: number
+  id: number;
+  image: string;
+  position: number;
 }
 
 export interface Product {
-  id: number
-  title: string
-  description: string
-  price: string
-  condition: string
-  status: string
-  category: Category
-  tags: Tag[]
-  images: ProductImage[]
-  allows_pickup: boolean
-  allows_delivery: boolean
-  delivery_fee: string | null
+  id: number;
+  title: string;
+  description: string;
+  price: string;
+  condition: string;
+  status: string;
+  category: Category;
+  tags: Tag[];
+  images: ProductImage[];
+  allows_pickup: boolean;
+  allows_delivery: boolean;
+  delivery_fee: string | null;
   seller: {
-    id: number
-    username: string
-    display_name: string
-    sold_count: number
-    rating_average: number | null
-    rating_count: number
-  }
-  is_mine: boolean
-  is_saved: boolean
+    id: number;
+    username: string;
+    display_name: string;
+    sold_count: number;
+    rating_average: number | null;
+    rating_count: number;
+  };
+  is_mine: boolean;
+  is_saved: boolean;
   my_order: {
-    number: string
-    status: string
-    expires_at: string
-    seconds_remaining: number
-  } | null
-  created_at: string
-  updated_at: string
+    number: string;
+    status: string;
+    expires_at: string;
+    seconds_remaining: number;
+  } | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface SavedEntry {
-  id: number
-  product: ProductSummary
-  created_at: string
-}
-
-export type OrderRole = 'buyer' | 'seller'
-
-export interface Party {
-  id: number
-  username: string
-  display_name: string
-}
-
-export interface Order {
-  id: number
-  number: string
-  status: string
-  status_label: string
-  product: ProductSummary
-  buyer: Party
-  seller: Party
-  price: string
-  delivery_fee: string | null
-  total: string
-  created_at: string
-  expires_at: string
-  closed_at: string | null
-  seconds_remaining: number
-  role: OrderRole
-}
-
-export interface OrderCounts {
-  buyer: number
-  seller: number
-  count: number
+  id: number;
+  product: ProductSummary;
+  created_at: string;
 }
 
 export interface Notification {
-  id: number
-  kind: string
-  title: string
-  body: string
-  product_id: number | null
-  is_read: boolean
-  created_at: string
+  id: number;
+  kind: string;
+  title: string;
+  body: string;
+  product_id: number | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export type OrderRole = "buyer" | "seller";
+
+export interface Party {
+  id: number;
+  username: string;
+  display_name: string;
+}
+
+export interface Order {
+  id: number;
+  number: string;
+  status: string;
+  status_label: string;
+  product: ProductSummary;
+  buyer: Party;
+  seller: Party;
+  price: string;
+  delivery_fee: string | null;
+  total: string;
+  created_at: string;
+  expires_at: string;
+  closed_at: string | null;
+  seconds_remaining: number;
+  role: OrderRole;
+}
+
+export interface OrderCounts {
+  buyer: number;
+  seller: number;
+  count: number;
 }
 
 export interface Page<T> {
-  count: number
-  next: string | null
-  previous: string | null
-  results: T[]
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
 }
 
 export interface ProductFilters {
-  q?: string
-  category?: string
-  condition?: string
-  tag?: string
-  status?: string
-  min_price?: string
-  max_price?: string
-  seller?: string
-  sort?: string
-  page?: string
+  q?: string;
+  category?: string;
+  condition?: string;
+  tag?: string;
+  status?: string;
+  min_price?: string;
+  max_price?: string;
+  seller?: string;
+  sort?: string;
+  page?: string;
 }
 
 export interface CatalogMeta {
-  price_ceiling: number
-  conditions: { value: string; label: string }[]
-  statuses: { value: string; label: string }[]
-  sorts: { value: string; label: string }[]
-  page_size: number
+  price_ceiling: number;
+  conditions: { value: string; label: string }[];
+  statuses: { value: string; label: string }[];
+  sorts: { value: string; label: string }[];
+  page_size: number;
 }
 
 export interface AvailabilityResponse {
-  username?: { value: string; available: boolean; suggestion?: string }
-  email?: { value: string; available: boolean; educational: boolean }
+  username?: { value: string; available: boolean; suggestion?: string };
+  email?: { value: string; available: boolean; educational: boolean };
 }
 
 export interface PasswordPolicy {
-  min_length: number
-  allowed_email_suffixes: string[]
-  rules: { code: string; label: string }[]
+  min_length: number;
+  allowed_email_suffixes: string[];
+  rules: { code: string; label: string }[];
 }
 
 export const api = {
   register: (payload: RegisterPayload) =>
-    request<RegisterResponse>('/api/auth/register/', {
-      method: 'POST',
+    request<RegisterResponse>("/api/auth/register/", {
+      method: "POST",
       body: JSON.stringify(payload),
     }),
 
   verifyEmail: (token: string) =>
-    request<VerifyResponse>('/api/auth/verify-email/', {
-      method: 'POST',
+    request<VerifyResponse>("/api/auth/verify-email/", {
+      method: "POST",
       body: JSON.stringify({ token }),
     }),
 
   resendVerification: (email: string) =>
-    request<{ detail: string }>('/api/auth/resend-verification/', {
-      method: 'POST',
+    request<{ detail: string }>("/api/auth/resend-verification/", {
+      method: "POST",
       body: JSON.stringify({ email }),
     }),
 
   login: (payload: LoginPayload) =>
-    request<{ user: User }>('/api/auth/login/', {
-      method: 'POST',
+    request<{ user: User }>("/api/auth/login/", {
+      method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  logout: () => request<{ detail: string }>('/api/auth/logout/', { method: 'POST' }),
+  logout: () =>
+    request<{ detail: string }>("/api/auth/logout/", { method: "POST" }),
 
-  me: () => request<{ user: User | null }>('/api/auth/me/'),
+  me: () => request<{ user: User | null }>("/api/auth/me/"),
 
   requestPasswordReset: (email: string) =>
-    request<ResetRequestResponse>('/api/auth/password-reset/request/', {
-      method: 'POST',
+    request<ResetRequestResponse>("/api/auth/password-reset/request/", {
+      method: "POST",
       body: JSON.stringify({ email }),
     }),
 
   verifyPasswordResetCode: (email: string, code: string) =>
-    request<ResetVerifyResponse>('/api/auth/password-reset/verify/', {
-      method: 'POST',
+    request<ResetVerifyResponse>("/api/auth/password-reset/verify/", {
+      method: "POST",
       body: JSON.stringify({ email, code }),
     }),
 
   confirmPasswordReset: (payload: {
-    ticket: string
-    password: string
-    confirm_password: string
+    ticket: string;
+    password: string;
+    confirm_password: string;
   }) =>
-    request<{ detail: string }>('/api/auth/password-reset/confirm/', {
-      method: 'POST',
+    request<{ detail: string }>("/api/auth/password-reset/confirm/", {
+      method: "POST",
       body: JSON.stringify(payload),
     }),
 
   products: (filters: ProductFilters, signal?: AbortSignal) => {
     const query = new URLSearchParams(
-      Object.entries(filters).filter(([, value]) => Boolean(value)) as [string, string][],
-    )
-    return request<Page<ProductSummary>>(`/api/products/?${query}`, { signal })
+      Object.entries(filters).filter(([, value]) => Boolean(value)) as [
+        string,
+        string,
+      ][],
+    );
+    return request<Page<ProductSummary>>(`/api/products/?${query}`, { signal });
   },
 
   product: (id: string | number, signal?: AbortSignal) =>
@@ -331,69 +351,78 @@ export const api = {
 
   updateProduct: (id: string | number, patch: Partial<Product>) =>
     request<Product>(`/api/products/${id}/`, {
-      method: 'PATCH',
+      method: "PATCH",
       body: JSON.stringify(patch),
     }),
 
   deleteProduct: (id: string | number) =>
-    request<null>(`/api/products/${id}/`, { method: 'DELETE' }),
+    request<null>(`/api/products/${id}/`, { method: "DELETE" }),
 
-  notifications: () => request<Notification[]>('/api/auth/notifications/'),
+  notifications: () => request<Notification[]>("/api/auth/notifications/"),
 
-  unreadCount: () => request<{ count: number }>('/api/auth/notifications/unread-count/'),
+  unreadCount: () =>
+    request<{ count: number }>("/api/auth/notifications/unread-count/"),
 
   markNotificationsRead: () =>
-    request<{ detail: string }>('/api/auth/notifications/', { method: 'POST' }),
+    request<{ detail: string }>("/api/auth/notifications/", { method: "POST" }),
 
-  saved: () => request<SavedEntry[]>('/api/saved/'),
+  saved: () => request<SavedEntry[]>("/api/saved/"),
 
-  savedCount: () => request<{ count: number }>('/api/saved/count/'),
+  savedCount: () => request<{ count: number }>("/api/saved/count/"),
 
   saveProduct: (productId: number) =>
-    request<SavedEntry>('/api/saved/', {
-      method: 'POST',
+    request<SavedEntry>("/api/saved/", {
+      method: "POST",
       body: JSON.stringify({ product_id: productId }),
     }),
 
   unsaveProduct: (productId: number) =>
-    request<null>(`/api/saved/${productId}/`, { method: 'DELETE' }),
+    request<null>(`/api/saved/${productId}/`, { method: "DELETE" }),
 
   bulkUnsave: (productIds: number[]) =>
-    request<{ removed: number; count: number }>('/api/saved/bulk-remove/', {
-      method: 'POST',
+    request<{ removed: number; count: number }>("/api/saved/bulk-remove/", {
+      method: "POST",
       body: JSON.stringify({ product_ids: productIds }),
     }),
 
   orders: (role?: OrderRole, signal?: AbortSignal) =>
-    request<Order[]>(`/api/orders/${role ? `?role=${role}` : ''}`, { signal }),
+    request<Order[]>(`/api/orders/${role ? `?role=${role}` : ""}`, { signal }),
 
   order: (number: string, signal?: AbortSignal) =>
     request<Order>(`/api/orders/${number}/`, { signal }),
 
   reserveProduct: (productId: number) =>
-    request<Order>('/api/orders/', {
-      method: 'POST',
+    request<Order>("/api/orders/", {
+      method: "POST",
       body: JSON.stringify({ product_id: productId }),
     }),
 
   payOrder: (number: string) =>
-    request<Order>(`/api/orders/${number}/pay/`, { method: 'POST' }),
+    request<Order>(`/api/orders/${number}/pay/`, { method: "POST" }),
 
   cancelOrder: (number: string) =>
-    request<Order>(`/api/orders/${number}/cancel/`, { method: 'POST' }),
+    request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),
 
-  openOrderCount: () => request<OrderCounts>('/api/orders/open-count/'),
+  openOrderCount: () => request<OrderCounts>("/api/orders/open-count/"),
 
-  categories: () => request<Category[]>('/api/categories/'),
+  categories: () => request<Category[]>("/api/categories/"),
 
-  catalogMeta: () => request<CatalogMeta>('/api/products/meta/'),
+  catalogMeta: () => request<CatalogMeta>("/api/products/meta/"),
 
-  availability: (params: { username?: string; email?: string }, signal?: AbortSignal) => {
+  availability: (
+    params: { username?: string; email?: string },
+    signal?: AbortSignal,
+  ) => {
     const query = new URLSearchParams(
-      Object.entries(params).filter(([, value]) => Boolean(value)) as [string, string][],
-    )
-    return request<AvailabilityResponse>(`/api/auth/availability/?${query}`, { signal })
+      Object.entries(params).filter(([, value]) => Boolean(value)) as [
+        string,
+        string,
+      ][],
+    );
+    return request<AvailabilityResponse>(`/api/auth/availability/?${query}`, {
+      signal,
+    });
   },
 
-  passwordPolicy: () => request<PasswordPolicy>('/api/auth/password-policy/'),
-}
+  passwordPolicy: () => request<PasswordPolicy>("/api/auth/password-policy/"),
+};

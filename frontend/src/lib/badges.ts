@@ -1,13 +1,13 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext } from "react";
 
 export interface BadgeValue {
-  saved: number
-  unread: number
-  orders: number
-  refresh: () => void
-  setSaved: (value: number) => void
-  setUnread: (value: number) => void
-  setOrders: (value: number) => void
+  saved: number;
+  unread: number;
+  orders: number;
+  refresh: () => void;
+  setSaved: (value: number) => void;
+  setUnread: (value: number) => void;
+  setOrders: (value: number) => void;
 }
 
 export const BadgeContext = createContext<BadgeValue>({
@@ -18,8 +18,8 @@ export const BadgeContext = createContext<BadgeValue>({
   setSaved: () => {},
   setUnread: () => {},
   setOrders: () => {},
-})
+});
 
 export function useBadges() {
-  return useContext(BadgeContext)
+  return useContext(BadgeContext);
 }

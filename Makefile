@@ -14,9 +14,8 @@ frontend: .npm-installed
 backend: .backend-built | services
 	docker compose -f backend/docker-compose.yml up --no-deps backend
 
-# Postgres and the Mailpit inbox. Detached, and left alone if already running.
 services:
-	docker compose -f backend/docker-compose.yml up -d --no-recreate db mail
+	docker compose -f backend/docker-compose.yml up -d --no-recreate db mail redis
 
 .backend-built: $(BACKEND_FILES) backend/docker-compose.yml | services
 	docker compose -f backend/docker-compose.yml up --build --no-deps -d backend
@@ -42,7 +41,6 @@ clean:
 	rm -f .npm-installed .backend-built
 	docker compose -f backend/docker-compose.yml down --remove-orphans
 
-# Same as clean, but also drops the database volume.
 reset:
 	rm -f .npm-installed .backend-built
 	docker compose -f backend/docker-compose.yml down --volumes --remove-orphans
