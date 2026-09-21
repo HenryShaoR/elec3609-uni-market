@@ -143,7 +143,7 @@ export function ForgotPassword() {
                 setProblem(null);
                 setNotice(null);
               }}
-              className="shrink-0 text-xs font-medium text-ink-soft underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline"
+              className="shrink-0 text-xs font-medium text-ink-soft underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline cursor-pointer"
             >
               Change
             </button>
@@ -177,7 +177,7 @@ export function ForgotPassword() {
               type="button"
               onClick={() => sendCode()}
               disabled={cooldown > 0 || sending}
-              className="font-medium text-ink-soft underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:text-ink-soft"
+              className={`font-medium text-ink-soft underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:text-ink-soft ${cooldown > 0 ? "" : "cursor-pointer"}`}
             >
               {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
             </button>
