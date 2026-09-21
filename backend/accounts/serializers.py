@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import PasswordResetCode, User
+from .models import User
 from .validators import educational_email_domain
 
 
@@ -145,17 +145,18 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
     )
 
     def validate_ticket(self, value):
-        record = PasswordResetCode.objects.select_related('user').filter(ticket=value).first()
-        if record is None or not record.ticket_is_usable:
+        from django.core.cache import cache
+        email = cache.get(f'pwd_reset_ticket_{value}')
+        if not email:
             raise serializers.ValidationError(
                 'This reset session has expired. Start again.'
             )
-        self.context['record'] = record
+        self.context['email'] = email
         return value
 
     def validate_password(self, value):
-        record = self.context.get('record')
-        candidate = record.user if record is not None else None
+        email = self.context.get('email')
+        candidate = User.objects.filter(email=email).first() if email else None
         try:
             django_validate_password(value, user=candidate)
         except DjangoValidationError as exc:

@@ -10,7 +10,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .emails import send_password_reset_code
-from .models import PasswordResetCode, User
+from .models import User, generate_token
 from . import throttling
 from .serializers import (
     LoginSerializer,
@@ -152,7 +152,13 @@ class PasswordResetRequestView(APIView):
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
         if user is not None:
-            _record, code = PasswordResetCode.issue_for(user)
+            from django.contrib.auth.hashers import make_password
+            code = generate_code()
+            cache.set(
+                f'pwd_reset_code_{email}', 
+                {'code': make_password(code), 'attempts': 0}, 
+                timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60
+            )
             send_password_reset_code(user, code)
         return Response(body, status=status.HTTP_200_OK)
 
@@ -177,13 +183,20 @@ class PasswordResetVerifyView(APIView):
         if user is None:
             return rejection
 
-        record = PasswordResetCode.objects.filter(user=user, used_at__isnull=True).first()
-        if record is None or not record.is_usable:
+        record = cache.get(f'pwd_reset_code_{email}')
+        if record is None:
             return rejection
 
-        if not record.matches(code):
-            record.record_attempt()
-            left = max(settings.PASSWORD_RESET_MAX_ATTEMPTS - record.attempts, 0)
+        from django.contrib.auth.hashers import check_password
+        if not check_password(code, record['code']):
+            record['attempts'] += 1
+            left = max(settings.PASSWORD_RESET_MAX_ATTEMPTS - record['attempts'], 0)
+            
+            if left == 0:
+                cache.delete(f'pwd_reset_code_{email}')
+            else:
+                cache.set(f'pwd_reset_code_{email}', record, timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60)
+                
             detail = 'That code is not correct.'
             if left:
                 detail = f'{detail} {left} {"try" if left == 1 else "tries"} left.'
@@ -196,8 +209,12 @@ class PasswordResetVerifyView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        cache.delete(f'pwd_reset_code_{email}')
+        ticket = generate_token()
+        cache.set(f'pwd_reset_ticket_{ticket}', email, timeout=settings.PASSWORD_RESET_TICKET_TTL_MINUTES * 60)
+
         return Response({
-            'ticket': record.issue_ticket(),
+            'ticket': ticket,
             'expires_in_minutes': settings.PASSWORD_RESET_TICKET_TTL_MINUTES,
         })
 
@@ -210,12 +227,13 @@ class PasswordResetConfirmView(APIView):
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        record = serializer.context['record']
+        email = serializer.context['email']
+        ticket = serializer.validated_data['ticket']
 
-        user = record.user
+        user = User.objects.get(email=email)
         user.set_password(serializer.validated_data['password'])
         user.save(update_fields=['password'])
-        record.consume()
+        cache.delete(f'pwd_reset_ticket_{ticket}')
 
         return Response({'detail': 'Password updated. Log in with your new password.'})
 

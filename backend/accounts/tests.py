@@ -4,7 +4,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import PasswordResetCode, User
+from .models import User
 
 VALID = {
     'username': 'oscartest',
@@ -346,10 +346,11 @@ class PasswordResetTests(TestCase):
 
     def test_the_code_is_not_stored_in_the_clear(self):
         code = self.issued_code()
-        record = PasswordResetCode.objects.get()
+        record = cache.get(f'pwd_reset_code_{self.user.email}')
 
-        self.assertNotIn(code, record.code_hash)
-        self.assertTrue(record.matches(code))
+        self.assertNotIn(code, record['code'])
+        from django.contrib.auth.hashers import check_password
+        self.assertTrue(check_password(code, record['code']))
 
     def test_correct_code_returns_a_ticket(self):
         code = self.issued_code()
@@ -380,9 +381,7 @@ class PasswordResetTests(TestCase):
 
     def test_expired_code_is_rejected(self):
         code = self.issued_code()
-        record = PasswordResetCode.objects.first()
-        record.expires_at = timezone.now() - timezone.timedelta(minutes=1)
-        record.save(update_fields=['expires_at'])
+        cache.delete(f'pwd_reset_code_{self.user.email}')
 
         self.assertEqual(self.verify(code).status_code, 400)
 
@@ -408,9 +407,7 @@ class PasswordResetTests(TestCase):
 
     def test_expired_ticket_is_rejected(self):
         ticket = self.verify(self.issued_code()).json()['ticket']
-        record = PasswordResetCode.objects.get(ticket=ticket)
-        record.ticket_expires_at = timezone.now() - timezone.timedelta(minutes=1)
-        record.save(update_fields=['ticket_expires_at'])
+        cache.delete(f'pwd_reset_ticket_{ticket}')
 
         self.assertEqual(self.confirm(ticket).status_code, 400)
 
