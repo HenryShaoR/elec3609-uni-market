@@ -91,7 +91,7 @@ export function PasswordField({ value, ...props }: PasswordProps) {
           type="button"
           onClick={() => setRevealed((shown) => !shown)}
           className="text-xs font-medium text-ink-soft underline-offset-2 transition-colors
-            duration-150 hover:text-ink hover:underline"
+            duration-150 hover:text-ink hover:underline cursor-pointer"
         >
           {revealed ? "Hide" : "Show"}
         </button>
