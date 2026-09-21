@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useOutletContext } from "react-router-dom";
 import { Alert } from "../components/Alert";
-import { AppHeader } from "../components/AppHeader";
 import { BackToTop } from "../components/BackToTop";
 import { Button } from "../components/Button";
 import { CategoryFilter } from "../components/CategoryFilter";
@@ -42,8 +41,10 @@ export function Browse() {
   const [params, setParams] = useSearchParams();
   const filterBar = useRef<HTMLDivElement>(null);
 
-  const [user, setUser] = useState<User | null>(null);
-  const [authLoaded, setAuthLoaded] = useState(false);
+  const { user, loaded: authLoaded } = useOutletContext<{
+    user: User | null;
+    loaded: boolean;
+  }>();
   const [categories, setCategories] = useState<Category[]>([]);
   const [meta, setMeta] = useState<CatalogMeta | null>(null);
 
@@ -70,11 +71,6 @@ export function Browse() {
   const current = Number(params.get("page") ?? "1");
 
   useEffect(() => {
-    api
-      .me()
-      .then((body) => setUser(body.user))
-      .catch(() => setUser(null))
-      .finally(() => setAuthLoaded(true));
     api
       .categories()
       .then(setCategories)
@@ -161,9 +157,7 @@ export function Browse() {
   const filtered = CLEARABLE.some((key) => applied[key]);
 
   return (
-    <div className="min-h-dvh bg-paper">
-      <AppHeader user={user} loaded={authLoaded} />
-
+    <>
       <main className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 sm:px-8">
         {authLoaded && user === null && (
           <Alert tone="info">
@@ -340,7 +334,7 @@ export function Browse() {
       </main>
 
       <BackToTop watch={filterBar} />
-    </div>
+    </>
   );
 }
 

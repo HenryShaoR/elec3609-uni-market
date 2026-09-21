@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Alert } from "../components/Alert";
-import { AuthLayout } from "../components/AuthLayout";
+import { AuthLayout } from "../layouts/AuthLayout.tsx";
 import { Button } from "../components/Button";
 import { CodeInput } from "../components/CodeInput";
 import { Field } from "../components/Field";

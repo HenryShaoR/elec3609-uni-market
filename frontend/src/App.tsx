@@ -7,6 +7,7 @@ import { ProductDetail } from "./pages/ProductDetail";
 import { Register } from "./pages/Register";
 import { ResetPassword } from "./pages/ResetPassword";
 import { VerifyEmail } from "./pages/VerifyEmail";
+import { Layout } from "./layouts/Layout.tsx";
 
 export default function App() {
   return (
@@ -18,8 +19,10 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/products" element={<Browse />} />
-        <Route path="/products/:id" element={<ProductDetail />} />
+        <Route element={<Layout />}>
+          <Route path="/products" element={<Browse />} />
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

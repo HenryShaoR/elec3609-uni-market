@@ -1,27 +1,11 @@
 import { Link, useParams } from "react-router-dom";
-import { AppHeader } from "../components/AppHeader";
 import { Button } from "../components/Button";
-import { useEffect, useState } from "react";
-import { api } from "../lib/api";
-import type { User } from "../lib/api";
 
 export function ProductDetail() {
   const { id } = useParams();
-  const [user, setUser] = useState<User | null>(null);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    api
-      .me()
-      .then((body) => setUser(body.user))
-      .catch(() => setUser(null))
-      .finally(() => setLoaded(true));
-  }, []);
 
   return (
-    <div className="min-h-dvh bg-paper">
-      <AppHeader user={user} loaded={loaded} />
-
+    <>
       <main className="mx-auto flex max-w-3xl flex-col items-center px-5 py-20 text-center sm:px-8">
         <span
           aria-hidden
@@ -56,6 +40,6 @@ export function ProductDetail() {
           </Link>
         </div>
       </main>
-    </div>
+    </>
   );
 }

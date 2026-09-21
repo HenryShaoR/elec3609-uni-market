@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Logo } from "./Logo";
+import { Logo } from "../components/Logo.tsx";
 
 const POINTS = [
   "Verified students only — every account is tied to a university address.",
