@@ -35,7 +35,7 @@ async function csrfToken() {
   if (!token && !csrfPrimed) {
     csrfPrimed = true;
     await fetch(`${API_URL}/api/auth/csrf/`, {
-      credentials: "same-origin",
+      credentials: "include",
     }).catch(() => undefined);
     token = readCookie("csrftoken");
   }
@@ -54,7 +54,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
-      credentials: "same-origin",
+      credentials: "include",
       ...init,
       headers: { ...headers, ...(init?.headers as Record<string, string>) },
     });
