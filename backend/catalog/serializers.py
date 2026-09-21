@@ -1,7 +1,10 @@
 from django.conf import settings
 from rest_framework import serializers
 
-from .models import Category, Product, ProductImage, Tag
+from accounts.models import Rating
+from orders.models import Order
+
+from .models import Category, Product, ProductImage, SavedProduct, Tag
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -51,6 +54,21 @@ class SellerSerializer(serializers.Serializer):
     display_name = serializers.CharField()
 
 
+class SellerDetailSerializer(SellerSerializer):
+    sold_count = serializers.SerializerMethodField()
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+
+    def get_sold_count(self, seller):
+        return seller.listings.filter(status=Product.Status.SOLD).count()
+
+    def get_rating_average(self, seller):
+        return Rating.summary_for(seller)['average']
+
+    def get_rating_count(self, seller):
+        return Rating.summary_for(seller)['count']
+
+
 class ProductListSerializer(serializers.ModelSerializer):
     seller = SellerSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
@@ -73,7 +91,7 @@ class ProductListSerializer(serializers.ModelSerializer):
 
 
 class ProductSerializer(serializers.ModelSerializer):
-    seller = SellerSerializer(read_only=True)
+    seller = SellerDetailSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
     category_id = serializers.PrimaryKeyRelatedField(
         queryset=Category.objects.all(), source='category', write_only=True
@@ -85,6 +103,8 @@ class ProductSerializer(serializers.ModelSerializer):
     )
     images = ProductImageSerializer(many=True, read_only=True)
     is_mine = serializers.SerializerMethodField()
+    is_saved = serializers.SerializerMethodField()
+    my_order = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -92,7 +112,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'price', 'condition', 'status',
             'category', 'category_id', 'tags', 'tag_ids', 'images',
             'allows_pickup', 'allows_delivery', 'delivery_fee',
-            'seller', 'is_mine', 'created_at', 'updated_at',
+            'seller', 'is_mine', 'is_saved', 'my_order', 'created_at', 'updated_at',
         ]
         read_only_fields = ['seller', 'created_at', 'updated_at']
 
@@ -100,6 +120,34 @@ class ProductSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         user = getattr(request, 'user', None)
         return bool(user and user.is_authenticated and product.seller_id == user.id)
+
+    def get_is_saved(self, product):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user is None or not user.is_authenticated:
+            return False
+        return SavedProduct.objects.filter(user=user, product=product).exists()
+
+    def get_my_order(self, product):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user is None or not user.is_authenticated:
+            return None
+        order = (
+            Order.objects.filter(
+                product=product, buyer=user, status=Order.Status.PENDING
+            )
+            .order_by('-created_at')
+            .first()
+        )
+        if order is None:
+            return None
+        return {
+            'number': order.number,
+            'status': order.status,
+            'expires_at': order.expires_at,
+            'seconds_remaining': order.seconds_remaining,
+        }
 
     def validate_price(self, value):
         if value < 0:
@@ -150,3 +198,23 @@ class ProductSerializer(serializers.ModelSerializer):
         if tags is not None:
             instance.tags.set(tags)
         return instance
+
+
+class SavedProductSerializer(serializers.ModelSerializer):
+    product = ProductListSerializer(read_only=True)
+
+    class Meta:
+        model = SavedProduct
+        fields = ['id', 'product', 'created_at']
+
+
+class SaveProductSerializer(serializers.Serializer):
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(), source='product'
+    )
+
+
+class BulkUnsaveSerializer(serializers.Serializer):
+    product_ids = serializers.ListField(
+        child=serializers.IntegerField(), allow_empty=False, max_length=100
+    )

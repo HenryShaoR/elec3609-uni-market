@@ -5,6 +5,12 @@ import { Login } from "./pages/Login";
 import { Browse } from "./pages/Browse";
 import { ProductDetail } from "./pages/ProductDetail";
 import { Register } from "./pages/Register";
+import { Saved } from "./pages/Saved";
+import { Notifications } from "./pages/Notifications";
+import { Profile } from "./pages/Profile";
+import { EditListing } from "./pages/EditListing";
+import { Orders } from "./pages/Orders";
+import { OrderDetail } from "./pages/OrderDetail";
 import { ResetPassword } from "./pages/ResetPassword";
 import { VerifyEmail } from "./pages/VerifyEmail";
 import { AuthLayout } from "./layouts/AuthLayout";
@@ -25,6 +31,12 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/products" element={<Browse />} />
           <Route path="/products/:id" element={<ProductDetail />} />
+          <Route path="/products/:id/edit" element={<EditListing />} />
+          <Route path="/saved" element={<Saved />} />
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/orders" element={<Orders />} />
+          <Route path="/orders/:number" element={<OrderDetail />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -158,6 +158,93 @@ export interface ProductSummary {
   created_at: string;
 }
 
+export interface ProductImage {
+  id: number;
+  image: string;
+  position: number;
+}
+
+export interface Product {
+  id: number;
+  title: string;
+  description: string;
+  price: string;
+  condition: string;
+  status: string;
+  category: Category;
+  tags: Tag[];
+  images: ProductImage[];
+  allows_pickup: boolean;
+  allows_delivery: boolean;
+  delivery_fee: string | null;
+  seller: {
+    id: number;
+    username: string;
+    display_name: string;
+    sold_count: number;
+    rating_average: number | null;
+    rating_count: number;
+  };
+  is_mine: boolean;
+  is_saved: boolean;
+  my_order: {
+    number: string;
+    status: string;
+    expires_at: string;
+    seconds_remaining: number;
+  } | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedEntry {
+  id: number;
+  product: ProductSummary;
+  created_at: string;
+}
+
+export interface Notification {
+  id: number;
+  kind: string;
+  title: string;
+  body: string;
+  product_id: number | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export type OrderRole = "buyer" | "seller";
+
+export interface Party {
+  id: number;
+  username: string;
+  display_name: string;
+}
+
+export interface Order {
+  id: number;
+  number: string;
+  status: string;
+  status_label: string;
+  product: ProductSummary;
+  buyer: Party;
+  seller: Party;
+  price: string;
+  delivery_fee: string | null;
+  total: string;
+  created_at: string;
+  expires_at: string;
+  closed_at: string | null;
+  seconds_remaining: number;
+  role: OrderRole;
+}
+
+export interface OrderCounts {
+  buyer: number;
+  seller: number;
+  count: number;
+}
+
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -258,6 +345,70 @@ export const api = {
     );
     return request<Page<ProductSummary>>(`/api/products/?${query}`, { signal });
   },
+
+  product: (id: string | number, signal?: AbortSignal) =>
+    request<Product>(`/api/products/${id}/`, { signal }),
+
+  updateProduct: (id: string | number, patch: Partial<Product>) =>
+    request<Product>(`/api/products/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+
+  deleteProduct: (id: string | number) =>
+    request<null>(`/api/products/${id}/`, { method: "DELETE" }),
+
+  notifications: () => request<Notification[]>("/api/auth/notifications/"),
+
+  unreadCount: () =>
+    request<{ count: number }>("/api/auth/notifications/unread-count/"),
+
+  markNotificationsRead: () =>
+    request<{ detail: string }>("/api/auth/notifications/", { method: "POST" }),
+
+  markNotificationRead: (id: number) =>
+    request<Notification>(`/api/auth/notifications/${id}/read/`, {
+      method: "POST",
+    }),
+
+  saved: () => request<SavedEntry[]>("/api/saved/"),
+
+  savedCount: () => request<{ count: number }>("/api/saved/count/"),
+
+  saveProduct: (productId: number) =>
+    request<SavedEntry>("/api/saved/", {
+      method: "POST",
+      body: JSON.stringify({ product_id: productId }),
+    }),
+
+  unsaveProduct: (productId: number) =>
+    request<null>(`/api/saved/${productId}/`, { method: "DELETE" }),
+
+  bulkUnsave: (productIds: number[]) =>
+    request<{ removed: number; count: number }>("/api/saved/bulk-remove/", {
+      method: "POST",
+      body: JSON.stringify({ product_ids: productIds }),
+    }),
+
+  orders: (role?: OrderRole, signal?: AbortSignal) =>
+    request<Order[]>(`/api/orders/${role ? `?role=${role}` : ""}`, { signal }),
+
+  order: (number: string, signal?: AbortSignal) =>
+    request<Order>(`/api/orders/${number}/`, { signal }),
+
+  reserveProduct: (productId: number) =>
+    request<Order>("/api/orders/", {
+      method: "POST",
+      body: JSON.stringify({ product_id: productId }),
+    }),
+
+  payOrder: (number: string) =>
+    request<Order>(`/api/orders/${number}/pay/`, { method: "POST" }),
+
+  cancelOrder: (number: string) =>
+    request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),
+
+  openOrderCount: () => request<OrderCounts>("/api/orders/open-count/"),
 
   categories: () => request<Category[]>("/api/categories/"),
 

@@ -1,19 +1,21 @@
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
+from django.utils import timezone
 from django.db.models import Q
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .emails import send_password_reset_code, send_verification_email
-from .models import EmailVerificationToken, PasswordResetCode, User
+from .models import EmailVerificationToken, Notification, PasswordResetCode, User
 from . import throttling
 from .serializers import (
     LoginSerializer,
+    NotificationSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     PasswordResetVerifySerializer,
@@ -310,4 +312,42 @@ class PasswordPolicyView(APIView):
                 {'code': 'digit', 'label': 'at least one number'},
                 {'code': 'special', 'label': 'at least one special character'},
             ],
+        })
+
+
+class NotificationListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        rows = Notification.objects.filter(user=request.user)[:50]
+        return Response(NotificationSerializer(rows, many=True).data)
+
+    def post(self, request):
+        Notification.objects.filter(user=request.user, read_at__isnull=True).update(
+            read_at=timezone.now()
+        )
+        return Response({'detail': 'All notifications marked as read.'})
+
+
+class NotificationReadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        notification = Notification.objects.filter(user=request.user, pk=pk).first()
+        if notification is None:
+            return Response(
+                {'detail': 'No such notification.'}, status=status.HTTP_404_NOT_FOUND
+            )
+        notification.mark_read()
+        return Response(NotificationSerializer(notification).data)
+
+
+class NotificationUnreadCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({
+            'count': Notification.objects.filter(
+                user=request.user, read_at__isnull=True
+            ).count()
         })

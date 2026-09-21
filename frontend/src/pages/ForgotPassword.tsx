@@ -7,10 +7,13 @@ import { CodeInput } from "../components/CodeInput";
 import { Field } from "../components/Field";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors } from "../lib/api";
+import { useDocumentTitle } from "../lib/navigation";
 
 const RESEND_COOLDOWN = 45;
 
 export function ForgotPassword() {
+  useDocumentTitle("Forgot password");
+
   const navigate = useNavigate();
 
   const [stage, setStage] = useState<"email" | "code">("email");

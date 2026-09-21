@@ -2,6 +2,8 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db.models import Avg
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
@@ -156,3 +158,90 @@ class PasswordResetCode(models.Model):
         code = generate_code()
         record = cls.objects.create(user=user, code_hash=make_password(code))
         return record, code
+
+
+class Rating(models.Model):
+    subject = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='ratings_received',
+    )
+    rater = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='ratings_given',
+    )
+    score = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    comment = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['subject', 'rater'], name='one_rating_per_pair'
+            ),
+            models.CheckConstraint(
+                condition=models.Q(score__gte=1) & models.Q(score__lte=5),
+                name='rating_score_between_1_and_5',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(subject=models.F('rater')),
+                name='cannot_rate_yourself',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.subject.username} <- {self.score}'
+
+    @staticmethod
+    def summary_for(user):
+        result = Rating.objects.filter(subject=user).aggregate(
+            average=Avg('score'), total=models.Count('id')
+        )
+        average = result['average']
+        return {
+            'average': round(average, 1) if average is not None else None,
+            'count': result['total'],
+        }
+
+
+class Notification(models.Model):
+    class Kind(models.TextChoices):
+        SAVED_RESERVED = 'saved_reserved', 'Saved item reserved'
+        SAVED_SOLD = 'saved_sold', 'Saved item sold'
+        ORDER_PLACED = 'order_placed', 'Listing reserved'
+        ORDER_PAID = 'order_paid', 'Order paid'
+        ORDER_CANCELLED = 'order_cancelled', 'Reservation cancelled'
+        ORDER_EXPIRED = 'order_expired', 'Reservation expired'
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications'
+    )
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    title = models.CharField(max_length=140)
+    body = models.CharField(max_length=300, blank=True)
+    product = models.ForeignKey(
+        'catalog.Product', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='notifications',
+    )
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['user', 'read_at'])]
+
+    def __str__(self):
+        return f'{self.user.username}: {self.title}'
+
+    @property
+    def is_read(self):
+        return self.read_at is not None
+
+    def mark_read(self):
+        if self.read_at is None:
+            self.read_at = timezone.now()
+            self.save(update_fields=['read_at'])

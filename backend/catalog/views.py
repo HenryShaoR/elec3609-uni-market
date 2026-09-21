@@ -3,13 +3,18 @@ from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from django.db.models import Max, Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Category, Product, ProductImage, Tag
+from orders.models import Order
+
+from .models import Category, Product, ProductImage, SavedProduct, Tag
 from .permissions import CanListProducts, IsSellerOrReadOnly
 from .serializers import (
+    BulkUnsaveSerializer,
     CategorySerializer,
+    SaveProductSerializer,
+    SavedProductSerializer,
     ProductImageSerializer,
     ProductListSerializer,
     ProductSerializer,
@@ -47,6 +52,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         return ProductSerializer
 
     def get_queryset(self):
+        Order.objects.release_expired()
         products = (
             Product.objects.select_related('seller', 'category')
             .prefetch_related('tags', 'images')
@@ -77,8 +83,7 @@ class ProductViewSet(viewsets.ModelViewSet):
             products = products.filter(tags__slug=tag)
 
         state = params.get('status', '').strip()
-        if state:
-            products = products.filter(status=state)
+        products = products.filter(status=state or Product.Status.AVAILABLE)
 
         for name, lookup in (('min_price', 'price__gte'), ('max_price', 'price__lte')):
             raw = params.get(name, '').strip()
@@ -138,3 +143,46 @@ class ProductViewSet(viewsets.ModelViewSet):
         return Response(
             ProductImageSerializer(image).data, status=status.HTTP_201_CREATED
         )
+
+
+class SavedProductViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = SavedProductSerializer
+    lookup_field = 'product_id'
+    lookup_url_kwarg = 'product_id'
+    pagination_class = None
+
+    def get_queryset(self):
+        return (
+            SavedProduct.objects.filter(user=self.request.user)
+            .select_related('product__seller', 'product__category')
+            .prefetch_related('product__images')
+        )
+
+    def create(self, request, *args, **kwargs):
+        serializer = SaveProductSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        product = serializer.validated_data['product']
+
+        entry, created = SavedProduct.objects.get_or_create(
+            user=request.user, product=product
+        )
+        return Response(
+            SavedProductSerializer(entry, context={'request': request}).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    @action(detail=False, methods=['get'])
+    def count(self, request):
+        return Response({'count': self.get_queryset().count()})
+
+    @action(detail=False, methods=['post'], url_path='bulk-remove')
+    def bulk_remove(self, request):
+        serializer = BulkUnsaveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        removed, _ = SavedProduct.objects.filter(
+            user=request.user, product_id__in=serializer.validated_data['product_ids']
+        ).delete()
+
+        return Response({'removed': removed, 'count': self.get_queryset().count()})

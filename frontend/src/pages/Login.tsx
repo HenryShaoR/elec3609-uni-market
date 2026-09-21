@@ -6,10 +6,14 @@ import { Button } from "../components/Button";
 import { Field, PasswordField } from "../components/Field";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors } from "../lib/api";
+import { safeNext, useDocumentTitle } from "../lib/navigation";
 
 export function Login() {
+  useDocumentTitle("Log in");
+
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const next = safeNext(params.get("next"));
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +38,8 @@ export function Login() {
         password,
       });
       navigate(
-        user.is_email_verified ? "/products" : "/products?unverified=1",
+        next ??
+          (user.is_email_verified ? "/products" : "/products?unverified=1"),
         {
           replace: true,
         },
