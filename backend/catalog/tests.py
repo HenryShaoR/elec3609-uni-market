@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from accounts.models import User
+from accounts.models import Rating, User
 from .models import Category, Product, ProductImage, Tag
 
 
@@ -378,3 +378,50 @@ class ProductImageUploadTests(TestCase):
 
         self.assertEqual(len(body['images']), 1)
         self.assertTrue(ProductImage.objects.get().image.name.startswith('products/'))
+
+
+class SellerSummaryTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('seller')
+        self.buyer = make_user('buyer')
+        self.category = category('Textbooks')
+        self.product = Product.objects.create(
+            seller=self.seller, category=self.category, title='Book',
+            description='Clean copy', price=Decimal('20.00'), condition='good',
+        )
+        self.url = reverse('catalog:product-detail', args=[self.product.pk])
+
+    def seller_block(self):
+        return self.client.get(self.url).json()['seller']
+
+    def test_a_new_seller_has_no_sales_and_no_ratings(self):
+        block = self.seller_block()
+
+        self.assertEqual(block['sold_count'], 0)
+        self.assertIsNone(block['rating_average'])
+        self.assertEqual(block['rating_count'], 0)
+
+    def test_sold_count_only_counts_sold_listings(self):
+        Product.objects.create(
+            seller=self.seller, category=self.category, title='Sold one',
+            description='Gone', price=Decimal('5.00'), condition='good', status='sold',
+        )
+        Product.objects.create(
+            seller=self.seller, category=self.category, title='Reserved one',
+            description='Held', price=Decimal('5.00'), condition='good', status='reserved',
+        )
+
+        self.assertEqual(self.seller_block()['sold_count'], 1)
+
+    def test_rating_average_and_count_are_exposed(self):
+        Rating.objects.create(subject=self.seller, rater=self.buyer, score=4)
+
+        block = self.seller_block()
+
+        self.assertEqual(block['rating_average'], 4.0)
+        self.assertEqual(block['rating_count'], 1)
+
+    def test_the_list_endpoint_stays_lightweight(self):
+        body = self.client.get(reverse('catalog:product-list')).json()
+
+        self.assertNotIn('rating_average', body['results'][0]['seller'])

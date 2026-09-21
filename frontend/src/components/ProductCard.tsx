@@ -1,26 +1,10 @@
 import { Link } from 'react-router-dom'
 import { CategoryChip } from './CategoryChip'
+import { CONDITION_LABELS, STATUS_STYLES, formatMoney } from '../lib/product'
 import type { ProductSummary } from '../lib/api'
 
-const STATUS_STYLES: Record<string, string> = {
-  available: 'border-brand text-brand-dark',
-  reserved: 'border-dashed border-ink-faint text-ink-soft',
-  sold: 'border-ink-faint bg-ink-faint/15 text-ink-soft',
-}
-
-const CONDITION_LABELS: Record<string, string> = {
-  new: 'New',
-  like_new: 'Like new',
-  good: 'Good',
-  fair: 'Fair',
-}
-
 export function ProductCard({ product, index }: { product: ProductSummary; index: number }) {
-  const money = new Intl.NumberFormat('en-AU', {
-    style: 'currency',
-    currency: 'AUD',
-    minimumFractionDigits: 0,
-  }).format(Number(product.price))
+  const money = formatMoney(product.price)
 
   return (
     <article

@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { EditListing } from './pages/EditListing'
 import { ForgotPassword } from './pages/ForgotPassword'
 import { Landing } from './pages/Landing'
 import { Login } from './pages/Login'
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/products" element={<Browse />} />
         <Route path="/products/:id" element={<ProductDetail />} />
+        <Route path="/products/:id/edit" element={<EditListing />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

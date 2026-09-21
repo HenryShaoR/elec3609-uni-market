@@ -1,10 +1,12 @@
 from django.core import mail
+from django.db import transaction
+from django.db.utils import IntegrityError
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import EmailVerificationToken, PasswordResetCode, User
+from .models import EmailVerificationToken, PasswordResetCode, Rating, User
 
 VALID = {
     'username': 'oscartest',
@@ -523,3 +525,54 @@ class PasswordResetTests(TestCase):
         self.confirm(ticket)
 
         self.assertIsNone(self.client.get(reverse('accounts:me')).json()['user'])
+
+
+class RatingTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username='seller', email='seller@sydney.edu.au', password='Market!2026'
+        )
+        self.raters = [
+            User.objects.create_user(
+                username=f'rater{index}',
+                email=f'rater{index}@sydney.edu.au',
+                password='Market!2026',
+            )
+            for index in range(3)
+        ]
+
+    def test_summary_is_empty_without_ratings(self):
+        self.assertEqual(
+            Rating.summary_for(self.seller), {'average': None, 'count': 0}
+        )
+
+    def test_average_is_the_arithmetic_mean(self):
+        for rater, score in zip(self.raters, [5, 4, 3]):
+            Rating.objects.create(subject=self.seller, rater=rater, score=score)
+
+        self.assertEqual(Rating.summary_for(self.seller), {'average': 4.0, 'count': 3})
+
+    def test_average_is_rounded_to_one_decimal(self):
+        for rater, score in zip(self.raters, [5, 5, 4]):
+            Rating.objects.create(subject=self.seller, rater=rater, score=score)
+
+        self.assertEqual(Rating.summary_for(self.seller)['average'], 4.7)
+
+    def test_a_rater_cannot_rate_the_same_person_twice(self):
+        Rating.objects.create(subject=self.seller, rater=self.raters[0], score=5)
+
+        with self.assertRaises(IntegrityError):
+            Rating.objects.create(subject=self.seller, rater=self.raters[0], score=1)
+
+    def test_scores_outside_one_to_five_are_rejected(self):
+        for bad in [0, 6]:
+            with self.subTest(score=bad):
+                with transaction.atomic():
+                    with self.assertRaises(IntegrityError):
+                        Rating.objects.create(
+                            subject=self.seller, rater=self.raters[0], score=bad
+                        )
+
+    def test_nobody_can_rate_themselves(self):
+        with self.assertRaises(IntegrityError):
+            Rating.objects.create(subject=self.seller, rater=self.seller, score=5)

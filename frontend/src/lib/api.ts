@@ -142,6 +142,38 @@ export interface ProductSummary {
   created_at: string
 }
 
+export interface ProductImage {
+  id: number
+  image: string
+  position: number
+}
+
+export interface Product {
+  id: number
+  title: string
+  description: string
+  price: string
+  condition: string
+  status: string
+  category: Category
+  tags: Tag[]
+  images: ProductImage[]
+  allows_pickup: boolean
+  allows_delivery: boolean
+  delivery_fee: string | null
+  seller: {
+    id: number
+    username: string
+    display_name: string
+    sold_count: number
+    rating_average: number | null
+    rating_count: number
+  }
+  is_mine: boolean
+  created_at: string
+  updated_at: string
+}
+
 export interface Page<T> {
   count: number
   next: string | null
@@ -238,6 +270,18 @@ export const api = {
     )
     return request<Page<ProductSummary>>(`/api/products/?${query}`, { signal })
   },
+
+  product: (id: string | number, signal?: AbortSignal) =>
+    request<Product>(`/api/products/${id}/`, { signal }),
+
+  updateProduct: (id: string | number, patch: Partial<Product>) =>
+    request<Product>(`/api/products/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  deleteProduct: (id: string | number) =>
+    request<null>(`/api/products/${id}/`, { method: 'DELETE' }),
 
   categories: () => request<Category[]>('/api/categories/'),
 

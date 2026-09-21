@@ -1,6 +1,8 @@
 from django.conf import settings
 from rest_framework import serializers
 
+from accounts.models import Rating
+
 from .models import Category, Product, ProductImage, Tag
 
 
@@ -51,6 +53,21 @@ class SellerSerializer(serializers.Serializer):
     display_name = serializers.CharField()
 
 
+class SellerDetailSerializer(SellerSerializer):
+    sold_count = serializers.SerializerMethodField()
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+
+    def get_sold_count(self, seller):
+        return seller.listings.filter(status=Product.Status.SOLD).count()
+
+    def get_rating_average(self, seller):
+        return Rating.summary_for(seller)['average']
+
+    def get_rating_count(self, seller):
+        return Rating.summary_for(seller)['count']
+
+
 class ProductListSerializer(serializers.ModelSerializer):
     seller = SellerSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
@@ -73,7 +90,7 @@ class ProductListSerializer(serializers.ModelSerializer):
 
 
 class ProductSerializer(serializers.ModelSerializer):
-    seller = SellerSerializer(read_only=True)
+    seller = SellerDetailSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
     category_id = serializers.PrimaryKeyRelatedField(
         queryset=Category.objects.all(), source='category', write_only=True

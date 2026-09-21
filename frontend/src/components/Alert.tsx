@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type Tone = 'error' | 'success' | 'info'
+type Tone = 'error' | 'success' | 'info' | 'pending'
 
 const tones: Record<Tone, { wrap: string; tag: string; label: string }> = {
   error: {
@@ -17,6 +17,11 @@ const tones: Record<Tone, { wrap: string; tag: string; label: string }> = {
     wrap: 'border-line bg-surface text-ink',
     tag: 'bg-ink-soft text-surface',
     label: 'Info',
+  },
+  pending: {
+    wrap: 'border-dashed border-line-strong bg-paper text-ink-soft',
+    tag: 'bg-ink-faint text-surface',
+    label: 'Coming later',
   },
 }
 
