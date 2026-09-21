@@ -14,7 +14,6 @@ VALID = {
 }
 
 
-@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'])
 class RegistrationTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -92,8 +91,8 @@ class RegistrationTests(TestCase):
         self.post(email='OscarTest@Sydney.Edu.Au')
         self.assertEqual(User.objects.get().email, 'oscartest@sydney.edu.au')
 
-    def test_accepts_any_subdomain_of_the_allowed_suffix(self):
-        for address in ['a@uni.sydney.edu.au', 'b@student.uts.edu.au', 'c@edu.au']:
+    def test_accepts_valid_edu_domains(self):
+        for address in ['a@uni.sydney.edu.au', 'b@mit.edu', 'c@oxford.edu.uk']:
             with self.subTest(address=address):
                 cache.clear()
                 User.objects.all().delete()
@@ -101,7 +100,7 @@ class RegistrationTests(TestCase):
                 self.assertEqual(response.status_code, 201, response.json())
 
     def test_rejects_a_domain_that_merely_ends_in_the_same_letters(self):
-        for address in ['a@notedu.au', 'b@fakeedu.au', 'c@edu.au.evil.com']:
+        for address in ['a@notedu.au', 'b@fakeedu.au', 'c@edu.au.evil.com', 'd@edu.com']:
             with self.subTest(address=address):
                 cache.clear()
                 response = self.post(email=address)
@@ -109,7 +108,6 @@ class RegistrationTests(TestCase):
                 self.assertIn('educational', response.json()['email'][0])
 
 
-@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'])
 class VerificationTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -166,7 +164,6 @@ class VerificationTests(TestCase):
         self.assertEqual(self.post(replacement.token).status_code, 200)
 
 
-@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'])
 class ResendVerificationTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -203,7 +200,6 @@ class ResendVerificationTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
 
-@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'])
 class AvailabilityTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -234,7 +230,7 @@ class AvailabilityTests(TestCase):
         self.assertEqual(self.client.get(self.url).json(), {})
 
 
-@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'], LOGIN_MAX_ATTEMPTS=3)
+@override_settings(LOGIN_MAX_ATTEMPTS=3)
 class LoginTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -326,7 +322,6 @@ class LoginTests(TestCase):
         self.assertNotIn('_auth_user_id', self.client.session)
 
 
-@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'])
 class SessionTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -369,7 +364,7 @@ class SessionTests(TestCase):
         self.assertIn('csrftoken', response.cookies)
 
 
-@override_settings(ALLOWED_EMAIL_SUFFIXES=['edu.au'], PASSWORD_RESET_MAX_ATTEMPTS=3)
+@override_settings(PASSWORD_RESET_MAX_ATTEMPTS=3)
 class PasswordResetTests(TestCase):
     def setUp(self):
         cache.clear()

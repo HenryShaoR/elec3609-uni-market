@@ -194,8 +194,6 @@ MAILERS = {
 
 AUTH_USER_MODEL = 'accounts.User'
 
-ALLOWED_EMAIL_SUFFIXES = env.list('ALLOWED_EMAIL_SUFFIXES', default=['edu.au'])
-
 EMAIL_VERIFICATION_TTL_HOURS = env.int('EMAIL_VERIFICATION_TTL_HOURS', default=24)
 
 DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='UniMarket <no-reply@unimarket.local>')

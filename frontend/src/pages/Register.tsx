@@ -38,7 +38,6 @@ export function Register() {
   const [result, setResult] = useState<RegisterResponse | null>(null);
 
   const [minLength, setMinLength] = useState(DEFAULT_MIN_LENGTH);
-  const [suffixes, setSuffixes] = useState<string[]>([]);
   const [check, setCheck] = useState<UsernameCheck | null>(null);
 
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -51,7 +50,6 @@ export function Register() {
       .then((policy) => {
         if (!live) return;
         setMinLength(policy.min_length);
-        setSuffixes(policy.allowed_email_suffixes);
       })
       .catch(() => undefined);
     return () => {
@@ -143,8 +141,6 @@ export function Register() {
     return <RegistrationSuccess result={result} />;
   }
 
-  const suffixHint = suffixes.length ? suffixes.join(" or ") : "edu.au";
-
   return (
     <>
       <header className="mb-7">
@@ -200,14 +196,14 @@ export function Register() {
           type="email"
           inputMode="email"
           autoComplete="email"
-          placeholder="example@uni.example.edu.au"
+          placeholder="example@uni.example.edu"
           value={form.email}
           onChange={update("email")}
           errors={errors.email}
           hint={
             <>
-              Must be a university address ending in{" "}
-              <b className="font-medium text-ink">{suffixHint}</b>. We send a
+              Must be a university address ending with{" "}
+              <b className="font-medium text-ink">.edu</b>. We send a
               verification link there.
             </>
           }

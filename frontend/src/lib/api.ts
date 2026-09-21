@@ -193,7 +193,6 @@ export interface AvailabilityResponse {
 
 export interface PasswordPolicy {
   min_length: number;
-  allowed_email_suffixes: string[];
   rules: { code: string; label: string }[];
 }
 

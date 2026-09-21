@@ -301,7 +301,6 @@ class PasswordPolicyView(APIView):
     def get(self, request):
         return Response({
             'min_length': settings.PASSWORD_MIN_LENGTH,
-            'allowed_email_suffixes': settings.ALLOWED_EMAIL_SUFFIXES,
             'rules': [
                 {'code': 'length',
                  'label': f'at least {settings.PASSWORD_MIN_LENGTH} characters'},

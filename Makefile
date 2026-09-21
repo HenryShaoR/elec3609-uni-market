@@ -29,10 +29,10 @@ build: .npm-installed
 
 test-backend: | services
 	@if [ -f "./backend/venv/bin/python" ]; then \
-		./backend/venv/bin/python backend/manage.py test; \
+		./backend/venv/bin/python backend/manage.py test --noinput; \
 	else \
-		docker compose -f backend/docker-compose.yml run --rm --no-deps backend \
-			python manage.py test; \
+		docker compose -f backend/docker-compose.yml run --rm --no-deps -e DB_HOST=db backend \
+			python manage.py test --noinput; \
 	fi
 
 test: lint build test-backend
