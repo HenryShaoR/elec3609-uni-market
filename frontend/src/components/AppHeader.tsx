@@ -12,12 +12,13 @@ interface Props {
 
 export function AppHeader({ user, loaded }: Props) {
   const navigate = useNavigate()
-  const { saved, unread, setSaved, setUnread } = useBadges()
+  const { saved, unread, orders, setSaved, setUnread, setOrders } = useBadges()
 
   async function signOut() {
     await api.logout().catch(() => undefined)
     setSaved(0)
     setUnread(0)
+    setOrders(0)
     navigate('/login', { replace: true })
   }
 
@@ -46,6 +47,18 @@ export function AppHeader({ user, loaded }: Props) {
               >
                 {user.display_name || user.username}
               </Link>
+
+              <IconLink
+                to="/orders"
+                label="Orders"
+                count={orders}
+                tone="bg-warn"
+                hover="hover:text-warn"
+              >
+                <path d="M7 3h10v18l-2-1.4-1.5 1.4L12 19.6 10.5 21 9 19.6 7 21z" />
+                <path d="M10 8.5h4" />
+                <path d="M10 12.5h4" />
+              </IconLink>
 
               <IconLink
                 to="/notifications"

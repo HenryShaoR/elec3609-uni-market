@@ -6,6 +6,8 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from orders.models import Order
+
 from .models import Category, Product, ProductImage, SavedProduct, Tag
 from .permissions import CanListProducts, IsSellerOrReadOnly
 from .serializers import (
@@ -50,6 +52,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         return ProductSerializer
 
     def get_queryset(self):
+        Order.objects.release_expired()
         products = (
             Product.objects.select_related('seller', 'category')
             .prefetch_related('tags', 'images')

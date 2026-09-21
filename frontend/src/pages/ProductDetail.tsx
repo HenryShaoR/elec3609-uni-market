@@ -346,7 +346,7 @@ export function ProductDetail() {
               </div>
             </section>
           ) : (
-            <BuyerActions status={product.status} guest={guest} />
+            <BuyerActions product={product} guest={guest} user={user} />
           )}
         </div>
       </div>
@@ -354,26 +354,90 @@ export function ProductDetail() {
   )
 }
 
-function BuyerActions({ status, guest }: { status: string; guest: boolean }) {
+function BuyerActions({
+  product,
+  guest,
+  user,
+}: {
+  product: Product
+  guest: boolean
+  user: User | null
+}) {
+  const navigate = useNavigate()
+  const { refresh: refreshBadges } = useBadges()
   const back = loginPath(window.location.pathname)
+
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const status = product.status
+  const available = status === 'available'
+  const canTrade = user !== null && user.can_trade
+  const holding = product.my_order
+
+  async function reserve() {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const order = await api.reserveProduct(product.id)
+      refreshBadges()
+      navigate(`/orders/${order.number}`, { state: { justCreated: true } })
+    } catch (error) {
+      setProblem(
+        error instanceof ApiError ? error.message : 'Could not reserve this listing.',
+      )
+      setBusy(false)
+    }
+  }
 
   return (
     <section className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2">
-        <Action guest={guest} to={back} primary>
-          Buy / Reserve
-        </Action>
+        {guest ? (
+          <Action guest to={back} primary>
+            Reserve &amp; pay
+          </Action>
+        ) : holding ? (
+          <Link to={`/orders/${holding.number}`}>
+            <Button full className="whitespace-nowrap">
+              Proceed to payment
+            </Button>
+          </Link>
+        ) : (
+          <Button
+            full
+            loading={busy}
+            disabled={!available || !canTrade}
+            onClick={reserve}
+            title={
+              !available
+                ? 'This listing is not available right now.'
+                : canTrade
+                  ? undefined
+                  : 'Verify your student email first.'
+            }
+            className="whitespace-nowrap"
+          >
+            Reserve &amp; pay
+          </Button>
+        )}
         <Action guest={guest} to={back}>
           Contact seller
         </Action>
       </div>
 
-      {status === 'reserved' && (
-        <Alert tone="info">
-          This listing is reserved, so it cannot be bought right now. It stays visible and any
-          saved copies update automatically.
-        </Alert>
-      )}
+      {problem && <Alert tone="error">{problem}</Alert>}
+
+      {status === 'reserved' &&
+        (holding ? (
+          <Alert tone="success">
+            You reserved this item. Finish the payment to complete the order.
+          </Alert>
+        ) : (
+          <Alert tone="info">
+            This listing is locked while another buyer completes their payment.
+          </Alert>
+        ))}
       {status === 'sold' && (
         <Alert tone="info">
           This item has been sold. Every buyer action except reporting is disabled.
@@ -382,7 +446,7 @@ function BuyerActions({ status, guest }: { status: string; guest: boolean }) {
 
       {guest ? (
         <Alert tone="info">
-          Buying, messaging, saving and reporting need a student account.{' '}
+          Reserving, messaging, saving and reporting need a student account.{' '}
           <Link to={back} className="font-medium underline underline-offset-4">
             Log in to continue
           </Link>
@@ -390,8 +454,8 @@ function BuyerActions({ status, guest }: { status: string; guest: boolean }) {
         </Alert>
       ) : (
         <Alert tone="pending">
-          Buying, messaging and reporting are not built yet. Saving works — the heart at the top
-          keeps this listing in your wishlist.
+          Messaging and reporting are not built yet. Reserving holds the item for two hours so you
+          can pay, and the heart at the top keeps it in your wishlist.
         </Alert>
       )}
     </section>

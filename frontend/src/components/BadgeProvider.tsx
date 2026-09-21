@@ -6,6 +6,7 @@ import { BadgeContext } from '../lib/badges'
 export function BadgeProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState(0)
   const [unread, setUnread] = useState(0)
+  const [orders, setOrders] = useState(0)
 
   const refresh = useCallback(() => {
     api
@@ -16,6 +17,10 @@ export function BadgeProvider({ children }: { children: ReactNode }) {
       .unreadCount()
       .then((body) => setUnread(body.count))
       .catch(() => setUnread(0))
+    api
+      .openOrderCount()
+      .then((body) => setOrders(body.count))
+      .catch(() => setOrders(0))
   }, [])
 
   useEffect(() => {
@@ -23,7 +28,7 @@ export function BadgeProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   return (
-    <BadgeContext.Provider value={{ saved, unread, refresh, setSaved, setUnread }}>
+    <BadgeContext.Provider value={{ saved, unread, orders, refresh, setSaved, setUnread, setOrders }}>
       {children}
     </BadgeContext.Provider>
   )

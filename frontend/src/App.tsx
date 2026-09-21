@@ -9,6 +9,8 @@ import { Profile } from './pages/Profile'
 import { Browse } from './pages/Browse'
 import { ProductDetail } from './pages/ProductDetail'
 import { Register } from './pages/Register'
+import { OrderDetail } from './pages/OrderDetail'
+import { Orders } from './pages/Orders'
 import { Saved } from './pages/Saved'
 import { ResetPassword } from './pages/ResetPassword'
 import { VerifyEmail } from './pages/VerifyEmail'
@@ -28,6 +30,8 @@ export default function App() {
         <Route path="/products/:id" element={<ProductDetail />} />
         <Route path="/products/:id/edit" element={<EditListing />} />
         <Route path="/saved" element={<Saved />} />
+        <Route path="/orders" element={<Orders />} />
+        <Route path="/orders/:number" element={<OrderDetail />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />

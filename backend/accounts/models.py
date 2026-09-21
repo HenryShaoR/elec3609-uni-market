@@ -212,6 +212,10 @@ class Notification(models.Model):
     class Kind(models.TextChoices):
         SAVED_RESERVED = 'saved_reserved', 'Saved item reserved'
         SAVED_SOLD = 'saved_sold', 'Saved item sold'
+        ORDER_PLACED = 'order_placed', 'Listing reserved'
+        ORDER_PAID = 'order_paid', 'Order paid'
+        ORDER_CANCELLED = 'order_cancelled', 'Reservation cancelled'
+        ORDER_EXPIRED = 'order_expired', 'Reservation expired'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications'

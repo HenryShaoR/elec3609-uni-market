@@ -2,6 +2,7 @@ from django.conf import settings
 from rest_framework import serializers
 
 from accounts.models import Rating
+from orders.models import Order
 
 from .models import Category, Product, ProductImage, SavedProduct, Tag
 
@@ -103,6 +104,7 @@ class ProductSerializer(serializers.ModelSerializer):
     images = ProductImageSerializer(many=True, read_only=True)
     is_mine = serializers.SerializerMethodField()
     is_saved = serializers.SerializerMethodField()
+    my_order = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -110,7 +112,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'price', 'condition', 'status',
             'category', 'category_id', 'tags', 'tag_ids', 'images',
             'allows_pickup', 'allows_delivery', 'delivery_fee',
-            'seller', 'is_mine', 'is_saved', 'created_at', 'updated_at',
+            'seller', 'is_mine', 'is_saved', 'my_order', 'created_at', 'updated_at',
         ]
         read_only_fields = ['seller', 'created_at', 'updated_at']
 
@@ -125,6 +127,27 @@ class ProductSerializer(serializers.ModelSerializer):
         if user is None or not user.is_authenticated:
             return False
         return SavedProduct.objects.filter(user=user, product=product).exists()
+
+    def get_my_order(self, product):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user is None or not user.is_authenticated:
+            return None
+        order = (
+            Order.objects.filter(
+                product=product, buyer=user, status=Order.Status.PENDING
+            )
+            .order_by('-created_at')
+            .first()
+        )
+        if order is None:
+            return None
+        return {
+            'number': order.number,
+            'status': order.status,
+            'expires_at': order.expires_at,
+            'seconds_remaining': order.seconds_remaining,
+        }
 
     def validate_price(self, value):
         if value < 0:

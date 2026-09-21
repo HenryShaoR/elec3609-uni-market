@@ -1,0 +1,227 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Alert } from '../components/Alert'
+import { AppHeader } from '../components/AppHeader'
+import { BackLink } from '../components/BackLink'
+import { ApiError, api } from '../lib/api'
+import type { Order, OrderRole, User } from '../lib/api'
+import { useBadges } from '../lib/badges'
+import { loginPath, useDocumentTitle } from '../lib/navigation'
+import { ORDER_BADGE, ORDER_STATUS_STYLES, formatCountdown, useCountdown } from '../lib/orders'
+import { formatMoney } from '../lib/product'
+
+const TABS: { key: OrderRole; label: string; empty: string }[] = [
+  {
+    key: 'buyer',
+    label: 'My orders',
+    empty: 'Nothing reserved yet. Browse the market and hold an item for two hours.',
+  },
+  {
+    key: 'seller',
+    label: 'My products',
+    empty: 'No one has reserved your listings yet.',
+  },
+]
+
+export function Orders() {
+  const navigate = useNavigate()
+  const { orders: openCount, setOrders } = useBadges()
+
+  const [user, setUser] = useState<User | null>(null)
+  const [authLoaded, setAuthLoaded] = useState(false)
+  const [tab, setTab] = useState<OrderRole>('buyer')
+  const [data, setData] = useState<{ role: OrderRole; rows: Order[] } | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useDocumentTitle('Orders')
+
+  useEffect(() => {
+    api
+      .me()
+      .then((body) => {
+        setUser(body.user)
+        if (body.user === null) navigate(loginPath('/orders'), { replace: true })
+      })
+      .catch(() => setUser(null))
+      .finally(() => setAuthLoaded(true))
+  }, [navigate])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api
+      .orders(tab, controller.signal)
+      .then((rows) => {
+        setData({ role: tab, rows })
+        setProblem(null)
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        setData({ role: tab, rows: [] })
+        if (error instanceof ApiError && error.status !== 403) setProblem(error.message)
+      })
+    return () => controller.abort()
+  }, [tab])
+
+  useEffect(() => {
+    api
+      .openOrderCount()
+      .then((body) => setOrders(body.count))
+      .catch(() => undefined)
+  }, [setOrders, data])
+
+  const loading = data === null || data.role !== tab
+  const rows = loading ? [] : data.rows
+  const active = TABS.find((entry) => entry.key === tab)
+
+  return (
+    <div className="min-h-dvh bg-paper">
+      <AppHeader user={user} loaded={authLoaded} />
+
+      <main className="mx-auto flex max-w-4xl flex-col gap-4 px-5 py-8 sm:px-8">
+        <BackLink />
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Orders</h1>
+          <span className="text-sm tabular-nums text-ink-soft">
+            {openCount} awaiting payment
+          </span>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Order side"
+          className="flex w-full gap-1 rounded-xl border border-line bg-surface p-1"
+        >
+          {TABS.map((entry) => (
+            <button
+              key={entry.key}
+              role="tab"
+              type="button"
+              aria-selected={tab === entry.key}
+              onClick={() => setTab(entry.key)}
+              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium
+                transition-[background-color,color,box-shadow] duration-200 ease-soft ${
+                  tab === entry.key
+                    ? 'bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]'
+                    : 'text-ink-soft hover:text-ink'
+                }`}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+
+        {problem && <Alert tone="error">{problem}</Alert>}
+
+        {tab === 'seller' && <NewListingEntry />}
+
+        {loading ? (
+          <ul className="flex flex-col gap-3">
+            {[0, 1, 2].map((slot) => (
+              <li
+                key={slot}
+                className="h-24 animate-pulse rounded-2xl border border-line bg-surface"
+              />
+            ))}
+          </ul>
+        ) : rows.length === 0 ? (
+          <Alert tone="info">{active?.empty}</Alert>
+        ) : (
+          <ul className="stagger flex flex-col gap-3">
+            {rows.map((order) => (
+              <OrderRow key={order.id} order={order} />
+            ))}
+          </ul>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function OrderRow({ order }: { order: Order }) {
+  const pending = order.status === 'pending'
+  const remaining = useCountdown(order.expires_at, pending)
+
+  return (
+    <li>
+      <Link
+        to={`/orders/${order.number}`}
+        className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface
+          p-3 transition-[border-color,box-shadow,transform] duration-300 ease-soft
+          hover:-translate-y-px hover:border-line-strong
+          hover:shadow-[0_8px_24px_-16px_rgb(0_0_0/0.4)]"
+      >
+        {order.product.cover ? (
+          <img
+            src={order.product.cover}
+            alt=""
+            className="size-16 shrink-0 rounded-xl object-cover"
+          />
+        ) : (
+          <div className="size-16 shrink-0 rounded-xl bg-gradient-to-br from-line to-surface" />
+        )}
+
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="truncate text-sm font-medium text-ink">{order.product.title}</span>
+          <span className="font-mono text-xs tracking-wide text-ink-faint">{order.number}</span>
+          <span className="text-sm font-semibold text-ink">{formatMoney(order.total, true)}</span>
+        </div>
+
+        <div className="flex shrink-0 flex-col items-stretch gap-1">
+          <span className={`${ORDER_BADGE} ${ORDER_STATUS_STYLES[order.status] ?? ''}`}>
+            {order.status_label}
+          </span>
+          {pending && (
+            <span className="text-center font-mono text-xs tabular-nums text-warn">
+              {formatCountdown(remaining)}
+            </span>
+          )}
+        </div>
+      </Link>
+    </li>
+  )
+}
+
+function NewListingEntry() {
+  return (
+    <button
+      type="button"
+      disabled
+      title="Coming later"
+      className="flex animate-settle flex-wrap items-center gap-3 rounded-2xl border border-dashed
+        border-line-strong bg-paper px-4 py-4 text-left disabled:cursor-not-allowed"
+    >
+      <span
+        aria-hidden
+        className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed
+          border-line-strong text-ink-faint"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="size-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        >
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
+      </span>
+
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-sm font-medium text-ink">List an item</span>
+        <span className="text-xs leading-relaxed text-ink-soft">
+          Put something up for sale and manage it from here.
+        </span>
+      </span>
+
+      <span
+        className="ml-auto shrink-0 rounded-md bg-ink-faint px-1.5 py-0.5 text-[10px]
+          font-semibold tracking-wide text-surface uppercase"
+      >
+        Coming later
+      </span>
+    </button>
+  )
+}

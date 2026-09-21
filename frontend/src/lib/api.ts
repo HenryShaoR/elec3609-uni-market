@@ -171,6 +171,12 @@ export interface Product {
   }
   is_mine: boolean
   is_saved: boolean
+  my_order: {
+    number: string
+    status: string
+    expires_at: string
+    seconds_remaining: number
+  } | null
   created_at: string
   updated_at: string
 }
@@ -179,6 +185,38 @@ export interface SavedEntry {
   id: number
   product: ProductSummary
   created_at: string
+}
+
+export type OrderRole = 'buyer' | 'seller'
+
+export interface Party {
+  id: number
+  username: string
+  display_name: string
+}
+
+export interface Order {
+  id: number
+  number: string
+  status: string
+  status_label: string
+  product: ProductSummary
+  buyer: Party
+  seller: Party
+  price: string
+  delivery_fee: string | null
+  total: string
+  created_at: string
+  expires_at: string
+  closed_at: string | null
+  seconds_remaining: number
+  role: OrderRole
+}
+
+export interface OrderCounts {
+  buyer: number
+  seller: number
+  count: number
 }
 
 export interface Notification {
@@ -325,6 +363,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ product_ids: productIds }),
     }),
+
+  orders: (role?: OrderRole, signal?: AbortSignal) =>
+    request<Order[]>(`/api/orders/${role ? `?role=${role}` : ''}`, { signal }),
+
+  order: (number: string, signal?: AbortSignal) =>
+    request<Order>(`/api/orders/${number}/`, { signal }),
+
+  reserveProduct: (productId: number) =>
+    request<Order>('/api/orders/', {
+      method: 'POST',
+      body: JSON.stringify({ product_id: productId }),
+    }),
+
+  payOrder: (number: string) =>
+    request<Order>(`/api/orders/${number}/pay/`, { method: 'POST' }),
+
+  cancelOrder: (number: string) =>
+    request<Order>(`/api/orders/${number}/cancel/`, { method: 'POST' }),
+
+  openOrderCount: () => request<OrderCounts>('/api/orders/open-count/'),
 
   categories: () => request<Category[]>('/api/categories/'),
 

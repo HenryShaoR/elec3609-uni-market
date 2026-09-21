@@ -1,0 +1,14 @@
+from rest_framework import permissions
+
+
+class CanReserve(permissions.BasePermission):
+    message = 'Verify your student email before reserving a listing.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if user is None or not user.is_authenticated:
+            self.message = 'Log in to reserve a listing.'
+            return False
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return user.can_trade
