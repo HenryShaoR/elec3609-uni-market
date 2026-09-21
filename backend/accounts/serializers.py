@@ -109,12 +109,6 @@ class SendOtpSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
-        email = attrs.get('email')
-        purpose = attrs.get('purpose')
-        if purpose == 'registration' and User.objects.filter(email__iexact=email).exists():
-            raise serializers.ValidationError(
-                {'email': ['An account already exists for this address. Log in instead.']}
-            )
         return attrs
 
 

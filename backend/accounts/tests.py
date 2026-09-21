@@ -107,7 +107,7 @@ class SendOtpTests(TestCase):
             username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
         )
         response = self.post('oscartest@sydney.edu.au')
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 0)
 
 

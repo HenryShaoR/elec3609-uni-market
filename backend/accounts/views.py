@@ -133,6 +133,13 @@ class SendOtpView(APIView):
                  'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
                 status=status.HTTP_200_OK
             )
+            
+        if purpose == 'registration' and User.objects.filter(email__iexact=email).exists():
+            return Response(
+                {'detail': 'If that address is available, a 6-digit code is on its way.',
+                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
+                status=status.HTTP_200_OK
+            )
 
         from django.contrib.auth.hashers import make_password
         code = generate_code()
