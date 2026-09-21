@@ -9,7 +9,7 @@ const POINTS = [
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <div className="min-h-dvh lg:h-dvh lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <aside className="relative flex flex-col justify-between overflow-hidden bg-ink px-6 py-8 text-paper sm:px-10 lg:py-12">
         <div
           aria-hidden
@@ -45,7 +45,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <div />
       </aside>
 
-      <main className="flex items-start justify-center px-5 py-10 sm:px-8 lg:items-center lg:py-12">
+      <main className="flex items-start justify-center px-5 py-10 sm:px-8 lg:items-center lg:py-12 lg:overflow-y-auto lg:h-full">
         <div className="w-full max-w-[460px] animate-rise">{children}</div>
       </main>
     </div>
