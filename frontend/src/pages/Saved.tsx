@@ -5,13 +5,13 @@ import { Alert } from "../components/Alert";
 import { BackLink } from "../components/BackLink";
 import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
+import { ConditionMeter } from "../components/ConditionMeter";
 import { Checkbox } from "../components/Checkbox";
 import { ApiError, api } from "../lib/api";
 import type { SavedEntry, User } from "../lib/api";
 import { useBadges } from "../lib/badges";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
 import {
-  CONDITION_LABELS,
   STATUS_BADGE,
   STATUS_LABELS,
   STATUS_STYLES,
@@ -290,10 +290,7 @@ export function Saved() {
                           slug={product.category.slug}
                           name={product.category.name}
                         />
-                        <span>
-                          {CONDITION_LABELS[product.condition] ??
-                            product.condition}
-                        </span>
+                        <ConditionMeter condition={product.condition} />
                         <span className="text-ink-faint">
                           ·{" "}
                           {product.seller.display_name ||

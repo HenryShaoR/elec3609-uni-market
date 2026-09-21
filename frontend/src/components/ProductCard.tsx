@@ -1,18 +1,12 @@
 import { Link } from "react-router-dom";
 import { CategoryChip } from "./CategoryChip";
+import { ConditionMeter } from "./ConditionMeter";
 import type { ProductSummary } from "../lib/api";
 
 const STATUS_STYLES: Record<string, string> = {
   available: "border-brand text-brand-dark",
   reserved: "border-dashed border-ink-faint text-ink-soft",
   sold: "border-ink-faint bg-ink-faint/15 text-ink-soft",
-};
-
-const CONDITION_LABELS: Record<string, string> = {
-  new: "New",
-  like_new: "Like new",
-  good: "Good",
-  fair: "Fair",
 };
 
 export function ProductCard({
@@ -69,9 +63,7 @@ export function ProductCard({
             slug={product.category.slug}
             name={product.category.name}
           />
-          <span className="text-xs text-ink-soft">
-            {CONDITION_LABELS[product.condition] ?? product.condition}
-          </span>
+          <ConditionMeter condition={product.condition} />
         </div>
 
         <p className="mt-0.5 truncate text-xs text-ink-faint">

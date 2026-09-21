@@ -9,6 +9,7 @@ import { CircleAlert, Heart } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
+import { ConditionMeter } from "../components/ConditionMeter";
 import { ProductGallery } from "../components/ProductGallery";
 import { Select } from "../components/Select";
 import { Stars } from "../components/Stars";
@@ -18,7 +19,6 @@ import { loginPath, useDocumentTitle } from "../lib/navigation";
 import { ApiError, api } from "../lib/api";
 import type { Product, User } from "../lib/api";
 import {
-  CONDITION_LABELS,
   STATUS_BADGE,
   STATUS_LABELS,
   STATUS_STYLES,
@@ -282,7 +282,7 @@ export function ProductDetail() {
               />
             </Row>
             <Row label="Condition">
-              {CONDITION_LABELS[product.condition] ?? product.condition}
+              <ConditionMeter condition={product.condition} />
             </Row>
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">

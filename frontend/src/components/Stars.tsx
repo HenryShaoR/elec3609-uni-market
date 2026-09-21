@@ -12,12 +12,18 @@ export function Stars({
         const fill = Math.min(Math.max(score - position + 1, 0), 1);
         return (
           <span key={position} className={`relative block ${className}`}>
-            <Star className="absolute inset-0 text-line-strong" filled />
+            <Star
+              className={`absolute inset-0 ${className} text-line-strong`}
+              filled
+            />
             <span
               className="absolute inset-0 overflow-hidden"
               style={{ width: `${fill * 100}%` }}
             >
-              <Star className={`${className} text-brand`} filled />
+              <Star
+                className={`absolute inset-0 ${className} text-brand`}
+                filled
+              />
             </span>
           </span>
         );
