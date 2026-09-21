@@ -13,7 +13,7 @@ const base =
   "text-sm font-medium transition-[background-color,border-color,color,box-shadow,transform] " +
   "duration-200 ease-soft " +
   "disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 " +
-  "active:scale-[0.985] active:duration-75";
+  "active:scale-[0.985] active:duration-75 cursor-pointer";
 
 const variants: Record<Variant, string> = {
   primary:
