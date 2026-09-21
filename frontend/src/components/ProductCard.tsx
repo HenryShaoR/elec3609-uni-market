@@ -29,14 +29,15 @@ export function ProductCard({
   }).format(Number(product.price));
 
   return (
-    <article
+    <Link
+      to={`/products/${product.id}`}
       style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
       className="group flex animate-rise flex-col overflow-hidden rounded-2xl border border-line
         bg-surface transition-[transform,border-color,box-shadow] duration-300 ease-soft
         hover:-translate-y-1 hover:border-line-strong
         hover:shadow-[0_18px_40px_-28px_rgb(0_0_0/0.45)]"
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-linear-to-br from-line/70 to-paper">
+      <div className="relative aspect-square overflow-hidden bg-linear-to-br from-line/70 to-paper">
         {product.cover && (
           <img
             src={product.cover}
@@ -76,16 +77,7 @@ export function ProductCard({
         <p className="mt-0.5 truncate text-xs text-ink-faint">
           {product.seller.display_name || product.seller.username}
         </p>
-
-        <Link
-          to={`/products/${product.id}`}
-          className="mt-3 inline-flex items-center justify-center rounded-lg border border-line
-            px-3 py-2 text-xs font-medium text-ink transition-colors duration-200
-            hover:border-brand hover:text-brand-dark"
-        >
-          View details
-        </Link>
       </div>
-    </article>
+    </Link>
   );
 }
