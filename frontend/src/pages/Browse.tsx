@@ -57,7 +57,7 @@ export function Browse() {
     message: string;
     status: number;
   } | null>(null);
-  const [resent, setResent] = useState<string | null>(null);
+
   const [attempt, setAttempt] = useState(0);
 
   const applied = useMemo(() => {
@@ -135,20 +135,6 @@ export function Browse() {
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
-  async function resendVerification() {
-    if (!user) return;
-    try {
-      const body = await api.resendVerification(user.email);
-      setResent(body.detail);
-    } catch (error) {
-      setResent(
-        error instanceof ApiError
-          ? error.message
-          : "Could not resend right now.",
-      );
-    }
-  }
-
   const total = page?.count ?? 0;
   const pages = Math.max(Math.ceil(total / (meta?.page_size ?? PAGE_SIZE)), 1);
   const from =
@@ -165,23 +151,6 @@ export function Browse() {
             saving, messaging and buying require a student account.
           </Alert>
         )}
-
-        {authLoaded && user !== null && !user.is_email_verified && (
-          <Alert tone="info">
-            Your email is not verified yet, so you can browse but not list or
-            buy.{" "}
-            <button
-              type="button"
-              onClick={resendVerification}
-              className="font-medium underline underline-offset-4"
-            >
-              Resend the verification link
-            </button>
-            .
-          </Alert>
-        )}
-
-        {resent && <Alert tone="success">{resent}</Alert>}
 
         <div ref={filterBar}>
           <form

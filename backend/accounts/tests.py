@@ -4,11 +4,12 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import EmailVerificationToken, PasswordResetCode, User
+from .models import PasswordResetCode, User
 
 VALID = {
     'username': 'oscartest',
     'email': 'oscartest@sydney.edu.au',
+    'code': '123456',
     'password': 'Relay!2026',
     'confirm_password': 'Relay!2026',
 }
@@ -19,32 +20,38 @@ class RegistrationTests(TestCase):
         cache.clear()
         self.url = reverse('accounts:register')
 
-    def post(self, **overrides):
-        return self.client.post(self.url, {**VALID, **overrides}, content_type='application/json')
+    def post(self, cache_code=None, **overrides):
+        data = {**VALID, **overrides}
+        if 'code' in data:
+            cache_code = cache_code if cache_code is not None else data['code']
+            cache.set(f"email_verification_{data['email'].lower()}", cache_code)
+        return self.client.post(self.url, data, content_type='application/json')
 
-    def test_creates_unverified_account_and_sends_one_email(self):
+    def test_creates_verified_account(self):
         response = self.post()
 
         self.assertEqual(response.status_code, 201)
         user = User.objects.get(username='oscartest')
-        self.assertFalse(user.is_email_verified)
-        self.assertFalse(user.can_trade)
+        self.assertTrue(user.can_trade)
         self.assertTrue(user.check_password(VALID['password']))
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertIn(user.email, mail.outbox[0].to)
 
     def test_password_is_never_echoed_back(self):
         body = self.post().json()
         self.assertNotIn('password', body['user'])
         self.assertNotIn(VALID['password'], str(body))
 
+    def test_rejects_invalid_code(self):
+        response = self.post(code='654321', cache_code='123456')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('code', response.json())
+
     def test_rejects_non_educational_domain(self):
+        # We don't need to test code since email validation fails first, but we supply it.
         response = self.post(email='oscar.test@gmail.com')
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('educational', response.json()['email'][0])
         self.assertFalse(User.objects.exists())
-        self.assertEqual(len(mail.outbox), 0)
 
     def test_rejects_duplicate_username_case_insensitively_with_suggestion(self):
         self.post()
@@ -108,95 +115,29 @@ class RegistrationTests(TestCase):
                 self.assertIn('educational', response.json()['email'][0])
 
 
-class VerificationTests(TestCase):
+class SendVerificationCodeTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.user = User.objects.create_user(
-            username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
-        )
-        self.token = EmailVerificationToken.issue_for(self.user)
-        self.url = reverse('accounts:verify-email')
-
-    def post(self, token):
-        return self.client.post(self.url, {'token': token}, content_type='application/json')
-
-    def test_valid_token_verifies_and_enables_trading(self):
-        response = self.post(self.token.token)
-
-        self.assertEqual(response.status_code, 200)
-        self.user.refresh_from_db()
-        self.assertTrue(self.user.is_email_verified)
-        self.assertTrue(self.user.can_trade)
-        self.assertIsNotNone(self.user.email_verified_at)
-
-    def test_unknown_token_is_rejected(self):
-        response = self.post('garbage')
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()['reason'], 'invalid')
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.is_email_verified)
-
-    def test_expired_token_is_rejected(self):
-        self.token.expires_at = timezone.now() - timezone.timedelta(minutes=1)
-        self.token.save(update_fields=['expires_at'])
-
-        response = self.post(self.token.token)
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()['reason'], 'expired')
-        self.user.refresh_from_db()
-        self.assertFalse(self.user.is_email_verified)
-
-    def test_token_is_single_use(self):
-        self.post(self.token.token)
-        second = self.post(self.token.token)
-
-        self.assertEqual(second.json()['reason'], 'already_verified')
-
-    def test_issuing_a_new_token_invalidates_the_previous_one(self):
-        replacement = EmailVerificationToken.issue_for(self.user)
-
-        self.assertNotEqual(replacement.token, self.token.token)
-        self.token.refresh_from_db()
-        self.assertFalse(self.token.is_usable)
-        self.assertEqual(self.post(self.token.token).status_code, 400)
-        self.assertEqual(self.post(replacement.token).status_code, 200)
-
-
-class ResendVerificationTests(TestCase):
-    def setUp(self):
-        cache.clear()
-        self.user = User.objects.create_user(
-            username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
-        )
-        self.url = reverse('accounts:resend')
+        self.url = reverse('accounts:send_verification_code')
 
     def post(self, email):
         return self.client.post(self.url, {'email': email}, content_type='application/json')
 
-    def test_sends_a_fresh_link_to_an_unverified_account(self):
-        response = self.post(self.user.email)
+    def test_sends_a_six_digit_code_to_an_educational_email(self):
+        response = self.post('oscartest@sydney.edu.au')
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 1)
-        self.assertTrue(EmailVerificationToken.objects.filter(user=self.user).exists())
+        code = cache.get('email_verification_oscartest@sydney.edu.au')
+        self.assertRegex(code, r'^[0-9]{6}$')
+        self.assertIn(code, mail.outbox[0].body)
 
-    def test_unknown_address_gets_the_same_answer_and_no_email(self):
-        known = self.post(self.user.email).json()['detail']
-        cache.clear()
-        mail.outbox.clear()
-
-        response = self.post('nobody@sydney.edu.au')
-
-        self.assertEqual(response.json()['detail'], known)
-        self.assertEqual(len(mail.outbox), 0)
-
-    def test_verified_account_gets_no_new_link(self):
-        self.user.mark_email_verified()
-
-        self.post(self.user.email)
-
+    def test_rejects_existing_user(self):
+        User.objects.create_user(
+            username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
+        )
+        response = self.post('oscartest@sydney.edu.au')
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(len(mail.outbox), 0)
 
 
@@ -237,7 +178,6 @@ class LoginTests(TestCase):
         self.user = User.objects.create_user(
             username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
         )
-        self.user.mark_email_verified()
         self.url = reverse('accounts:login')
 
     def post(self, identifier, password):
@@ -300,17 +240,7 @@ class LoginTests(TestCase):
 
         self.assertEqual(response.json()['attempts_remaining'], 2)
 
-    def test_unverified_account_may_log_in_but_cannot_trade(self):
-        pending = User.objects.create_user(
-            username='pending', email='pending@sydney.edu.au', password='Relay!2026'
-        )
 
-        response = self.post('pending', 'Relay!2026')
-
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.json()['user']['is_email_verified'])
-        self.assertFalse(response.json()['user']['can_trade'])
-        self.assertTrue(pending.is_active)
 
     def test_inactive_account_cannot_log_in(self):
         self.user.is_active = False
@@ -328,7 +258,6 @@ class SessionTests(TestCase):
         self.user = User.objects.create_user(
             username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
         )
-        self.user.mark_email_verified()
 
     def login(self):
         return self.client.post(
@@ -371,7 +300,6 @@ class PasswordResetTests(TestCase):
         self.user = User.objects.create_user(
             username='oscartest', email='oscartest@sydney.edu.au', password='Relay!2026'
         )
-        self.user.mark_email_verified()
 
     def request_code(self, email=None):
         return self.client.post(

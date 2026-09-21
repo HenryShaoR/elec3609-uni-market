@@ -6,7 +6,6 @@ import { Browse } from "./pages/Browse";
 import { ProductDetail } from "./pages/ProductDetail";
 import { Register } from "./pages/Register";
 import { ResetPassword } from "./pages/ResetPassword";
-import { VerifyEmail } from "./pages/VerifyEmail";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { Layout } from "./layouts/Layout.tsx";
 
@@ -17,7 +16,6 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route element={<AuthLayout />}>
           <Route path="/register" element={<Register />} />
-          <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />

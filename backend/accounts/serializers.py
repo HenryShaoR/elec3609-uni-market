@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import EmailVerificationToken, PasswordResetCode, User
+from .models import PasswordResetCode, User
 from .validators import educational_email_domain
 
 
@@ -20,6 +20,10 @@ class RegisterSerializer(serializers.Serializer):
         },
     )
     email = serializers.EmailField()
+    code = serializers.RegexField(
+        r'^[0-9]{6}$',
+        error_messages={'invalid': 'Enter the 6-digit code from the email.'},
+    )
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     confirm_password = serializers.CharField(
         write_only=True, trim_whitespace=False, allow_blank=True
@@ -61,8 +65,16 @@ class RegisterSerializer(serializers.Serializer):
 
         if not attrs.get('confirm_password'):
             errors['confirm_password'] = ['This field is required.']
-        elif attrs['password'] != attrs['confirm_password']:
+        elif attrs.get('password') != attrs.get('confirm_password'):
             errors['confirm_password'] = ['Passwords do not match.']
+
+        email = attrs.get('email')
+        code = attrs.get('code')
+        if email and code:
+            from django.core.cache import cache
+            cached_code = cache.get(f'email_verification_{email}')
+            if cached_code != code:
+                errors['code'] = ['The code is incorrect or has expired.']
 
         if errors:
             raise serializers.ValidationError(errors)
@@ -70,13 +82,18 @@ class RegisterSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        from django.core.cache import cache
+        email = validated_data.get('email')
+        
         validated_data.pop('confirm_password')
+        validated_data.pop('code')
         password = validated_data.pop('password')
         user = User(**validated_data)
         user.set_password(password)
         user.save()
-        token = EmailVerificationToken.issue_for(user)
-        return user, token
+        
+        cache.delete(f'email_verification_{email}')
+        return user
 
 
 def suggest_username(taken):
@@ -92,12 +109,20 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
 
-class VerifyEmailSerializer(serializers.Serializer):
-    token = serializers.CharField()
-
-
-class ResendVerificationSerializer(serializers.Serializer):
+class SendVerificationCodeSerializer(serializers.Serializer):
     email = serializers.EmailField()
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        try:
+            educational_email_domain(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(
+                'An account already exists for this address. Log in instead.'
+            )
+        return value
 
 
 class PasswordResetRequestSerializer(serializers.Serializer):
@@ -152,5 +177,5 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'display_name', 'is_email_verified', 'can_trade']
+        fields = ['id', 'username', 'email', 'display_name', 'can_trade']
         read_only_fields = fields

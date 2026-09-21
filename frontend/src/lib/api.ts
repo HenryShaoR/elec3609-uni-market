@@ -95,28 +95,21 @@ export interface User {
   username: string;
   email: string;
   display_name: string;
-  is_email_verified: boolean;
   can_trade: boolean;
 }
 
 export interface RegisterPayload {
   username: string;
   email: string;
+  code: string;
   password: string;
   confirm_password: string;
-  display_name?: string;
+  display_name: string;
 }
 
 export interface RegisterResponse {
   user: User;
   detail: string;
-}
-
-export interface VerifyResponse {
-  detail: string;
-  user?: User;
-  reason?: "invalid" | "expired" | "used" | "already_verified";
-  email?: string;
 }
 
 export interface LoginPayload {
@@ -203,14 +196,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  verifyEmail: (token: string) =>
-    request<VerifyResponse>("/api/auth/verify-email/", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    }),
-
-  resendVerification: (email: string) =>
-    request<{ detail: string }>("/api/auth/resend-verification/", {
+  sendVerificationCode: (email: string) =>
+    request<{ detail: string }>("/api/auth/send-verification-code/", {
       method: "POST",
       body: JSON.stringify({ email }),
     }),
