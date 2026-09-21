@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react'
-import { Logo } from './Logo'
+import type { ReactNode } from "react";
+import { Logo } from "./Logo";
 
 const POINTS = [
-  'Verified students only — every account is tied to a university address.',
-  'List what you no longer need in under a minute.',
-  'Meet on campus or arrange delivery. Your call.',
-]
+  "Verified students only — every account is tied to a university address.",
+  "List what you no longer need in under a minute.",
+  "Meet on campus or arrange delivery. Your call.",
+];
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
@@ -22,12 +22,16 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             Pass it on to the next student.
           </h1>
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-paper/70">
-            UniMarket is the second-hand marketplace for your campus. Textbooks, desks, bikes,
-            kettles — whatever got you through the year, someone else needs next.
+            UniMarket is the second-hand marketplace for your campus. Textbooks,
+            desks, bikes, kettles — whatever got you through the year, someone
+            else needs next.
           </p>
           <ul className="mt-8 flex max-w-sm flex-col gap-3">
             {POINTS.map((point) => (
-              <li key={point} className="flex items-start gap-3 text-sm text-paper/70">
+              <li
+                key={point}
+                className="flex items-start gap-3 text-sm text-paper/70"
+              >
                 <span
                   aria-hidden
                   className="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand"
@@ -38,14 +42,12 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           </ul>
         </div>
 
-        <p className="relative hidden text-xs text-paper/40 lg:block">
-          ELEC3609 · Internet Software Platforms
-        </p>
+        <div />
       </aside>
 
       <main className="flex items-start justify-center px-5 py-10 sm:px-8 lg:items-center lg:py-12">
         <div className="w-full max-w-[460px] animate-rise">{children}</div>
       </main>
     </div>
-  )
+  );
 }

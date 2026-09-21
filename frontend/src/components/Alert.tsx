@@ -1,30 +1,30 @@
-import type { ReactNode } from 'react'
+import type { ReactNode } from "react";
 
-type Tone = 'error' | 'success' | 'info'
+type Tone = "error" | "success" | "info";
 
 const tones: Record<Tone, { wrap: string; tag: string; label: string }> = {
   error: {
-    wrap: 'border-flag/30 bg-flag-tint text-ink',
-    tag: 'bg-flag text-white',
-    label: 'Error',
+    wrap: "border-flag/30 bg-flag-tint text-ink",
+    tag: "bg-flag text-white",
+    label: "Error",
   },
   success: {
-    wrap: 'border-brand/30 bg-brand-tint text-ink',
-    tag: 'bg-brand text-white',
-    label: 'Success',
+    wrap: "border-brand/30 bg-brand-tint text-ink",
+    tag: "bg-brand text-white",
+    label: "Success",
   },
   info: {
-    wrap: 'border-line bg-surface text-ink',
-    tag: 'bg-ink-soft text-surface',
-    label: 'Info',
+    wrap: "border-line bg-surface text-ink",
+    tag: "bg-ink-soft text-surface",
+    label: "Info",
   },
-}
+};
 
 export function Alert({ tone, children }: { tone: Tone; children: ReactNode }) {
-  const style = tones[tone]
+  const style = tones[tone];
   return (
     <div
-      role={tone === 'error' ? 'alert' : 'status'}
+      role={tone === "error" ? "alert" : "status"}
       className={`flex animate-settle items-start gap-3 rounded-2xl border px-4 py-3 text-sm ${style.wrap}`}
     >
       <span
@@ -34,5 +34,5 @@ export function Alert({ tone, children }: { tone: Tone; children: ReactNode }) {
       </span>
       <div className="leading-relaxed">{children}</div>
     </div>
-  )
+  );
 }

@@ -1,33 +1,38 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { Button } from './Button'
-import { Logo } from './Logo'
-import { api } from '../lib/api'
-import type { User } from '../lib/api'
+import { Link, useNavigate } from "react-router-dom";
+import { Button } from "./Button";
+import { Logo } from "./Logo";
+import { api } from "../lib/api";
+import type { User } from "../lib/api";
 
 interface Props {
-  user: User | null
-  loaded: boolean
+  user: User | null;
+  loaded: boolean;
 }
 
 export function AppHeader({ user, loaded }: Props) {
-  const navigate = useNavigate()
+  const navigate = useNavigate();
 
   async function signOut() {
-    await api.logout().catch(() => undefined)
-    navigate('/login', { replace: true })
+    await api.logout().catch(() => undefined);
+    navigate("/login", { replace: true });
   }
 
   return (
     <header className="sticky top-0 z-10 animate-settle border-b border-line bg-paper">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
-        <Link to="/" className="transition-opacity duration-200 hover:opacity-70">
+        <Link
+          to="/"
+          className="transition-opacity duration-200 hover:opacity-70"
+        >
           <Logo className="text-base" />
         </Link>
 
         <div className="flex items-center gap-2.5 text-sm">
           {loaded && user === null && (
             <>
-              <span className="hidden text-ink-soft sm:inline">Browsing as guest</span>
+              <span className="hidden text-ink-soft sm:inline">
+                Browsing as guest
+              </span>
               <Link to="/login">
                 <Button variant="ghost">Log in</Button>
               </Link>
@@ -46,5 +51,5 @@ export function AppHeader({ user, loaded }: Props) {
         </div>
       </div>
     </header>
-  )
+  );
 }

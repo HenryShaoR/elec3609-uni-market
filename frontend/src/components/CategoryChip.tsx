@@ -1,5 +1,5 @@
-import { CategoryIcon } from './CategoryIcon'
-import { categoryStyle } from '../lib/categories'
+import { CategoryIcon } from "./CategoryIcon";
+import { categoryStyle } from "../lib/categories";
 
 export function CategoryChip({ slug, name }: { slug: string; name: string }) {
   return (
@@ -11,5 +11,5 @@ export function CategoryChip({ slug, name }: { slug: string; name: string }) {
       <CategoryIcon slug={slug} className="size-3 shrink-0" />
       <span className="truncate">{name}</span>
     </span>
-  )
+  );
 }

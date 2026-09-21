@@ -1,4 +1,4 @@
-type Name = 'tag' | 'chat' | 'shield' | 'cycle' | 'arrow'
+type Name = "tag" | "chat" | "shield" | "cycle" | "arrow";
 
 const paths: Record<Name, React.ReactNode> = {
   tag: (
@@ -26,9 +26,15 @@ const paths: Record<Name, React.ReactNode> = {
     </>
   ),
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
-}
+};
 
-export function Icon({ name, className = 'size-5' }: { name: Name; className?: string }) {
+export function Icon({
+  name,
+  className = "size-5",
+}: {
+  name: Name;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -42,5 +48,5 @@ export function Icon({ name, className = 'size-5' }: { name: Name; className?: s
     >
       {paths[name]}
     </svg>
-  )
+  );
 }

@@ -44,9 +44,15 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
     </>
   ),
-}
+};
 
-export function CategoryIcon({ slug, className = 'size-3.5' }: { slug: string; className?: string }) {
+export function CategoryIcon({
+  slug,
+  className = "size-3.5",
+}: {
+  slug: string;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -60,5 +66,5 @@ export function CategoryIcon({ slug, className = 'size-3.5' }: { slug: string; c
     >
       {PATHS[slug] ?? PATHS.other}
     </svg>
-  )
+  );
 }

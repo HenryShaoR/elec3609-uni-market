@@ -1,26 +1,32 @@
-import { Link } from 'react-router-dom'
-import { CategoryChip } from './CategoryChip'
-import type { ProductSummary } from '../lib/api'
+import { Link } from "react-router-dom";
+import { CategoryChip } from "./CategoryChip";
+import type { ProductSummary } from "../lib/api";
 
 const STATUS_STYLES: Record<string, string> = {
-  available: 'border-brand text-brand-dark',
-  reserved: 'border-dashed border-ink-faint text-ink-soft',
-  sold: 'border-ink-faint bg-ink-faint/15 text-ink-soft',
-}
+  available: "border-brand text-brand-dark",
+  reserved: "border-dashed border-ink-faint text-ink-soft",
+  sold: "border-ink-faint bg-ink-faint/15 text-ink-soft",
+};
 
 const CONDITION_LABELS: Record<string, string> = {
-  new: 'New',
-  like_new: 'Like new',
-  good: 'Good',
-  fair: 'Fair',
-}
+  new: "New",
+  like_new: "Like new",
+  good: "Good",
+  fair: "Fair",
+};
 
-export function ProductCard({ product, index }: { product: ProductSummary; index: number }) {
-  const money = new Intl.NumberFormat('en-AU', {
-    style: 'currency',
-    currency: 'AUD',
+export function ProductCard({
+  product,
+  index,
+}: {
+  product: ProductSummary;
+  index: number;
+}) {
+  const money = new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency: "AUD",
     minimumFractionDigits: 0,
-  }).format(Number(product.price))
+  }).format(Number(product.price));
 
   return (
     <article
@@ -41,7 +47,7 @@ export function ProductCard({ product, index }: { product: ProductSummary; index
         )}
         <span
           className={`absolute top-2.5 right-2.5 rounded-md border bg-surface px-1.5 py-0.5
-            text-[10px] font-semibold ${STATUS_STYLES[product.status] ?? ''}`}
+            text-[10px] font-semibold ${STATUS_STYLES[product.status] ?? ""}`}
         >
           {product.status.charAt(0).toUpperCase() + product.status.slice(1)}
         </span>
@@ -52,11 +58,16 @@ export function ProductCard({ product, index }: { product: ProductSummary; index
           <h3 className="truncate text-sm font-medium tracking-tight text-ink">
             {product.title}
           </h3>
-          <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{money}</span>
+          <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+            {money}
+          </span>
         </div>
 
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <CategoryChip slug={product.category.slug} name={product.category.name} />
+          <CategoryChip
+            slug={product.category.slug}
+            name={product.category.name}
+          />
           <span className="text-xs text-ink-soft">
             {CONDITION_LABELS[product.condition] ?? product.condition}
           </span>
@@ -76,5 +87,5 @@ export function ProductCard({ product, index }: { product: ProductSummary; index
         </Link>
       </div>
     </article>
-  )
+  );
 }

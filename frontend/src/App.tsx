@@ -1,12 +1,12 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { ForgotPassword } from './pages/ForgotPassword'
-import { Landing } from './pages/Landing'
-import { Login } from './pages/Login'
-import { Browse } from './pages/Browse'
-import { ProductDetail } from './pages/ProductDetail'
-import { Register } from './pages/Register'
-import { ResetPassword } from './pages/ResetPassword'
-import { VerifyEmail } from './pages/VerifyEmail'
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ForgotPassword } from "./pages/ForgotPassword";
+import { Landing } from "./pages/Landing";
+import { Login } from "./pages/Login";
+import { Browse } from "./pages/Browse";
+import { ProductDetail } from "./pages/ProductDetail";
+import { Register } from "./pages/Register";
+import { ResetPassword } from "./pages/ResetPassword";
+import { VerifyEmail } from "./pages/VerifyEmail";
 
 export default function App() {
   return (
@@ -23,5 +23,5 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
-  )
+  );
 }

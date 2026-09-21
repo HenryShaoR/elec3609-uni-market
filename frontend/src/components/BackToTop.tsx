@@ -1,33 +1,35 @@
-import { useEffect, useState } from 'react'
-import type { RefObject } from 'react'
+import { useEffect, useState } from "react";
+import type { RefObject } from "react";
 
 interface Props {
-  watch?: RefObject<HTMLElement | null>
-  fallbackThreshold?: number
+  watch?: RefObject<HTMLElement | null>;
+  fallbackThreshold?: number;
 }
 
 export function BackToTop({ watch, fallbackThreshold = 320 }: Props) {
-  const [shown, setShown] = useState(false)
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
-    const target = watch?.current
+    const target = watch?.current;
     if (target) {
       const observer = new IntersectionObserver(
         ([entry]) => setShown(!entry.isIntersecting),
         { threshold: 0 },
-      )
-      observer.observe(target)
-      return () => observer.disconnect()
+      );
+      observer.observe(target);
+      return () => observer.disconnect();
     }
 
-    const onScroll = () => setShown(window.scrollY > fallbackThreshold)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [watch, fallbackThreshold])
+    const onScroll = () => setShown(window.scrollY > fallbackThreshold);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [watch, fallbackThreshold]);
 
   function toTop() {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
   }
 
   return (
@@ -46,9 +48,11 @@ export function BackToTop({ watch, fallbackThreshold = 320 }: Props) {
         hover:border-brand hover:text-brand-dark
         hover:shadow-[0_14px_38px_-18px_rgb(18_183_106/0.5)]
         right-2 sm:right-4 lg:right-[max(1rem,calc(50vw-36rem-3.5rem))]
-        ${shown
-          ? 'pointer-events-auto translate-x-0 opacity-100'
-          : 'pointer-events-none translate-x-3 opacity-0'}`}
+        ${
+          shown
+            ? "pointer-events-auto translate-x-0 opacity-100"
+            : "pointer-events-none translate-x-3 opacity-0"
+        }`}
     >
       <svg
         viewBox="0 0 24 24"
@@ -62,7 +66,9 @@ export function BackToTop({ watch, fallbackThreshold = 320 }: Props) {
       >
         <path d="M12 19V5M6 11l6-6 6 6" />
       </svg>
-      <span className="text-[10px] font-medium tracking-wide uppercase">Top</span>
+      <span className="text-[10px] font-medium tracking-wide uppercase">
+        Top
+      </span>
     </button>
-  )
+  );
 }
