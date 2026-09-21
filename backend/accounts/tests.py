@@ -5,6 +5,16 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import User
+from unittest.mock import patch
+
+class SynchronousThread:
+    def __init__(self, target, args=(), kwargs=None, *a, **k):
+        self.target = target
+        self.args = args
+        self.kwargs = kwargs or {}
+
+    def start(self):
+        self.target(*self.args, **self.kwargs)
 
 VALID = {
     'username': 'oscartest',
@@ -84,6 +94,7 @@ class RegistrationTests(TestCase):
     # Email formatting logic moved to SendOtpView
 
 
+@patch('accounts.views.threading.Thread', new=SynchronousThread)
 class SendOtpTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -264,6 +275,7 @@ class SessionTests(TestCase):
 
 
 @override_settings(PASSWORD_RESET_MAX_ATTEMPTS=3)
+@patch('accounts.views.threading.Thread', new=SynchronousThread)
 class PasswordResetTests(TestCase):
     def setUp(self):
         cache.clear()

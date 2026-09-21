@@ -1,3 +1,4 @@
+import threading
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.db.models import Q
@@ -127,42 +128,36 @@ class SendOtpView(APIView):
         purpose = serializer.validated_data['purpose']
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-        if purpose == 'password_reset' and user is None:
-            return Response(
-                {'detail': 'If that address has an account, a 6-digit code is on its way.',
-                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
-                status=status.HTTP_200_OK
-            )
-            
-        if purpose == 'registration' and User.objects.filter(email__iexact=email).exists():
-            return Response(
-                {'detail': 'If that address is available, a 6-digit code is on its way.',
-                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
-                status=status.HTTP_200_OK
+        email_exists_any_status = User.objects.filter(email__iexact=email).exists()
+
+        
+        def background_otp_work():
+            if purpose == 'password_reset' and user is None:
+                return
+            if purpose == 'registration' and email_exists_any_status:
+                return
+
+            from django.contrib.auth.hashers import make_password
+            code = generate_code()
+            cache.set(
+                f'otp_{purpose}_{email}',
+                {'code': make_password(code), 'attempts': 0},
+                timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60
             )
 
-        from django.contrib.auth.hashers import make_password
-        code = generate_code()
-        cache.set(
-            f'otp_{purpose}_{email}',
-            {'code': make_password(code), 'attempts': 0},
-            timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60
+            if purpose == 'password_reset':
+                send_password_reset_code(user, code)
+            else:
+                send_verification_code(email, code)
+                
+        # Run asynchronously
+        threading.Thread(target=background_otp_work).start()
+
+        return Response(
+            {'detail': 'If that address has an account, a 6-digit code is on its way.' if purpose == 'password_reset' else 'If that address is available, a 6-digit code is on its way.',
+             'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
+            status=status.HTTP_200_OK
         )
-
-        if purpose == 'password_reset':
-            send_password_reset_code(user, code)
-            return Response(
-                {'detail': 'If that address has an account, a 6-digit code is on its way.',
-                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
-                status=status.HTTP_200_OK
-            )
-        else:
-            send_verification_code(email, code)
-            return Response(
-                {'detail': 'If that address is available, a 6-digit code is on its way.',
-                 'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
-                status=status.HTTP_200_OK
-            )
 
 
 class VerifyOtpView(APIView):
