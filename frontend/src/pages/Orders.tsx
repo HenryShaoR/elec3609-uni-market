@@ -4,7 +4,7 @@ import { Alert } from '../components/Alert'
 import { AppHeader } from '../components/AppHeader'
 import { BackLink } from '../components/BackLink'
 import { ApiError, api } from '../lib/api'
-import type { Order, OrderRole, User } from '../lib/api'
+import type { Order, OrderCounts, OrderRole, User } from '../lib/api'
 import { useBadges } from '../lib/badges'
 import { loginPath, useDocumentTitle } from '../lib/navigation'
 import { ORDER_BADGE, ORDER_STATUS_STYLES, formatCountdown, useCountdown } from '../lib/orders'
@@ -25,13 +25,14 @@ const TABS: { key: OrderRole; label: string; empty: string }[] = [
 
 export function Orders() {
   const navigate = useNavigate()
-  const { orders: openCount, setOrders } = useBadges()
+  const { setOrders } = useBadges()
 
   const [user, setUser] = useState<User | null>(null)
   const [authLoaded, setAuthLoaded] = useState(false)
   const [tab, setTab] = useState<OrderRole>('buyer')
   const [data, setData] = useState<{ role: OrderRole; rows: Order[] } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [counts, setCounts] = useState<OrderCounts>({ buyer: 0, seller: 0, count: 0 })
 
   useDocumentTitle('Orders')
 
@@ -65,7 +66,10 @@ export function Orders() {
   useEffect(() => {
     api
       .openOrderCount()
-      .then((body) => setOrders(body.count))
+      .then((body) => {
+        setCounts(body)
+        setOrders(body.count)
+      })
       .catch(() => undefined)
   }, [setOrders, data])
 
@@ -83,7 +87,7 @@ export function Orders() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Orders</h1>
           <span className="text-sm tabular-nums text-ink-soft">
-            {openCount} awaiting payment
+            {counts[tab]} awaiting payment
           </span>
         </div>
 
