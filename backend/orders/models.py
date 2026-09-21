@@ -3,6 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
@@ -15,7 +16,9 @@ NUMBER_ATTEMPTS = 8
 
 
 class ReservationError(Exception):
-    pass
+    def __init__(self, message, reason='unavailable'):
+        super().__init__(message)
+        self.reason = reason
 
 
 def build_number():
@@ -139,6 +142,18 @@ class Order(models.Model):
     @classmethod
     def place(cls, buyer, product_id):
         with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=buyer.id)
+            cls.objects.filter(buyer=buyer).release_expired()
+            held = cls.objects.filter(buyer=buyer, status=cls.Status.PENDING).count()
+            limit = settings.ORDER_MAX_OPEN_PER_USER
+            if held >= limit:
+                raise ReservationError(
+                    f'You are already holding {held} '
+                    f'{"listing" if held == 1 else "listings"}. '
+                    f'Finish an existing order before reserving another.',
+                    reason='limit_reached',
+                )
+
             product = (
                 Product.objects.select_for_update()
                 .filter(pk=product_id)

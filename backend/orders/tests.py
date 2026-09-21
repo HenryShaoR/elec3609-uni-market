@@ -142,6 +142,93 @@ class OrderModelTests(OrderSetup):
         self.assertEqual(order.total, Decimal('73.00'))
 
 
+class ReservationLimitTests(OrderSetup):
+    def spare(self, count):
+        return [
+            Product.objects.create(
+                seller=self.seller, category=self.category, title=f'Spare {index}',
+                description='Filler', price=Decimal('5.00'), condition='good',
+            )
+            for index in range(count)
+        ]
+
+    @override_settings(ORDER_MAX_OPEN_PER_USER=2)
+    def test_a_buyer_cannot_hold_more_than_the_cap(self):
+        extras = self.spare(2)
+        Order.place(self.buyer, self.product.id)
+        Order.place(self.buyer, extras[0].id)
+
+        with self.assertRaises(ReservationError):
+            Order.place(self.buyer, extras[1].id)
+
+        self.assertEqual(
+            Order.objects.filter(buyer=self.buyer, status=Order.Status.PENDING).count(), 2
+        )
+        extras[1].refresh_from_db()
+        self.assertEqual(extras[1].status, Product.Status.AVAILABLE)
+
+    @override_settings(ORDER_MAX_OPEN_PER_USER=1)
+    def test_closing_an_order_frees_the_slot(self):
+        extra = self.spare(1)[0]
+        first = Order.place(self.buyer, self.product.id)
+        with self.assertRaises(ReservationError):
+            Order.place(self.buyer, extra.id)
+
+        first.cancel(self.buyer)
+        self.assertIsNotNone(Order.place(self.buyer, extra.id))
+
+    @override_settings(ORDER_MAX_OPEN_PER_USER=1)
+    def test_an_expired_reservation_does_not_occupy_a_slot(self):
+        extra = self.spare(1)[0]
+        Order.place(self.buyer, self.product.id)
+        Order.objects.update(expires_at=timezone.now() - timedelta(minutes=1))
+
+        order = Order.place(self.buyer, extra.id)
+        self.assertEqual(order.status, Order.Status.PENDING)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.status, Product.Status.AVAILABLE)
+
+    @override_settings(ORDER_MAX_OPEN_PER_USER=1)
+    def test_the_cap_is_per_buyer(self):
+        extra = self.spare(1)[0]
+        Order.place(self.buyer, self.product.id)
+
+        other = make_user('secondbuyer')
+        self.assertIsNotNone(Order.place(other, extra.id))
+
+    @override_settings(ORDER_MAX_OPEN_PER_USER=1)
+    def test_the_api_reports_the_cap_as_a_conflict(self):
+        extra = self.spare(1)[0]
+        self.client.force_login(self.buyer)
+        url = reverse('orders:order-list')
+        self.client.post(url, {'product_id': self.product.id}, content_type='application/json')
+
+        response = self.client.post(
+            url, {'product_id': extra.id}, content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 409)
+        body = response.json()
+        self.assertIn('already holding', body['detail'])
+        self.assertEqual(body['reason'], 'limit_reached')
+
+    @override_settings(ORDER_MAX_OPEN_PER_USER=2)
+    def test_other_conflicts_are_not_tagged_as_the_limit(self):
+        self.client.force_login(self.buyer)
+        url = reverse('orders:order-list')
+        self.client.post(url, {'product_id': self.product.id}, content_type='application/json')
+
+        response = self.client.post(
+            url, {'product_id': self.product.id}, content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['reason'], 'unavailable')
+
+    def test_the_default_cap_is_two(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.ORDER_MAX_OPEN_PER_USER, 2)
+
+
 class OrderApiTests(OrderSetup):
     def setUp(self):
         super().setUp()

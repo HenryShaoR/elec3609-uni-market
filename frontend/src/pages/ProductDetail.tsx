@@ -7,6 +7,7 @@ import { CategoryChip } from '../components/CategoryChip'
 import { ProductGallery } from '../components/ProductGallery'
 import { Select } from '../components/Select'
 import { Stars } from '../components/Stars'
+import { Toast } from '../components/Toast'
 import { useBadges } from '../lib/badges'
 import { loginPath, useDocumentTitle } from '../lib/navigation'
 import { ApiError, api } from '../lib/api'
@@ -369,6 +370,7 @@ function BuyerActions({
 
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [capped, setCapped] = useState<string | null>(null)
 
   const status = product.status
   const available = status === 'available'
@@ -383,15 +385,30 @@ function BuyerActions({
       refreshBadges()
       navigate(`/orders/${order.number}`, { state: { justCreated: true } })
     } catch (error) {
-      setProblem(
-        error instanceof ApiError ? error.message : 'Could not reserve this listing.',
-      )
+      const limitReached =
+        error instanceof ApiError && error.fields.reason?.[0] === 'limit_reached'
+      if (limitReached) {
+        setCapped(error.message)
+      } else {
+        setProblem(
+          error instanceof ApiError ? error.message : 'Could not reserve this listing.',
+        )
+      }
       setBusy(false)
     }
   }
 
   return (
     <section className="flex flex-col gap-3">
+      {capped && (
+        <Toast
+          message={capped}
+          actionLabel="View orders"
+          actionTo="/orders"
+          onClose={() => setCapped(null)}
+        />
+      )}
+
       <div className="grid grid-cols-2 gap-2">
         {guest ? (
           <Action guest to={back} primary>

@@ -9,7 +9,7 @@ import type { Order, User } from '../lib/api'
 import { useBadges } from '../lib/badges'
 import { loginPath, useDocumentTitle } from '../lib/navigation'
 import { ORDER_BADGE, ORDER_STATUS_STYLES, formatCountdown, useCountdown } from '../lib/orders'
-import { formatDate, formatMoney } from '../lib/product'
+import { formatDateTime, formatMoney } from '../lib/product'
 
 const CLOSED_NOTES: Record<string, string> = {
   paid: 'Payment is recorded and the listing is marked sold. Arrange the handover directly.',
@@ -171,7 +171,7 @@ export function OrderDetail() {
           )}
 
           <dl className="flex flex-col gap-2 text-sm">
-            <Row label="Placed">{formatDate(order.created_at)}</Row>
+            <Row label="Placed">{formatDateTime(order.created_at)}</Row>
             <Row label={buyer ? 'Seller' : 'Buyer'}>
               {counterpart.display_name || counterpart.username}
             </Row>

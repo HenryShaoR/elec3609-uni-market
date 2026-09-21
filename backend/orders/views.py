@@ -20,6 +20,12 @@ class OrderViewSet(
     lookup_field = 'number'
     lookup_value_regex = '[A-Za-z0-9-]+'
     pagination_class = None
+    throttle_scope = 'reserve'
+
+    def get_throttles(self):
+        if self.action != 'create':
+            return []
+        return super().get_throttles()
 
     def get_queryset(self):
         Order.objects.release_expired()
@@ -41,7 +47,10 @@ class OrderViewSet(
         try:
             order = Order.place(request.user, payload.validated_data['product_id'])
         except ReservationError as failure:
-            return Response({'detail': str(failure)}, status=status.HTTP_409_CONFLICT)
+            return Response(
+                {'detail': str(failure), 'reason': failure.reason},
+                status=status.HTTP_409_CONFLICT,
+            )
         body = self.get_serializer(order).data
         return Response(body, status=status.HTTP_201_CREATED)
 
