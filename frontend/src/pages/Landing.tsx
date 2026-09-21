@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/Button";
-import { Icon } from "../components/Icon";
 import { Logo } from "../components/Logo";
 import { api } from "../lib/api";
 import type { User } from "../lib/api";
-import { MessageCircleMore, RefreshCw, Tag } from "lucide-react";
+import { ArrowRight, MessageCircleMore, RefreshCw, Tag } from "lucide-react";
 
 const STEPS = [
   {
@@ -71,7 +70,7 @@ export function Landing() {
               <Link to="/products">
                 <Button>
                   Continue as {user.display_name || user.username}
-                  <Icon name="arrow" className="size-4" />
+                  <ArrowRight className="size-4" />
                 </Button>
               </Link>
             ) : (
@@ -113,7 +112,7 @@ export function Landing() {
                 <Link to="/login">
                   <Button className="px-5 py-3">
                     Log in
-                    <Icon name="arrow" className="size-4" />
+                    <ArrowRight className="size-4" />
                   </Button>
                 </Link>
                 <Link to="/register">
@@ -217,7 +216,7 @@ export function Landing() {
                 <Link to="/login">
                   <Button className="px-5 py-3">
                     Log in
-                    <Icon name="arrow" className="size-4" />
+                    <ArrowRight className="size-4" />
                   </Button>
                 </Link>
                 <Link to="/register">
