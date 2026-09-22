@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0002_passwordresetcode'),
+        ('accounts', '0004_delete_passwordresetcode'),
     ]
 
     operations = [

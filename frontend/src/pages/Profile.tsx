@@ -35,16 +35,12 @@ export function Profile() {
             <Row label="Educational email">
               <span className="flex items-center gap-2">
                 {user.email}
-                {user.is_email_verified && (
-                  <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-dark">
-                    Verified
-                  </span>
-                )}
+                <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-dark">
+                  Verified
+                </span>
               </span>
             </Row>
-            <Row label="Can trade">
-              {user.can_trade ? "Yes" : "Not until verified"}
-            </Row>
+            <Row label="Can trade">{user.can_trade ? "Yes" : "Suspended"}</Row>
           </dl>
         )}
 

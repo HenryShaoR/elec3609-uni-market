@@ -53,12 +53,9 @@ class SpecialCharacterValidator:
 
 def educational_email_domain(email):
     domain = email.rsplit('@', 1)[-1].lower()
-    allowed = [s.lower().lstrip('@.') for s in settings.ALLOWED_EMAIL_SUFFIXES]
-    for suffix in allowed:
-        if domain == suffix or domain.endswith('.' + suffix):
-            return domain
+    if re.search(r'\.edu(?:\.[a-z]{2})?$', domain):
+        return domain
     raise ValidationError(
-        _('Not an educational address. Use your university email ending in %(suffix)s.'),
+        _('Not an educational address. Use your university email with .edu top level domain.'),
         code='email_not_educational',
-        params={'suffix': allowed[0]},
     )

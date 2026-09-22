@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Alert } from "../components/Alert";
 
 import { Button } from "../components/Button";
-import { CodeInput } from "../components/CodeInput";
 import { Field } from "../components/Field";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors } from "../lib/api";
+import { OtpVerification } from "../components/OtpVerification";
 import { useDocumentTitle } from "../lib/navigation";
-
-const RESEND_COOLDOWN = 45;
 
 export function ForgotPassword() {
   useDocumentTitle("Forgot password");
@@ -18,21 +16,9 @@ export function ForgotPassword() {
 
   const [stage, setStage] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
-
-  const lastTried = useRef<string>("");
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [cooldown]);
 
   async function sendCode(event?: React.FormEvent) {
     event?.preventDefault();
@@ -41,11 +27,7 @@ export function ForgotPassword() {
     setSending(true);
 
     try {
-      const body = await api.requestPasswordReset(email.trim());
-      setNotice(body.detail);
-      setCooldown(RESEND_COOLDOWN);
-      setCode("");
-      lastTried.current = "";
+      await api.sendOtp(email.trim(), "password_reset");
       setStage("code");
     } catch (error) {
       if (error instanceof ApiError) {
@@ -59,28 +41,11 @@ export function ForgotPassword() {
     }
   }
 
-  async function submitCode(entered: string) {
-    if (entered.length !== 6 || entered === lastTried.current) return;
-    lastTried.current = entered;
-    setProblem(null);
-    setChecking(true);
-
-    try {
-      const body = await api.verifyPasswordResetCode(email.trim(), entered);
-      navigate("/reset-password", {
-        replace: true,
-        state: { ticket: body.ticket, email: email.trim() },
-      });
-    } catch (error) {
-      setProblem(
-        error instanceof ApiError
-          ? error.message
-          : "Could not check that code.",
-      );
-      setCode("");
-    } finally {
-      setChecking(false);
-    }
+  function handleVerified(ticket: string) {
+    navigate("/reset-password", {
+      replace: true,
+      state: { ticket: ticket, email: email.trim() },
+    });
   }
 
   return (
@@ -134,64 +99,15 @@ export function ForgotPassword() {
           </p>
         </form>
       ) : (
-        <div className="flex flex-col gap-5">
-          <div className="flex animate-settle items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5">
-            <span className="truncate text-sm text-ink-soft">
-              Sent to <b className="font-medium text-ink">{email.trim()}</b>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setStage("email");
-                setProblem(null);
-                setNotice(null);
-              }}
-              className="shrink-0 text-xs font-medium text-ink-soft underline-offset-2 transition-colors duration-150 hover:text-ink hover:underline cursor-pointer"
-            >
-              Change
-            </button>
-          </div>
-
-          <CodeInput
-            value={code}
-            onChange={setCode}
-            onComplete={submitCode}
-            invalid={Boolean(problem)}
-            disabled={checking}
-            autoFocus
-          />
-
-          <Button
-            type="button"
-            full
-            loading={checking}
-            disabled={code.length !== 6}
-            onClick={() => submitCode(code)}
-          >
-            {checking ? "Checking…" : "Verify code"}
-          </Button>
-
-          {notice && (
-            <p className="text-xs leading-relaxed text-ink-faint">{notice}</p>
-          )}
-
-          <div className="flex items-center justify-between gap-3 text-sm">
-            <button
-              type="button"
-              onClick={() => sendCode()}
-              disabled={cooldown > 0 || sending}
-              className={`font-medium text-ink-soft underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:text-ink-soft ${cooldown > 0 ? "" : "cursor-pointer"}`}
-            >
-              {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
-            </button>
-            <Link
-              to="/login"
-              className="font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:decoration-brand"
-            >
-              Back to log in
-            </Link>
-          </div>
-        </div>
+        <OtpVerification
+          email={email}
+          purpose="password_reset"
+          onVerified={handleVerified}
+          onChangeEmail={() => {
+            setStage("email");
+            setProblem(null);
+          }}
+        />
       )}
     </>
   );

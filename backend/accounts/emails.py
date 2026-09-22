@@ -4,24 +4,16 @@ from django.conf import settings
 from django.core.mail import send_mail
 
 
-def verification_link(token):
-    return f'{settings.FRONTEND_URL}/verify-email?{urlencode({"token": token.token})}'
-
-
-def send_verification_email(user, token):
-    link = verification_link(token)
-    hours = settings.EMAIL_VERIFICATION_TTL_HOURS
+def send_verification_code(email, code):
+    minutes = 10
     subject = 'Verify your student account'
     body = (
-        f'Hi {user.display_name or user.username},\n\n'
-        f'Confirm this address to activate trading on UniMarket.\n\n'
-        f'{link}\n\n'
-        f'The link expires in {hours} hours. Until you open it your account stays '
-        f'unverified and cannot list or buy.\n\n'
-        f'If you did not create a UniMarket account, ignore this email.\n'
+        f'Your UniMarket email verification code is {code}\n\n'
+        f'It expires in {minutes} minutes.\n\n'
+        f'If you did not request this, ignore this email.\n'
     )
-    send_mail(subject, body, None, [user.email])
-    return link
+    send_mail(subject, body, None, [email])
+    return code
 
 
 def send_password_reset_code(user, code):

@@ -11,13 +11,10 @@ from catalog.models import Category, Product
 from .models import Order, ReservationError
 
 
-def make_user(username, verified=True):
-    user = User.objects.create_user(
+def make_user(username):
+    return User.objects.create_user(
         username=username, email=f'{username}@sydney.edu.au', password='Market!2026'
     )
-    if verified:
-        user.mark_email_verified()
-    return user
 
 
 class OrderSetup(TestCase):
@@ -242,8 +239,10 @@ class OrderApiTests(OrderSetup):
     def test_reserving_requires_a_login(self):
         self.assertEqual(self.reserve().status_code, 403)
 
-    def test_unverified_buyer_cannot_reserve(self):
-        rookie = make_user('rookie', verified=False)
+    def test_inactive_buyer_cannot_reserve(self):
+        rookie = make_user('rookie')
+        rookie.is_active = False
+        rookie.save()
         self.client.force_login(rookie)
         self.assertEqual(self.reserve().status_code, 403)
 

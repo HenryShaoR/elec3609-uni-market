@@ -86,8 +86,6 @@ class Command(BaseCommand):
             if created:
                 user.set_password('Market!2026')
                 user.save(update_fields=['password'])
-            if not user.is_email_verified:
-                user.mark_email_verified()
             sellers.append(user)
 
         categories = {category.slug: category for category in Category.objects.all()}
