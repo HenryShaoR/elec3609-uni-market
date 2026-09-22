@@ -715,3 +715,26 @@ class NotificationTests(TestCase):
 
     def test_guests_cannot_read_notifications(self):
         self.assertEqual(self.client.get(reverse('accounts:notifications')).status_code, 403)
+
+
+class SellerCardTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('carded')
+        self.product = Product.objects.create(
+            seller=self.seller, category=category('Books'), title='Notes',
+            description='Clean', price=Decimal('9.00'), condition='good',
+        )
+
+    def test_the_detail_payload_carries_the_sellers_join_date(self):
+        body = self.client.get(
+            reverse('catalog:product-detail', args=[self.product.id])
+        ).json()
+
+        self.assertIn('date_joined', body['seller'])
+        self.assertTrue(body['seller']['date_joined'].startswith(
+            str(self.seller.date_joined.year)
+        ))
+
+    def test_the_list_payload_stays_lean(self):
+        body = self.client.get(reverse('catalog:product-list')).json()
+        self.assertNotIn('date_joined', body['results'][0]['seller'])

@@ -55,6 +55,7 @@ class SellerSerializer(serializers.Serializer):
 
 
 class SellerDetailSerializer(SellerSerializer):
+    date_joined = serializers.DateTimeField(read_only=True)
     sold_count = serializers.SerializerMethodField()
     rating_average = serializers.SerializerMethodField()
     rating_count = serializers.SerializerMethodField()

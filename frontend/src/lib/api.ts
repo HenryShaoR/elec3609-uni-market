@@ -173,6 +173,7 @@ export interface Product {
     id: number;
     username: string;
     display_name: string;
+    date_joined: string;
     sold_count: number;
     rating_average: number | null;
     rating_count: number;

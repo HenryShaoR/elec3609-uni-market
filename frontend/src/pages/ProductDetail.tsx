@@ -16,6 +16,7 @@ import { Stars } from "../components/Stars";
 import { Toast } from "../components/Toast";
 import { useBadges } from "../lib/badges";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
+import { joinedLabel } from "../lib/profile";
 import { ApiError, api } from "../lib/api";
 import type { Product, User } from "../lib/api";
 import {
@@ -313,7 +314,8 @@ export function ProductDetail() {
                 {product.seller.display_name || product.seller.username}
               </span>
               <span className="block text-xs text-ink-faint">
-                @{product.seller.username}
+                @{product.seller.username} ·{" "}
+                {joinedLabel(product.seller.date_joined)}
               </span>
             </Link>
 
