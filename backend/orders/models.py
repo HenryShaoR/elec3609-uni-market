@@ -72,12 +72,14 @@ class Order(models.Model):
         EXPIRED = 'expired', 'Expired'
 
     number = models.CharField(max_length=16, unique=True, editable=False)
-    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='orders')
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name='orders'
+    )
     buyer = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='orders'
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='orders'
     )
     seller = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='sales'
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='sales'
     )
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.PENDING

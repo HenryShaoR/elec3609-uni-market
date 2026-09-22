@@ -11,7 +11,7 @@ class IsSellerOrReadOnly(permissions.BasePermission):
 
 
 class CanListProducts(permissions.BasePermission):
-    message = 'Verify your student email before listing a product.'
+    message = 'Your account is suspended, so you cannot list a product.'
 
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:

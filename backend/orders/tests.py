@@ -394,3 +394,46 @@ class ProductDetailReservationTests(OrderSetup):
         body = self.detail()
         self.assertEqual(body['status'], 'available')
         self.assertIsNone(body['my_order'])
+
+
+class OrderSurvivalTests(OrderSetup):
+    def test_a_listing_with_orders_cannot_be_deleted(self):
+        from django.db.models.deletion import ProtectedError
+
+        Order.place(self.buyer, self.product.id)
+        with self.assertRaises(ProtectedError):
+            self.product.delete()
+
+    def test_the_api_reports_the_block_instead_of_crashing(self):
+        order = Order.place(self.buyer, self.product.id)
+        order.cancel(self.buyer)
+        self.client.force_login(self.seller)
+
+        response = self.client.delete(
+            reverse('catalog:product-detail', args=[self.product.id])
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('order history', response.json()['detail'])
+        self.assertTrue(Order.objects.filter(pk=order.pk).exists())
+
+    def test_a_buyer_with_orders_cannot_be_deleted(self):
+        from django.db.models.deletion import ProtectedError
+
+        Order.place(self.buyer, self.product.id)
+        with self.assertRaises(ProtectedError):
+            self.buyer.delete()
+
+    def test_a_listing_without_orders_still_deletes(self):
+        self.client.force_login(self.seller)
+        response = self.client.delete(
+            reverse('catalog:product-detail', args=[self.product.id])
+        )
+        self.assertEqual(response.status_code, 204)
+
+    def test_suspending_a_user_keeps_their_orders(self):
+        order = Order.place(self.buyer, self.product.id)
+        self.buyer.is_active = False
+        self.buyer.save(update_fields=['is_active'])
+
+        self.assertTrue(Order.objects.filter(pk=order.pk).exists())
+        self.assertFalse(self.buyer.can_trade)

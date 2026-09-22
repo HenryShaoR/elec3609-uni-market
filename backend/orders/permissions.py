@@ -2,7 +2,7 @@ from rest_framework import permissions
 
 
 class CanReserve(permissions.BasePermission):
-    message = 'Verify your student email before reserving a listing.'
+    message = 'Your account is suspended, so you cannot reserve a listing.'
 
     def has_permission(self, request, view):
         user = request.user
