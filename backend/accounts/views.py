@@ -1,6 +1,7 @@
 import threading
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
+from django.core.cache import cache
 from django.utils import timezone
 from django.db.models import Q
 from django.utils.decorators import method_decorator
@@ -13,8 +14,8 @@ from rest_framework.views import APIView
 
 from catalog.models import Product
 
-from .emails import send_password_reset_code
-from .models import Notification, Rating, User, generate_token
+from .emails import send_password_reset_code, send_verification_code
+from .models import Notification, Rating, User, generate_code, generate_token
 from . import throttling
 from .serializers import (
     LoginSerializer,
@@ -115,12 +116,6 @@ class MeView(APIView):
         if request.user is None or not request.user.is_authenticated:
             return Response({'user': None}, status=status.HTTP_200_OK)
         return Response({'user': UserSerializer(request.user).data})
-
-
-from django.core.cache import cache
-from .emails import send_verification_code, send_password_reset_code
-from .models import generate_code, generate_token
-from .serializers import SendOtpSerializer, VerifyOtpSerializer
 
 class SendOtpView(APIView):
     permission_classes = [AllowAny]

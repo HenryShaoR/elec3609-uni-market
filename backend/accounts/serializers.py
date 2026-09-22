@@ -220,7 +220,7 @@ class ProfileUpdateSerializer(serializers.Serializer):
 
 class NotificationSerializer(serializers.ModelSerializer):
     is_read = serializers.BooleanField(read_only=True)
-    product_id = serializers.IntegerField(source='product.id', read_only=True, default=None)
+    product_id = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Notification
