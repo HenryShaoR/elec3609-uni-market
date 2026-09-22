@@ -149,7 +149,6 @@ class AvailabilityTests(TestCase):
         body = self.client.get(self.url, {'email': 'oscar@gmail.com'}).json()
 
         self.assertFalse(body['email']['educational'])
-        self.assertFalse(body['email']['available'])
 
     def test_endpoint_leaks_nothing_without_query_params(self):
         self.assertEqual(self.client.get(self.url).json(), {})
@@ -700,3 +699,35 @@ class PublicProfileTests(TestCase):
         body = self.client.get(self.url('publicseller')).json()
         for private in ('email', 'password', 'id', 'is_active', 'last_login'):
             self.assertNotIn(private, body)
+
+
+class AvailabilityLeakTests(TestCase):
+    def setUp(self):
+        self.url = reverse('accounts:availability')
+        self.member = User.objects.create_user(
+            username='takenname', email='taken@sydney.edu.au', password='Market!2026'
+        )
+
+    def test_the_email_answer_never_reveals_registration(self):
+        for address in ('taken@sydney.edu.au', 'free@sydney.edu.au'):
+            body = self.client.get(f'{self.url}?email={address}').json()
+            self.assertNotIn('available', body['email'])
+
+    def test_a_registered_and_an_unused_address_look_identical(self):
+        taken = self.client.get(f'{self.url}?email=taken@sydney.edu.au').json()
+        free = self.client.get(f'{self.url}?email=free@sydney.edu.au').json()
+        self.assertEqual(
+            {k: v for k, v in taken['email'].items() if k != 'value'},
+            {k: v for k, v in free['email'].items() if k != 'value'},
+        )
+
+    def test_the_domain_check_still_works(self):
+        good = self.client.get(f'{self.url}?email=someone@sydney.edu.au').json()
+        bad = self.client.get(f'{self.url}?email=someone@gmail.com').json()
+        self.assertTrue(good['email']['educational'])
+        self.assertFalse(bad['email']['educational'])
+
+    def test_usernames_are_still_reported_because_they_are_public(self):
+        body = self.client.get(f'{self.url}?username=takenname').json()
+        self.assertFalse(body['username']['available'])
+        self.assertIn('suggestion', body['username'])

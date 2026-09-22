@@ -295,7 +295,7 @@ export interface CatalogMeta {
 
 export interface AvailabilityResponse {
   username?: { value: string; available: boolean; suggestion?: string };
-  email?: { value: string; available: boolean; educational: boolean };
+  email?: { value: string; educational: boolean };
 }
 
 export interface PasswordPolicy {

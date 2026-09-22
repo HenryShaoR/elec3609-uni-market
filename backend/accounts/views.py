@@ -218,14 +218,11 @@ class AvailabilityView(APIView):
 
         email = request.query_params.get('email', '').strip().lower()
         if email:
-            entry = {'value': email, 'available': True, 'educational': True}
+            entry = {'value': email, 'educational': True}
             try:
                 educational_email_domain(email)
             except Exception:
                 entry['educational'] = False
-                entry['available'] = False
-            else:
-                entry['available'] = not User.objects.filter(email__iexact=email).exists()
             body['email'] = entry
 
         return Response(body)
