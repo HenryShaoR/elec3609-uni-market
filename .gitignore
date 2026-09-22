@@ -2,3 +2,4 @@
 .backend-built
 .DS_Store
 .idea/
+.vscode/
