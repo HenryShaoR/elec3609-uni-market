@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import Notification, User
+from .models import Notification, Rating, User
 from .validators import educational_email_domain
 
 
@@ -196,6 +196,19 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ['id', 'username', 'email', 'display_name', 'can_trade']
         read_only_fields = fields
+
+
+class RaterSerializer(serializers.Serializer):
+    username = serializers.CharField()
+    display_name = serializers.CharField()
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    rater = RaterSerializer(read_only=True)
+
+    class Meta:
+        model = Rating
+        fields = ['id', 'score', 'comment', 'created_at', 'rater']
 
 
 class ProfileUpdateSerializer(serializers.Serializer):

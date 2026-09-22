@@ -20,6 +20,7 @@ from .serializers import (
     LoginSerializer,
     NotificationSerializer,
     ProfileUpdateSerializer,
+    ReviewSerializer,
     PasswordResetConfirmSerializer,
     SendOtpSerializer,
     VerifyOtpSerializer,
@@ -279,6 +280,33 @@ class ProfileView(APIView):
             'sold_count': listings.filter(status=Product.Status.SOLD).count(),
             'listing_count': listings.count(),
         }
+
+
+class PublicProfileView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, username):
+        user = User.objects.filter(username__iexact=username, is_active=True).first()
+        if user is None:
+            return Response(
+                {'detail': 'No such member.'}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        rating = Rating.summary_for(user)
+        reviews = (
+            Rating.objects.filter(subject=user)
+            .select_related('rater')
+            .order_by('-created_at')[:20]
+        )
+        return Response({
+            'username': user.username,
+            'display_name': user.display_name,
+            'date_joined': user.date_joined,
+            'rating_average': rating['average'],
+            'rating_count': rating['count'],
+            'sold_count': user.listings.filter(status=Product.Status.SOLD).count(),
+            'reviews': ReviewSerializer(reviews, many=True).data,
+        })
 
 
 class NotificationListView(APIView):

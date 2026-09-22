@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { Alert } from "../components/Alert";
 import { BackLink } from "../components/BackLink";
@@ -24,6 +24,11 @@ export function Profile() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) nameInput.current?.focus();
+  }, [editing]);
 
   useEffect(() => {
     if (loaded && user === null) {
@@ -127,35 +132,46 @@ export function Profile() {
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <dt className="shrink-0 text-ink-soft">Display name</dt>
                 <dd className="flex min-w-0 flex-1 items-center justify-end gap-2">
-                  {editing ? (
-                    <>
-                      <input
-                        autoFocus
-                        value={draft}
-                        maxLength={60}
-                        onChange={(event) => setDraft(event.target.value)}
-                        placeholder={me.username}
-                        aria-label="Display name"
-                        className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
-                      />
+                  <span
+                    className={`truncate font-medium text-ink transition-opacity duration-200 ease-soft ${
+                      editing ? "opacity-0" : "opacity-100 delay-150"
+                    }`}
+                  >
+                    {me.display_name || "\u2014"}
+                  </span>
+
+                  <div
+                    className={`relative h-9 shrink-0 overflow-hidden transition-[width] duration-250 ease-swift ${
+                      editing ? "w-[10rem] sm:w-[14rem]" : "w-0"
+                    }`}
+                  >
+                    <input
+                      ref={nameInput}
+                      value={draft}
+                      maxLength={60}
+                      onChange={(event) => setDraft(event.target.value)}
+                      placeholder={me.username}
+                      aria-label="Display name"
+                      tabIndex={editing ? 0 : -1}
+                      className="absolute inset-y-0 right-0 w-[10rem] rounded-lg border border-line bg-paper px-2.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none sm:w-[14rem]"
+                    />
+                  </div>
+
+                  <div
+                    className={`relative h-[2.625rem] shrink-0 transition-[width] duration-250 ease-swift ${
+                      editing ? "w-[9.5rem]" : "w-[3.75rem]"
+                    }`}
+                  >
+                    <div
+                      className={`absolute inset-y-0 right-0 flex items-center whitespace-nowrap transition-opacity duration-200 ease-soft ${
+                        editing
+                          ? "pointer-events-none opacity-0"
+                          : "opacity-100 delay-150"
+                      }`}
+                    >
                       <Button
                         variant="ghost"
-                        onClick={() => setEditing(false)}
-                        disabled={busy}
-                      >
-                        Cancel
-                      </Button>
-                      <Button loading={busy} onClick={saveName}>
-                        Save
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="truncate font-medium text-ink">
-                        {me.display_name || "—"}
-                      </span>
-                      <Button
-                        variant="ghost"
+                        tabIndex={editing ? -1 : 0}
                         onClick={() => {
                           setDraft(me.display_name);
                           setEditing(true);
@@ -163,8 +179,32 @@ export function Profile() {
                       >
                         Edit
                       </Button>
-                    </>
-                  )}
+                    </div>
+
+                    <div
+                      className={`absolute inset-y-0 right-0 flex items-center gap-2 whitespace-nowrap transition-opacity duration-200 ease-soft ${
+                        editing
+                          ? "opacity-100 delay-150"
+                          : "pointer-events-none opacity-0"
+                      }`}
+                    >
+                      <Button
+                        variant="ghost"
+                        tabIndex={editing ? 0 : -1}
+                        onClick={() => setEditing(false)}
+                        disabled={busy}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        loading={busy}
+                        tabIndex={editing ? 0 : -1}
+                        onClick={saveName}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  </div>
                 </dd>
               </div>
 

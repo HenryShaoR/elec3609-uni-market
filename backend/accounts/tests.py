@@ -635,3 +635,68 @@ class ProfileViewTests(TestCase):
 
         body = self.client.get(self.url).json()
         self.assertEqual(body['user']['username'], 'stranger')
+
+
+class PublicProfileTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username='publicseller', email='publicseller@sydney.edu.au',
+            password='Market!2026', display_name='Public Seller',
+        )
+        self.rater = User.objects.create_user(
+            username='thereviewer', email='thereviewer@sydney.edu.au',
+            password='Market!2026',
+        )
+
+    def url(self, username):
+        return reverse('members:detail', args=[username])
+
+    def test_a_visitor_can_read_a_members_profile(self):
+        body = self.client.get(self.url('publicseller')).json()
+
+        self.assertEqual(body['username'], 'publicseller')
+        self.assertEqual(body['display_name'], 'Public Seller')
+        self.assertIn('date_joined', body)
+        self.assertEqual(body['reviews'], [])
+
+    def test_reviews_carry_the_comment_and_the_rater(self):
+        Rating.objects.create(
+            rater=self.rater, subject=self.seller, score=5,
+            comment='Fast and friendly.',
+        )
+        body = self.client.get(self.url('publicseller')).json()
+
+        self.assertEqual(body['rating_average'], 5.0)
+        self.assertEqual(body['rating_count'], 1)
+        review = body['reviews'][0]
+        self.assertEqual(review['score'], 5)
+        self.assertEqual(review['comment'], 'Fast and friendly.')
+        self.assertEqual(review['rater']['username'], 'thereviewer')
+
+    def test_reviews_are_newest_first(self):
+        for score in (3, 4, 5):
+            rater = User.objects.create_user(
+                username=f'r{score}', email=f'r{score}@sydney.edu.au',
+                password='Market!2026',
+            )
+            Rating.objects.create(
+                rater=rater, subject=self.seller, score=score, comment=f'n{score}'
+            )
+        body = self.client.get(self.url('publicseller')).json()
+        self.assertEqual([r['comment'] for r in body['reviews']], ['n5', 'n4', 'n3'])
+
+    def test_the_username_lookup_is_case_insensitive(self):
+        self.assertEqual(self.client.get(self.url('PublicSeller')).status_code, 200)
+
+    def test_an_unknown_member_is_a_404(self):
+        self.assertEqual(self.client.get(self.url('ghost')).status_code, 404)
+
+    def test_a_suspended_member_is_hidden(self):
+        self.seller.is_active = False
+        self.seller.save(update_fields=['is_active'])
+        self.assertEqual(self.client.get(self.url('publicseller')).status_code, 404)
+
+    def test_the_payload_leaks_no_private_fields(self):
+        body = self.client.get(self.url('publicseller')).json()
+        for private in ('email', 'password', 'id', 'is_active', 'last_login'):
+            self.assertNotIn(private, body)

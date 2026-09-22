@@ -5,7 +5,7 @@ import {
   useOutletContext,
   useParams,
 } from "react-router-dom";
-import { CircleAlert, Heart } from "lucide-react";
+import { ChevronRight, CircleAlert, Heart } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
@@ -305,18 +305,25 @@ export function ProductDetail() {
             <h2 className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
               Seller
             </h2>
+
             <Link
-              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
-              className="mt-2 block w-fit rounded-lg transition-colors duration-200
-                hover:text-brand-dark"
+              to={`/users/${encodeURIComponent(product.seller.username)}`}
+              title={`View @${product.seller.username}'s profile`}
+              className="group mt-2 -mx-2 flex items-center justify-between gap-3 rounded-xl px-2 py-1.5 transition-colors duration-200 hover:bg-paper"
             >
-              <span className="block text-sm font-medium text-ink">
-                {product.seller.display_name || product.seller.username}
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-ink">
+                  {product.seller.display_name || product.seller.username}
+                </span>
+                <span className="block truncate text-xs text-ink-faint">
+                  @{product.seller.username} ·{" "}
+                  {joinedLabel(product.seller.date_joined)}
+                </span>
               </span>
-              <span className="block text-xs text-ink-faint">
-                @{product.seller.username} ·{" "}
-                {joinedLabel(product.seller.date_joined)}
-              </span>
+              <ChevronRight
+                aria-hidden
+                className="size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-soft group-hover:translate-x-0.5 group-hover:text-brand-dark"
+              />
             </Link>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -336,19 +343,19 @@ export function ProductDetail() {
               )}
             </div>
 
-            <p className="mt-1.5 text-xs text-ink-faint">
-              {product.seller.sold_count}{" "}
-              {product.seller.sold_count === 1 ? "item" : "items"} sold on
-              UniMarket
-            </p>
-
-            <Link
-              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
-              className="mt-3 inline-block text-xs font-medium text-brand-dark underline
-                underline-offset-4 transition-opacity duration-200 hover:opacity-70"
-            >
-              See their other listings
-            </Link>
+            <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+              <p className="text-ink-faint">
+                {product.seller.sold_count}{" "}
+                {product.seller.sold_count === 1 ? "item" : "items"} sold on
+                UniMarket
+              </p>
+              <Link
+                to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
+                className="font-medium text-brand-dark underline underline-offset-4 transition-opacity duration-200 hover:opacity-70"
+              >
+                See their listings
+              </Link>
+            </div>
           </section>
 
           {notice && <Alert tone="info">{notice}</Alert>}

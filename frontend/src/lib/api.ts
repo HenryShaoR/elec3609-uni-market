@@ -247,6 +247,24 @@ export interface Profile {
   listing_count: number;
 }
 
+export interface Review {
+  id: number;
+  score: number;
+  comment: string;
+  created_at: string;
+  rater: { username: string; display_name: string };
+}
+
+export interface PublicProfile {
+  username: string;
+  display_name: string;
+  date_joined: string;
+  rating_average: number | null;
+  rating_count: number;
+  sold_count: number;
+  reviews: Review[];
+}
+
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -318,6 +336,11 @@ export const api = {
     request<{ detail: string }>("/api/auth/logout/", { method: "POST" }),
 
   me: () => request<{ user: User | null }>("/api/auth/me/"),
+
+  publicProfile: (username: string, signal?: AbortSignal) =>
+    request<PublicProfile>(`/api/users/${encodeURIComponent(username)}/`, {
+      signal,
+    }),
 
   profile: (signal?: AbortSignal) =>
     request<Profile>("/api/auth/profile/", { signal }),
