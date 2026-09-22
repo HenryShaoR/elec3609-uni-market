@@ -11,11 +11,14 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .emails import send_password_reset_code, send_verification_email
-from .models import EmailVerificationToken, Notification, PasswordResetCode, User
+from catalog.models import Product
+
+from .models import EmailVerificationToken, Notification, PasswordResetCode, Rating, User
 from . import throttling
 from .serializers import (
     LoginSerializer,
     NotificationSerializer,
+    ProfileUpdateSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     PasswordResetVerifySerializer,
@@ -313,6 +316,35 @@ class PasswordPolicyView(APIView):
                 {'code': 'special', 'label': 'at least one special character'},
             ],
         })
+
+
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(self.payload(request.user))
+
+    def patch(self, request):
+        payload = ProfileUpdateSerializer(data=request.data, partial=True)
+        payload.is_valid(raise_exception=True)
+        user = request.user
+        if 'display_name' in payload.validated_data:
+            user.display_name = payload.validated_data['display_name']
+            user.save(update_fields=['display_name'])
+        return Response(self.payload(user))
+
+    @staticmethod
+    def payload(user):
+        rating = Rating.summary_for(user)
+        listings = user.listings.all()
+        return {
+            'user': UserSerializer(user).data,
+            'date_joined': user.date_joined,
+            'rating_average': rating['average'],
+            'rating_count': rating['count'],
+            'sold_count': listings.filter(status=Product.Status.SOLD).count(),
+            'listing_count': listings.count(),
+        }
 
 
 class NotificationListView(APIView):

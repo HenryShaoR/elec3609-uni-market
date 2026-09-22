@@ -646,3 +646,98 @@ class NotificationReadTests(TestCase):
 
     def test_anonymous_cannot_read(self):
         self.assertEqual(self.client.post(self.url(self.note.pk)).status_code, 403)
+
+
+class ProfileViewTests(TestCase):
+    def setUp(self):
+        self.url = reverse('accounts:profile')
+        self.user = User.objects.create_user(
+            username='profiled', email='profiled@sydney.edu.au', password='Market!2026'
+        )
+        self.user.mark_email_verified()
+
+    def listing(self, status='available'):
+        from catalog.models import Category, Product
+
+        category = Category.objects.get_or_create(name='Books')[0]
+        return Product.objects.create(
+            seller=self.user, category=category, title='Item',
+            description='Something', price=10, condition='good', status=status,
+        )
+
+    def test_anonymous_is_refused(self):
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_a_seller_without_ratings_reports_none(self):
+        self.client.force_login(self.user)
+        body = self.client.get(self.url).json()
+
+        self.assertIsNone(body['rating_average'])
+        self.assertEqual(body['rating_count'], 0)
+        self.assertEqual(body['sold_count'], 0)
+        self.assertEqual(body['listing_count'], 0)
+
+    def test_counts_reflect_the_sellers_listings(self):
+        self.listing()
+        self.listing(status='sold')
+        self.listing(status='sold')
+        self.client.force_login(self.user)
+
+        body = self.client.get(self.url).json()
+        self.assertEqual(body['listing_count'], 3)
+        self.assertEqual(body['sold_count'], 2)
+
+    def test_ratings_are_averaged(self):
+        for score in (5, 4):
+            rater = User.objects.create_user(
+                username=f'rater{score}', email=f'rater{score}@sydney.edu.au',
+                password='Market!2026',
+            )
+            Rating.objects.create(rater=rater, subject=self.user, score=score)
+        self.client.force_login(self.user)
+
+        body = self.client.get(self.url).json()
+        self.assertEqual(body['rating_average'], 4.5)
+        self.assertEqual(body['rating_count'], 2)
+
+    def test_date_joined_is_returned(self):
+        self.client.force_login(self.user)
+        self.assertIn('date_joined', self.client.get(self.url).json())
+
+    def test_display_name_can_be_changed(self):
+        self.client.force_login(self.user)
+        response = self.client.patch(
+            self.url, {'display_name': '  Oscar  '}, content_type='application/json'
+        )
+        self.user.refresh_from_db()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.user.display_name, 'Oscar')
+        self.assertEqual(response.json()['user']['display_name'], 'Oscar')
+
+    def test_display_name_can_be_cleared(self):
+        self.user.display_name = 'Something'
+        self.user.save(update_fields=['display_name'])
+        self.client.force_login(self.user)
+
+        self.client.patch(
+            self.url, {'display_name': ''}, content_type='application/json'
+        )
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_name, '')
+
+    def test_an_overlong_display_name_is_rejected(self):
+        self.client.force_login(self.user)
+        response = self.client.patch(
+            self.url, {'display_name': 'x' * 61}, content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_the_profile_only_ever_describes_the_caller(self):
+        stranger = User.objects.create_user(
+            username='stranger', email='stranger@sydney.edu.au', password='Market!2026'
+        )
+        self.client.force_login(stranger)
+
+        body = self.client.get(self.url).json()
+        self.assertEqual(body['user']['username'], 'stranger')

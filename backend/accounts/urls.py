@@ -10,6 +10,7 @@ urlpatterns = [
     path('login/', views.LoginView.as_view(), name='login'),
     path('logout/', views.LogoutView.as_view(), name='logout'),
     path('me/', views.MeView.as_view(), name='me'),
+    path('profile/', views.ProfileView.as_view(), name='profile'),
     path('notifications/', views.NotificationListView.as_view(), name='notifications'),
     path('notifications/unread-count/', views.NotificationUnreadCountView.as_view(),
          name='notifications-unread'),

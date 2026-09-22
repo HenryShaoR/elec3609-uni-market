@@ -245,6 +245,15 @@ export interface OrderCounts {
   count: number;
 }
 
+export interface Profile {
+  user: User;
+  date_joined: string;
+  rating_average: number | null;
+  rating_count: number;
+  sold_count: number;
+  listing_count: number;
+}
+
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -313,6 +322,15 @@ export const api = {
     request<{ detail: string }>("/api/auth/logout/", { method: "POST" }),
 
   me: () => request<{ user: User | null }>("/api/auth/me/"),
+
+  profile: (signal?: AbortSignal) =>
+    request<Profile>("/api/auth/profile/", { signal }),
+
+  updateProfile: (patch: { display_name: string }) =>
+    request<Profile>("/api/auth/profile/", {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
 
   requestPasswordReset: (email: string) =>
     request<ResetRequestResponse>("/api/auth/password-reset/request/", {

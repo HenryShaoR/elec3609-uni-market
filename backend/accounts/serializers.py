@@ -156,6 +156,13 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class ProfileUpdateSerializer(serializers.Serializer):
+    display_name = serializers.CharField(max_length=60, allow_blank=True)
+
+    def validate_display_name(self, value):
+        return value.strip()
+
+
 class NotificationSerializer(serializers.ModelSerializer):
     is_read = serializers.BooleanField(read_only=True)
     product_id = serializers.IntegerField(source='product.id', read_only=True, default=None)
