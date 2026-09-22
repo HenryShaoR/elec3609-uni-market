@@ -415,7 +415,17 @@ export function ProductDetail() {
               </div>
             </section>
           ) : (
-            <BuyerActions product={product} guest={guest} user={user} />
+            <BuyerActions
+              product={product}
+              guest={guest}
+              user={user}
+              onStale={() =>
+                api
+                  .product(product.id)
+                  .then(setProduct)
+                  .catch(() => undefined)
+              }
+            />
           )}
         </div>
       </div>
@@ -427,10 +437,12 @@ function BuyerActions({
   product,
   guest,
   user,
+  onStale,
 }: {
   product: Product;
   guest: boolean;
   user: User | null;
+  onStale: () => void;
 }) {
   const navigate = useNavigate();
   const { refresh: refreshBadges } = useBadges();
@@ -464,6 +476,7 @@ function BuyerActions({
             ? error.message
             : "Could not reserve this listing.",
         );
+        onStale();
       }
       setBusy(false);
     }
