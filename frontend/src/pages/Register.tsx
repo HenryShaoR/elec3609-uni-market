@@ -4,11 +4,12 @@ import { Alert } from "../components/Alert";
 
 import { Button } from "../components/Button";
 import { Field, PasswordField } from "../components/Field";
+import { OtpVerification } from "../components/OtpVerification";
 import { PasswordChecklist } from "../components/PasswordChecklist";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors, RegisterResponse } from "../lib/api";
 import { passwordRules } from "../lib/password";
-import { RegistrationSuccess } from "./RegistrationSuccess";
+import { CheckCircle2 } from "lucide-react";
 import { useDocumentTitle } from "../lib/navigation";
 
 const EMPTY = {
@@ -36,12 +37,13 @@ export function Register() {
   const [form, setForm] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [summary, setSummary] = useState<string | null>(null);
+
+  const [stage, setStage] = useState<"form" | "code">("form");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState<RegisterResponse | null>(null);
 
   const [minLength, setMinLength] = useState(DEFAULT_MIN_LENGTH);
-  const [suffixes, setSuffixes] = useState<string[]>([]);
   const [check, setCheck] = useState<UsernameCheck | null>(null);
 
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -54,7 +56,6 @@ export function Register() {
       .then((policy) => {
         if (!live) return;
         setMinLength(policy.min_length);
-        setSuffixes(policy.allowed_email_suffixes);
       })
       .catch(() => undefined);
     return () => {
@@ -109,22 +110,21 @@ export function Register() {
     form.confirm_password.length > 0 &&
     form.password !== form.confirm_password;
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleSendCode(event?: React.FormEvent) {
+    event?.preventDefault();
     setSubmitted(true);
     setSummary(null);
     setErrors({});
+
+    if (confirmMismatch) {
+      return; // Don't proceed if passwords mismatch
+    }
+
     setSubmitting(true);
 
     try {
-      const response = await api.register({
-        username: form.username.trim(),
-        email: form.email.trim(),
-        password: form.password,
-        confirm_password: form.confirm_password,
-        display_name: form.display_name.trim(),
-      });
-      setResult(response);
+      await api.sendOtp(form.email.trim(), "registration");
+      setStage("code");
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.fields);
@@ -142,20 +142,76 @@ export function Register() {
     }
   }
 
-  if (result) {
-    return <RegistrationSuccess result={result} />;
+  async function handleRegister(ticket: string) {
+    setSummary(null);
+    setErrors({});
+    setSubmitting(true);
+
+    try {
+      const response = await api.register({
+        username: form.username.trim(),
+        ticket: ticket,
+        password: form.password,
+        confirm_password: form.confirm_password,
+        display_name: form.display_name.trim(),
+      });
+      setResult(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setErrors(error.fields);
+        setSummary(
+          error.fieldCount > 0
+            ? `${error.fieldCount} ${error.fieldCount === 1 ? "field needs" : "fields need"} attention before your account can be created.`
+            : error.message,
+        );
+        setStage("form"); // Back to form to correct inputs
+      } else {
+        setSummary("Something went wrong. Please try again.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  const suffixHint = suffixes.length ? suffixes.join(" or ") : "edu.au";
+  if (result) {
+    return (
+      <div className="stagger flex flex-col gap-5">
+        <div>
+          <span
+            aria-hidden
+            className="mb-5 grid size-11 animate-pop place-items-center rounded-full bg-brand-tint text-brand"
+          >
+            <CheckCircle2 className="size-5" />
+          </span>
+          <h2 className="text-2xl font-semibold tracking-tight text-ink">
+            Account created
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+            Welcome,{" "}
+            <b className="font-medium text-ink">{result.user.username}</b>! Your
+            account has been verified and created successfully.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to="/login">
+            <Button type="button">Log in to continue</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
       <header className="mb-7">
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
-          Create your account
+          {stage === "form" ? "Create your account" : "Verify your email"}
         </h2>
         <p className="mt-1.5 text-sm text-ink-soft">
-          Students only. Takes about a minute.
+          {stage === "form"
+            ? "Students only. Takes about a minute."
+            : "We sent a 6-digit code to your inbox. It expires in 10 minutes."}
         </p>
       </header>
 
@@ -165,102 +221,114 @@ export function Register() {
         </div>
       )}
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="stagger flex flex-col gap-4"
-      >
-        <Field
-          label="Display name"
-          status={<span className="text-xs text-ink-faint">Optional</span>}
-          name="display_name"
-          autoComplete="name"
-          placeholder="How other students see you"
-          value={form.display_name}
-          onChange={update("display_name")}
-          errors={errors.display_name}
-        />
+      {stage === "form" ? (
+        <form
+          onSubmit={handleSendCode}
+          noValidate
+          className="stagger flex flex-col gap-4"
+        >
+          <Field
+            label="Display name"
+            status={<span className="text-xs text-ink-faint">Optional</span>}
+            name="display_name"
+            autoComplete="name"
+            placeholder="How other students see you"
+            value={form.display_name}
+            onChange={update("display_name")}
+            errors={errors.display_name}
+          />
 
-        <Field
-          label="Username"
-          name="username"
-          autoComplete="username"
-          placeholder=""
-          value={form.username}
-          onChange={update("username")}
-          errors={errors.username}
-          status={<UsernameStatus availability={username} />}
-          hint={
-            username.state === "taken" && username.suggestion
-              ? `Taken. ${username.suggestion} is free.`
-              : "Letters, numbers, dots, underscores and hyphens."
-          }
-        />
+          <Field
+            label="Username"
+            name="username"
+            autoComplete="username"
+            placeholder=""
+            value={form.username}
+            onChange={update("username")}
+            errors={errors.username}
+            status={<UsernameStatus availability={username} />}
+            hint={
+              username.state === "taken" && username.suggestion
+                ? `Taken. ${username.suggestion} is free.`
+                : "Letters, numbers, dots, underscores and hyphens."
+            }
+          />
 
-        <Field
-          label="Educational email"
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          placeholder="example@uni.example.edu.au"
-          value={form.email}
-          onChange={update("email")}
-          errors={errors.email}
-          hint={
-            <>
-              Must be a university address ending in{" "}
-              <b className="font-medium text-ink">{suffixHint}</b>. We send a
-              verification link there.
-            </>
-          }
-        />
+          <Field
+            label="Educational email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="example@uni.example.edu"
+            value={form.email}
+            onChange={update("email")}
+            errors={errors.email}
+            hint={
+              <>
+                Must be a university address ending with{" "}
+                <b className="font-medium text-ink">.edu</b>. We send a
+                verification link there.
+              </>
+            }
+          />
 
-        <PasswordField
-          label="Password"
-          name="password"
-          autoComplete="new-password"
-          value={form.password}
-          onChange={update("password")}
-          errors={errors.password}
-          note={
-            <div className="mt-1">
-              <PasswordChecklist
-                rules={rules}
-                value={form.password}
-                showFailures={submitted}
-              />
-            </div>
-          }
-        />
+          <PasswordField
+            label="Password"
+            name="password"
+            autoComplete="new-password"
+            value={form.password}
+            onChange={update("password")}
+            errors={errors.password}
+            note={
+              <div className="mt-1">
+                <PasswordChecklist
+                  rules={rules}
+                  value={form.password}
+                  showFailures={submitted}
+                />
+              </div>
+            }
+          />
 
-        <PasswordField
-          label="Confirm password"
-          name="confirm_password"
-          autoComplete="new-password"
-          value={form.confirm_password}
-          onChange={update("confirm_password")}
-          errors={
-            errors.confirm_password ??
-            (confirmMismatch ? ["Passwords do not match."] : undefined)
-          }
-        />
+          <PasswordField
+            label="Confirm password"
+            name="confirm_password"
+            autoComplete="new-password"
+            value={form.confirm_password}
+            onChange={update("confirm_password")}
+            errors={
+              errors.confirm_password ??
+              (confirmMismatch ? ["Passwords do not match."] : undefined)
+            }
+          />
 
-        <Button type="submit" full loading={submitting} className="mt-2">
-          {submitting ? "Creating account…" : "Create account"}
-        </Button>
+          <Button type="submit" full loading={submitting} className="mt-2">
+            {submitting ? "Sending verification code…" : "Create account"}
+          </Button>
 
-        <p className="text-center text-sm text-ink-soft">
-          Already have an account?{" "}
-          <Link
-            to="/login"
-            className="font-medium text-ink underline decoration-line-strong underline-offset-4
+          <p className="text-center text-sm text-ink-soft">
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              className="font-medium text-ink underline decoration-line-strong underline-offset-4
               transition-colors duration-200 hover:decoration-brand"
-          >
-            Log in
-          </Link>
-        </p>
-      </form>
+            >
+              Log in
+            </Link>
+          </p>
+        </form>
+      ) : (
+        <OtpVerification
+          email={form.email}
+          purpose="registration"
+          onVerified={handleRegister}
+          onChangeEmail={() => {
+            setStage("form");
+            setSummary(null);
+          }}
+        />
+      )}
     </>
   );
 }

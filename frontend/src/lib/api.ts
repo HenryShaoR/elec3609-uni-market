@@ -95,16 +95,15 @@ export interface User {
   username: string;
   email: string;
   display_name: string;
-  is_email_verified: boolean;
   can_trade: boolean;
 }
 
 export interface RegisterPayload {
   username: string;
-  email: string;
+  ticket: string;
   password: string;
   confirm_password: string;
-  display_name?: string;
+  display_name: string;
 }
 
 export interface RegisterResponse {
@@ -112,24 +111,17 @@ export interface RegisterResponse {
   detail: string;
 }
 
-export interface VerifyResponse {
-  detail: string;
-  user?: User;
-  reason?: "invalid" | "expired" | "used" | "already_verified";
-  email?: string;
-}
-
 export interface LoginPayload {
   identifier: string;
   password: string;
 }
 
-export interface ResetRequestResponse {
+export interface OtpResponse {
   detail: string;
   expires_in_minutes: number;
 }
 
-export interface ResetVerifyResponse {
+export interface OtpVerifyResponse {
   ticket: string;
   expires_in_minutes: number;
 }
@@ -289,7 +281,6 @@ export interface AvailabilityResponse {
 
 export interface PasswordPolicy {
   min_length: number;
-  allowed_email_suffixes: string[];
   rules: { code: string; label: string }[];
 }
 
@@ -300,16 +291,20 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  verifyEmail: (token: string) =>
-    request<VerifyResponse>("/api/auth/verify-email/", {
+  sendOtp: (email: string, purpose: "registration" | "password_reset") =>
+    request<OtpResponse>("/api/auth/otp/send/", {
       method: "POST",
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ email, purpose }),
     }),
 
-  resendVerification: (email: string) =>
-    request<{ detail: string }>("/api/auth/resend-verification/", {
+  verifyOtp: (
+    email: string,
+    purpose: "registration" | "password_reset",
+    code: string,
+  ) =>
+    request<OtpVerifyResponse>("/api/auth/otp/verify/", {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, purpose, code }),
     }),
 
   login: (payload: LoginPayload) =>
@@ -331,19 +326,6 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(patch),
     }),
-
-  requestPasswordReset: (email: string) =>
-    request<ResetRequestResponse>("/api/auth/password-reset/request/", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    }),
-
-  verifyPasswordResetCode: (email: string, code: string) =>
-    request<ResetVerifyResponse>("/api/auth/password-reset/verify/", {
-      method: "POST",
-      body: JSON.stringify({ email, code }),
-    }),
-
   confirmPasswordReset: (payload: {
     ticket: string;
     password: string;
@@ -389,24 +371,27 @@ export const api = {
       method: "POST",
     }),
 
-  saved: () => request<SavedEntry[]>("/api/saved/"),
+  saved: () => request<SavedEntry[]>("/api/products/saved/"),
 
-  savedCount: () => request<{ count: number }>("/api/saved/count/"),
+  savedCount: () => request<{ count: number }>("/api/products/saved/count/"),
 
   saveProduct: (productId: number) =>
-    request<SavedEntry>("/api/saved/", {
+    request<SavedEntry>("/api/products/saved/", {
       method: "POST",
       body: JSON.stringify({ product_id: productId }),
     }),
 
   unsaveProduct: (productId: number) =>
-    request<null>(`/api/saved/${productId}/`, { method: "DELETE" }),
+    request<null>(`/api/products/saved/${productId}/`, { method: "DELETE" }),
 
   bulkUnsave: (productIds: number[]) =>
-    request<{ removed: number; count: number }>("/api/saved/bulk-remove/", {
-      method: "POST",
-      body: JSON.stringify({ product_ids: productIds }),
-    }),
+    request<{ removed: number; count: number }>(
+      "/api/products/saved/bulk-remove/",
+      {
+        method: "POST",
+        body: JSON.stringify({ product_ids: productIds }),
+      },
+    ),
 
   orders: (role?: OrderRole, signal?: AbortSignal) =>
     request<Order[]>(`/api/orders/${role ? `?role=${role}` : ""}`, { signal }),
@@ -428,7 +413,7 @@ export const api = {
 
   openOrderCount: () => request<OrderCounts>("/api/orders/open-count/"),
 
-  categories: () => request<Category[]>("/api/categories/"),
+  categories: () => request<Category[]>("/api/products/categories/"),
 
   catalogMeta: () => request<CatalogMeta>("/api/products/meta/"),
 

@@ -1,3 +1,4 @@
+import threading
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.utils import timezone
@@ -10,22 +11,20 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .emails import send_password_reset_code, send_verification_email
 from catalog.models import Product
 
-from .models import EmailVerificationToken, Notification, PasswordResetCode, Rating, User
+from .emails import send_password_reset_code
+from .models import Notification, Rating, User, generate_token
 from . import throttling
 from .serializers import (
     LoginSerializer,
     NotificationSerializer,
     ProfileUpdateSerializer,
     PasswordResetConfirmSerializer,
-    PasswordResetRequestSerializer,
-    PasswordResetVerifySerializer,
+    SendOtpSerializer,
+    VerifyOtpSerializer,
     RegisterSerializer,
-    ResendVerificationSerializer,
     UserSerializer,
-    VerifyEmailSerializer,
     suggest_username,
 )
 from .validators import educational_email_domain
@@ -39,16 +38,11 @@ class RegisterView(APIView):
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user, token = serializer.save()
-        send_verification_email(user, token)
+        user = serializer.save()
 
         body = {
             'user': UserSerializer(user).data,
-            'detail': (
-                f'Account created. A verification email has been sent to {user.email}. '
-                f'Verify within {settings.EMAIL_VERIFICATION_TTL_HOURS} hours to activate '
-                f'your account.'
-            ),
+            'detail': 'Account created. Log in to continue.',
         }
         return Response(body, status=status.HTTP_201_CREATED)
 
@@ -122,132 +116,72 @@ class MeView(APIView):
         return Response({'user': UserSerializer(request.user).data})
 
 
-class VerifyEmailView(APIView):
-    permission_classes = [AllowAny]
+from django.core.cache import cache
+from .emails import send_verification_code, send_password_reset_code
+from .models import generate_code, generate_token
+from .serializers import SendOtpSerializer, VerifyOtpSerializer
 
-    def post(self, request):
-        serializer = VerifyEmailSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        try:
-            token = EmailVerificationToken.objects.select_related('user').get(
-                token=serializer.validated_data['token']
-            )
-        except EmailVerificationToken.DoesNotExist:
-            return Response(
-                {'detail': 'This verification link is not valid.', 'reason': 'invalid'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if token.user.is_email_verified:
-            return Response(
-                {'detail': 'This account is already verified. Log in to continue.',
-                 'reason': 'already_verified',
-                 'user': UserSerializer(token.user).data},
-                status=status.HTTP_200_OK,
-            )
-
-        if not token.is_usable:
-            reason = 'expired' if token.is_expired else 'used'
-            return Response(
-                {'detail': 'This verification link has expired. Request a new one.',
-                 'reason': reason,
-                 'email': token.user.email},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        token.consume()
-        token.user.mark_email_verified()
-        return Response(
-            {'detail': 'Account verified. Log in to continue.',
-             'user': UserSerializer(token.user).data},
-            status=status.HTTP_200_OK,
-        )
-
-
-class ResendVerificationView(APIView):
+class SendOtpView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'resend'
 
     def post(self, request):
-        serializer = ResendVerificationSerializer(data=request.data)
+        serializer = SendOtpSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data['email'].strip().lower()
-
-        body = {
-            'detail': 'If that address has an unverified account, a new link is on its way.'
-        }
-        user = User.objects.filter(email__iexact=email, is_email_verified=False).first()
-        if user is not None:
-            token = EmailVerificationToken.issue_for(user)
-            send_verification_email(user, token)
-        return Response(body, status=status.HTTP_200_OK)
-
-
-class PasswordResetRequestView(APIView):
-    permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'reset_request'
-
-    def post(self, request):
-        serializer = PasswordResetRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data['email'].strip().lower()
-
-        body = {
-            'detail': 'If that address has an account, a 6-digit code is on its way.',
-            'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES,
-        }
+        email = serializer.validated_data['email']
+        purpose = serializer.validated_data['purpose']
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-        if user is not None:
-            _record, code = PasswordResetCode.issue_for(user)
-            send_password_reset_code(user, code)
-        return Response(body, status=status.HTTP_200_OK)
+        email_exists_any_status = User.objects.filter(email__iexact=email).exists()
+
+        
+        def background_otp_work():
+            if purpose == 'password_reset' and user is None:
+                return
+            if purpose == 'registration' and email_exists_any_status:
+                return
+
+            from django.contrib.auth.hashers import make_password
+            code = generate_code()
+            cache.set(
+                f'otp_{purpose}_{email}',
+                {'code': make_password(code), 'attempts': 0},
+                timeout=settings.PASSWORD_RESET_CODE_TTL_MINUTES * 60
+            )
+
+            if purpose == 'password_reset':
+                send_password_reset_code(user, code)
+            else:
+                send_verification_code(email, code)
+                
+        # Run asynchronously
+        threading.Thread(target=background_otp_work).start()
+
+        return Response(
+            {'detail': 'If that address has an account, a 6-digit code is on its way.' if purpose == 'password_reset' else 'If that address is available, a 6-digit code is on its way.',
+             'expires_in_minutes': settings.PASSWORD_RESET_CODE_TTL_MINUTES},
+            status=status.HTTP_200_OK
+        )
 
 
-class PasswordResetVerifyView(APIView):
+class VerifyOtpView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'reset_verify'
 
     def post(self, request):
-        serializer = PasswordResetVerifySerializer(data=request.data)
+        serializer = VerifyOtpSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        email = serializer.validated_data['email'].strip().lower()
-        code = serializer.validated_data['code']
+        email = serializer.validated_data['email']
+        purpose = serializer.validated_data['purpose']
 
-        rejection = Response(
-            {'detail': 'That code is not valid or has expired.', 'reason': 'invalid_code'},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-        user = User.objects.filter(email__iexact=email, is_active=True).first()
-        if user is None:
-            return rejection
-
-        record = PasswordResetCode.objects.filter(user=user, used_at__isnull=True).first()
-        if record is None or not record.is_usable:
-            return rejection
-
-        if not record.matches(code):
-            record.record_attempt()
-            left = max(settings.PASSWORD_RESET_MAX_ATTEMPTS - record.attempts, 0)
-            detail = 'That code is not correct.'
-            if left:
-                detail = f'{detail} {left} {"try" if left == 1 else "tries"} left.'
-            else:
-                detail = 'Too many incorrect codes. Request a new one.'
-            return Response(
-                {'detail': detail,
-                 'reason': 'invalid_code' if left else 'exhausted',
-                 'attempts_remaining': left},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        cache.delete(f'otp_{purpose}_{email}')
+        ticket = generate_token()
+        cache.set(f'ticket_{purpose}_{ticket}', email, timeout=settings.PASSWORD_RESET_TICKET_TTL_MINUTES * 60)
 
         return Response({
-            'ticket': record.issue_ticket(),
+            'ticket': ticket,
             'expires_in_minutes': settings.PASSWORD_RESET_TICKET_TTL_MINUTES,
         })
 
@@ -260,12 +194,13 @@ class PasswordResetConfirmView(APIView):
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        record = serializer.context['record']
+        email = serializer.context['email']
+        ticket = serializer.validated_data['ticket']
 
-        user = record.user
+        user = User.objects.get(email=email)
         user.set_password(serializer.validated_data['password'])
         user.save(update_fields=['password'])
-        record.consume()
+        cache.delete(f'ticket_password_reset_{ticket}')
 
         return Response({'detail': 'Password updated. Log in with your new password.'})
 
@@ -306,7 +241,6 @@ class PasswordPolicyView(APIView):
     def get(self, request):
         return Response({
             'min_length': settings.PASSWORD_MIN_LENGTH,
-            'allowed_email_suffixes': settings.ALLOWED_EMAIL_SUFFIXES,
             'rules': [
                 {'code': 'length',
                  'label': f'at least {settings.PASSWORD_MIN_LENGTH} characters'},

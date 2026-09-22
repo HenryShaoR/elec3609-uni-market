@@ -172,15 +172,14 @@ export function Profile() {
               <Row label="Educational email">
                 <span className="flex items-center gap-2">
                   {me.email}
-                  {me.is_email_verified && (
-                    <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-dark">
-                      Verified
-                    </span>
-                  )}
+                  <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-dark">
+                    Verified
+                  </span>
                 </span>
               </Row>
               <Row label="Member for">{memberFor(profile.date_joined)}</Row>
               <Row label="Items sold">{profile.sold_count}</Row>
+              <Row label="Can trade">{me.can_trade ? "Yes" : "Suspended"}</Row>
             </dl>
           </>
         )}

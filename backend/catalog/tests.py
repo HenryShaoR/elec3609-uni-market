@@ -20,12 +20,10 @@ def tag(name):
     return Tag.objects.get_or_create(name=name)[0]
 
 
-def make_user(username, verified=True):
+def make_user(username):
     user = User.objects.create_user(
         username=username, email=f'{username}@sydney.edu.au', password='Market!2026'
     )
-    if verified:
-        user.mark_email_verified()
     return user
 
 
@@ -83,7 +81,9 @@ class ProductAccessTests(TestCase):
         self.category = category('Textbooks')
         self.seller = make_user('seller')
         self.other = make_user('other')
-        self.unverified = make_user('pending', verified=False)
+        self.inactive = make_user('pending')
+        self.inactive.is_active = False
+        self.inactive.save()
         self.product = Product.objects.create(
             seller=self.seller, category=self.category, title='Book',
             description='Clean copy', price=Decimal('20.00'), condition='good',
@@ -112,13 +112,13 @@ class ProductAccessTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(Product.objects.count(), 1)
 
-    def test_unverified_users_cannot_create(self):
-        self.login(self.unverified)
+    def test_inactive_users_cannot_create(self):
+        self.login(self.inactive)
 
         response = self.client.post(self.list_url, self.payload(), content_type='application/json')
 
         self.assertEqual(response.status_code, 403)
-        self.assertIn('Verify', response.json()['detail'])
+        self.assertIn('Authentication credentials were not provided', response.json()['detail'])
 
     def test_verified_users_can_create_and_become_the_seller(self):
         self.login(self.seller)

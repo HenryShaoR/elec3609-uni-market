@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0003_rating'),
+        ('accounts', '0005_rating'),
         ('catalog', '0003_savedproduct'),
     ]
 

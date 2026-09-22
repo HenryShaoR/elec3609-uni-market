@@ -33,17 +33,13 @@ export function Login() {
     setSubmitting(true);
 
     try {
-      const { user } = await api.login({
+      await api.login({
         identifier: identifier.trim(),
         password,
       });
-      navigate(
-        next ??
-          (user.is_email_verified ? "/products" : "/products?unverified=1"),
-        {
-          replace: true,
-        },
-      );
+      navigate(next ?? "/products", {
+        replace: true,
+      });
     } catch (error) {
       if (error instanceof ApiError) {
         setErrors(error.fields);
