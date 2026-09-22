@@ -175,8 +175,15 @@ class ProductSerializer(serializers.ModelSerializer):
         if delivery and fee is None:
             attrs['delivery_fee'] = 0
 
-        if instance is not None and not instance.is_editable:
-            errors['status'] = ['A sold listing can no longer be edited.']
+        if instance is not None:
+            if not instance.is_editable:
+                errors['status'] = ['A sold listing can no longer be edited.']
+            elif attrs.get('status') in (Product.Status.AVAILABLE, Product.Status.SOLD) and instance.status == Product.Status.RESERVED:
+                Order.objects.filter(product_id=instance.id).release_expired()
+                if Order.objects.filter(product_id=instance.id, status=Order.Status.PENDING).exists():
+                    errors['status'] = [
+                        'This listing has an active reservation. Cancel the order first before changing its status.'
+                    ]
 
         if errors:
             raise serializers.ValidationError(errors)

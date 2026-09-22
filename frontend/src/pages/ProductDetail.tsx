@@ -80,11 +80,12 @@ export function ProductDetail() {
       setProduct(await api.updateProduct(product.id, { status: next }));
       setNotice(`Status changed to ${STATUS_LABELS[next] ?? next}.`);
     } catch (error) {
-      setNotice(
-        error instanceof ApiError
-          ? error.message
-          : "Could not change the status.",
-      );
+      if (error instanceof ApiError) {
+        const fieldError = error.fields.status?.[0];
+        setNotice(fieldError || error.message);
+      } else {
+        setNotice("Could not change the status.");
+      }
     } finally {
       setBusy(false);
     }
@@ -285,18 +286,8 @@ export function ProductDetail() {
               <ConditionMeter condition={product.condition} />
             </Row>
             <Row label="Listed">{formatDate(product.created_at)}</Row>
-            <Row label="Trade methods">
-              <span className="text-right">
-                {product.allows_pickup && <>Face-to-face (campus pickup)</>}
-                {product.allows_pickup && product.allows_delivery && <br />}
-                {product.allows_delivery && (
-                  <>
-                    Delivery
-                    {product.delivery_fee !== null &&
-                      ` — fee ${formatMoney(product.delivery_fee, true)}`}
-                  </>
-                )}
-              </span>
+            <Row label="Trade method">
+              <span className="text-right">Face-to-face (campus pickup)</span>
             </Row>
           </dl>
 

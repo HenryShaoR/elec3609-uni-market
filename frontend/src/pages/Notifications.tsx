@@ -29,6 +29,18 @@ function since(iso: string) {
   return formatter.format(-Math.floor(seconds / 604800), "week");
 }
 
+function notificationTarget(row: Notification): string {
+  if (row.kind.startsWith("order_")) {
+    const combined = `${row.title} ${row.body}`;
+    const match = combined.match(/\bUM-[2-9A-Z]{8}\b/);
+    if (match) {
+      return `/orders/${match[0]}`;
+    }
+    return "/orders";
+  }
+  return row.product_id ? `/products/${row.product_id}` : "/products";
+}
+
 export function Notifications() {
   const navigate = useNavigate();
   const { setUnread } = useBadges();
@@ -192,9 +204,7 @@ export function Notifications() {
             {visible.map((row) => (
               <li key={row.id}>
                 <Link
-                  to={
-                    row.product_id ? `/products/${row.product_id}` : "/products"
-                  }
+                  to={notificationTarget(row)}
                   onClick={() => readOne(row)}
                   className={`flex items-start gap-3 rounded-2xl border bg-surface p-4
                     transition-[border-color,transform] duration-200 ease-soft
@@ -226,11 +236,6 @@ export function Notifications() {
             ))}
           </ul>
         )}
-
-        <Alert tone="pending">
-          Only wishlist updates are wired up so far. Messages from buyers and
-          transaction updates will appear here once those parts are built.
-        </Alert>
       </main>
     </>
   );
