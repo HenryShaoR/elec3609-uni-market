@@ -186,6 +186,18 @@ class ProductSerializer(serializers.ModelSerializer):
         if instance is not None and not instance.is_editable:
             errors['status'] = ['A sold listing can no longer be edited.']
 
+        status_change = attrs.get('status')
+        if (
+            instance is not None
+            and status_change is not None
+            and status_change != instance.status
+            and instance.orders.filter(status='pending').exists()
+        ):
+            errors['status'] = [
+                'A buyer is part-way through paying for this listing. '
+                'Cancel that order first.'
+            ]
+
         if errors:
             raise serializers.ValidationError(errors)
         return attrs

@@ -278,6 +278,10 @@ class PublicProfileView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, username):
+        if '\x00' in username:
+            return Response(
+                {'detail': 'No such member.'}, status=status.HTTP_404_NOT_FOUND
+            )
         user = User.objects.filter(username__iexact=username, is_active=True).first()
         if user is None:
             return Response(

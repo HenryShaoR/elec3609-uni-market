@@ -687,6 +687,21 @@ class PublicProfileTests(TestCase):
     def test_the_username_lookup_is_case_insensitive(self):
         self.assertEqual(self.client.get(self.url('PublicSeller')).status_code, 200)
 
+    def test_a_username_with_a_null_byte_is_a_404_not_a_crash(self):
+        response = self.client.get(self.url('\x00'))
+        self.assertEqual(response.status_code, 404)
+
+    def test_hostile_usernames_do_not_match_anything(self):
+        for hostile in ("' OR 1=1", "x" * 300, "%2e%2e"):
+            response = self.client.get(f'/api/users/{hostile}/')
+            self.assertEqual(response.status_code, 404)
+
+    def test_a_slash_cannot_be_smuggled_into_the_username(self):
+        from django.urls import NoReverseMatch
+
+        with self.assertRaises(NoReverseMatch):
+            self.url('../../etc/passwd')
+
     def test_an_unknown_member_is_a_404(self):
         self.assertEqual(self.client.get(self.url('ghost')).status_code, 404)
 
@@ -731,3 +746,46 @@ class AvailabilityLeakTests(TestCase):
         body = self.client.get(f'{self.url}?username=takenname').json()
         self.assertFalse(body['username']['available'])
         self.assertIn('suggestion', body['username'])
+
+
+class NotificationSurvivalTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='keeper', email='keeper@sydney.edu.au', password='Market!2026'
+        )
+
+    def make_product(self):
+        from catalog.models import Category, Product
+
+        seller = User.objects.create_user(
+            username='vanishing', email='vanishing@sydney.edu.au', password='Market!2026'
+        )
+        return Product.objects.create(
+            seller=seller, category=Category.objects.get_or_create(name='Books')[0],
+            title='Doomed', description='x', price=5, condition='good',
+        )
+
+    def test_a_notification_outlives_the_listing_it_mentions(self):
+        product = self.make_product()
+        note = Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD,
+            title='Doomed was sold', product=product,
+        )
+        product.delete()
+        note.refresh_from_db()
+
+        self.assertIsNone(note.product)
+        self.assertEqual(note.title, 'Doomed was sold')
+
+    def test_the_list_endpoint_copes_with_a_dangling_notification(self):
+        product = self.make_product()
+        Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD,
+            title='Doomed was sold', product=product,
+        )
+        product.delete()
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('accounts:notifications'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()[0]['product_id'])

@@ -169,6 +169,11 @@ class Order(models.Model):
             if product.status != Product.Status.AVAILABLE:
                 raise ReservationError('This listing is no longer available.')
 
+            if cls.objects.filter(
+                product=product, status=cls.Status.PENDING
+            ).exists():
+                raise ReservationError('This listing is already reserved.')
+
             ttl = timedelta(minutes=settings.ORDER_RESERVATION_TTL_MINUTES)
             order = cls.objects.create(
                 product=product,

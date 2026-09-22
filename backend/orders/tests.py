@@ -437,3 +437,62 @@ class OrderSurvivalTests(OrderSetup):
 
         self.assertTrue(Order.objects.filter(pk=order.pk).exists())
         self.assertFalse(self.buyer.can_trade)
+
+
+class StatusConflictTests(OrderSetup):
+    def patch_status(self, value):
+        return self.client.patch(
+            reverse('catalog:product-detail', args=[self.product.id]),
+            {'status': value},
+            content_type='application/json',
+        )
+
+    def test_a_seller_cannot_mark_a_listing_sold_mid_order(self):
+        Order.place(self.buyer, self.product.id)
+        self.client.force_login(self.seller)
+
+        response = self.patch_status('sold')
+        self.product.refresh_from_db()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Cancel that order first', str(response.json()))
+        self.assertEqual(self.product.status, Product.Status.RESERVED)
+
+    def test_a_seller_cannot_release_a_listing_mid_order(self):
+        Order.place(self.buyer, self.product.id)
+        self.client.force_login(self.seller)
+
+        self.assertEqual(self.patch_status('available').status_code, 400)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.status, Product.Status.RESERVED)
+
+    def test_cancelling_the_order_frees_the_seller_to_edit_again(self):
+        order = Order.place(self.buyer, self.product.id)
+        order.cancel(self.buyer)
+        self.client.force_login(self.seller)
+
+        self.assertEqual(self.patch_status('sold').status_code, 200)
+
+    def test_a_second_reservation_is_refused_cleanly_not_by_the_database(self):
+        Order.place(self.buyer, self.product.id)
+        Product.objects.filter(pk=self.product.pk).update(
+            status=Product.Status.AVAILABLE
+        )
+
+        rival = make_user('latecomer')
+        with self.assertRaises(ReservationError):
+            Order.place(rival, self.product.id)
+
+    def test_that_refusal_reaches_the_api_as_a_conflict(self):
+        Order.place(self.buyer, self.product.id)
+        Product.objects.filter(pk=self.product.pk).update(
+            status=Product.Status.AVAILABLE
+        )
+        self.client.force_login(make_user('latecomer2'))
+
+        response = self.client.post(
+            reverse('orders:order-list'),
+            {'product_id': self.product.id},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 409)
