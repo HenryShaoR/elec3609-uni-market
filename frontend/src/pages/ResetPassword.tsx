@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Alert } from "../components/Alert";
 
 import { Button } from "../components/Button";
-import { PasswordField } from "../components/Field";
-import { PasswordChecklist } from "../components/PasswordChecklist";
+import { PasswordCheck } from "../components/PasswordCheck";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors } from "../lib/api";
-import { passwordRules } from "../lib/password";
 import { useDocumentTitle } from "../lib/navigation";
 
 interface ResetState {
@@ -27,23 +25,6 @@ export function ResetPassword() {
   const [problem, setProblem] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [minLength, setMinLength] = useState(8);
-
-  const rules = useMemo(() => passwordRules(minLength), [minLength]);
-
-  useEffect(() => {
-    let live = true;
-    api
-      .passwordPolicy()
-      .then((policy) => {
-        if (live) setMinLength(policy.min_length);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-
   if (!state.ticket) {
     return (
       <>
@@ -91,8 +72,6 @@ export function ResetPassword() {
     }
   }
 
-  const mismatch = submitted && confirm.length > 0 && password !== confirm;
-
   return (
     <>
       <header className="mb-7">
@@ -122,35 +101,16 @@ export function ResetPassword() {
         noValidate
         className="stagger flex flex-col gap-4"
       >
-        <PasswordField
-          label="New password"
-          name="password"
-          autoComplete="new-password"
+        <PasswordCheck
+          password={password}
+          confirmation={confirm}
+          onPasswordChange={(event) => setPassword(event.target.value)}
+          onConfirmationChange={(event) => setConfirm(event.target.value)}
+          errors={errors}
+          submitted={submitted}
+          passwordLabel="New password"
+          confirmationLabel="Confirm new password"
           autoFocus
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          errors={errors.password}
-          note={
-            <div className="mt-1">
-              <PasswordChecklist
-                rules={rules}
-                value={password}
-                showFailures={submitted}
-              />
-            </div>
-          }
-        />
-
-        <PasswordField
-          label="Confirm new password"
-          name="confirm_password"
-          autoComplete="new-password"
-          value={confirm}
-          onChange={(event) => setConfirm(event.target.value)}
-          errors={
-            errors.confirm_password ??
-            (mismatch ? ["Passwords do not match."] : undefined)
-          }
         />
 
         <Button type="submit" full loading={saving} className="mt-1">

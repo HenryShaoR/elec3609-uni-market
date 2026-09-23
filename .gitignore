@@ -2,3 +2,6 @@
 .backend-built
 .DS_Store
 .idea/
+
+.venv/
+package-lock.json
