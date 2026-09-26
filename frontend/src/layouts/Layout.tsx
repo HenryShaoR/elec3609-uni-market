@@ -36,7 +36,7 @@ export function Layout() {
   }
 
   return (
-    <BadgeProvider active={user !== null}>
+    <BadgeProvider active={user !== null && !user.is_staff}>
       <div className="min-h-dvh bg-paper flex flex-col">
         <header className="sticky top-0 z-10 animate-settle border-b border-line bg-paper">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
@@ -100,72 +100,74 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
 
       {open && (
         <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]">
-          <Link
-            to="/orders"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-warn cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <ReceiptText className="size-4" />
-              <span>Orders</span>
-            </div>
-            {orders > 0 && (
-              <span className="rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {orders > 99 ? "99+" : orders}
-              </span>
-            )}
-          </Link>
-          <Link
-            to="/notifications"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-brand-dark cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Bell className="size-4" />
-              <span>Notifications</span>
-            </div>
-            {unread > 0 && (
-              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {unread > 99 ? "99+" : unread}
-              </span>
-            )}
-          </Link>
-          <Link
-            to="/saved"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-flag cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Heart className="size-4" />
-              <span>Wishlist</span>
-            </div>
-            {saved > 0 && (
-              <span className="rounded-full bg-flag px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {saved > 99 ? "99+" : saved}
-              </span>
-            )}
-          </Link>
-          <div className="my-1 border-t border-line" />
-          {user.is_staff && (
+          {user.is_staff ? (
             <Link
               to="/admin"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-flag cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper cursor-pointer hover:text-flag"
             >
               <ShieldCheck className="size-4" />
               <span>Administration</span>
             </Link>
+          ) : (
+            <>
+              <Link
+                to="/orders"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper cursor-pointer justify-between hover:text-warn"
+              >
+                <div className="flex items-center gap-2">
+                  <ReceiptText className="size-4" />
+                  <span>Orders</span>
+                </div>
+                {orders > 0 && (
+                  <span className="rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {orders > 99 ? "99+" : orders}
+                  </span>
+                )}
+              </Link>
+              <Link
+                to="/notifications"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper cursor-pointer justify-between hover:text-brand-dark"
+              >
+                <div className="flex items-center gap-2">
+                  <Bell className="size-4" />
+                  <span>Notifications</span>
+                </div>
+                {unread > 0 && (
+                  <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                )}
+              </Link>
+              <Link
+                to="/saved"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper cursor-pointer justify-between hover:text-flag"
+              >
+                <div className="flex items-center gap-2">
+                  <Heart className="size-4" />
+                  <span>Wishlist</span>
+                </div>
+                {saved > 0 && (
+                  <span className="rounded-full bg-flag px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {saved > 99 ? "99+" : saved}
+                  </span>
+                )}
+              </Link>
+              <div className="my-1 border-t border-line" />
+              <Link
+                to="/profile"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper cursor-pointer hover:text-blue-400"
+              >
+                <UserCircle className="size-4" />
+                <span>Profile</span>
+              </Link>
+            </>
           )}
-          <Link
-            to="/profile"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-blue-400 cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <UserCircle className="size-4" />
-              <span>Profile</span>
-            </div>
-          </Link>
+          <div className="my-1 border-t border-line" />
           <button
             onClick={() => {
               setOpen(false);
