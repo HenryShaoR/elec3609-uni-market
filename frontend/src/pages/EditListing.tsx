@@ -218,21 +218,21 @@ export function EditListing() {
             <p className="mt-1 text-xs text-flag">{errors.allows_pickup[0]}</p>
           )}
 
-          <div className="mt-2 max-w-[200px]">
-            <Field
-              label="Delivery fee (optional)"
-              type="number"
-              step="0.01"
-              min="0"
-              value={deliveryFee}
-              onChange={(e) => setDeliveryFee(e.target.value)}
-              disabled={!allowsDelivery}
-              placeholder={
-                allowsDelivery ? "0.00" : "Only if delivery is offered"
-              }
-              errors={errors.delivery_fee}
-            />
-          </div>
+          {allowsDelivery && (
+            <div className="mt-2 max-w-[200px]">
+              <Field
+                label="Delivery fee"
+                type="number"
+                step="0.01"
+                min="0"
+                value={deliveryFee}
+                onChange={(e) => setDeliveryFee(e.target.value)}
+                disabled={!allowsDelivery}
+                placeholder="0.00"
+                errors={errors.delivery_fee}
+              />
+            </div>
+          )}
         </div>
 
         <div className="max-w-[240px]">
