@@ -19,6 +19,7 @@ import { AdminHeading } from "./AdminHeading";
 export function AdminReports() {
   useDocumentTitle("Reports · Admin");
   const [problem, setProblem] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(null);
 
   return (
     <main className="flex flex-col gap-5 px-5 py-8 sm:px-8">
@@ -27,15 +28,18 @@ export function AdminReports() {
         blurb="Decide what happens to the things members have flagged."
       />
       {problem && <Alert tone="error">{problem}</Alert>}
-      <ReportQueue onProblem={setProblem} />
+      {outcome && <Alert tone="success">{outcome}</Alert>}
+      <ReportQueue onProblem={setProblem} onOutcome={setOutcome} />
     </main>
   );
 }
 
 function ReportQueue({
   onProblem,
+  onOutcome,
 }: {
   onProblem: (message: string | null) => void;
+  onOutcome: (message: string | null) => void;
 }) {
   const [state, setState] = useState("open");
   const [rows, setRows] = useState<AdminReport[] | null>(null);
@@ -64,18 +68,29 @@ function ReportQueue({
   async function decide(report: AdminReport, verdict: string) {
     setBusy(true);
     onProblem(null);
+    onOutcome(null);
     try {
-      await api.resolveReport(report.id, {
+      const updated = await api.resolveReport(report.id, {
         status: verdict,
         note: note.trim(),
-        take_down: verdict === "upheld" ? takeDown : false,
-        suspend_seller: verdict === "upheld" ? suspend : false,
+        take_down: takeDown,
+        suspend_seller: suspend,
       });
+      const done = [
+        updated.product?.is_deleted ? "the listing is off the market" : null,
+        suspend && updated.seller
+          ? `@${updated.seller.username} is suspended`
+          : null,
+      ].filter(Boolean);
+      onOutcome(
+        `Report ${updated.status_label.toLowerCase()}` +
+          (done.length ? ` — ${done.join(", ")}.` : "."),
+      );
+      window.scrollTo({ top: 0, behavior: "smooth" });
       setOpenId(null);
       setNote("");
       setTakeDown(false);
       setSuspend(false);
-      setAttempt((n) => n + 1);
     } catch (error) {
       onProblem(
         error instanceof ApiError
@@ -83,6 +98,7 @@ function ReportQueue({
           : "Could not resolve that report.",
       );
     } finally {
+      setAttempt((n) => n + 1);
       setBusy(false);
     }
   }
@@ -151,7 +167,15 @@ function ReportQueue({
                           className="underline underline-offset-2"
                         >
                           @{report.seller.username}
+                        </Link>{" "}
+                        (
+                        <Link
+                          to={`/admin/listings?seller=${encodeURIComponent(report.seller.username)}`}
+                          className="underline underline-offset-2"
+                        >
+                          their listings
                         </Link>
+                        )
                       </>
                     )}{" "}
                     · {formatDate(report.created_at)}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { ApiError, api } from "../../lib/api";
@@ -29,6 +29,8 @@ function ListingList({
 }: {
   onProblem: (message: string | null) => void;
 }) {
+  const [params, setParams] = useSearchParams();
+  const seller = params.get("seller") ?? "";
   const [term, setTerm] = useState("");
   const [flagged, setFlagged] = useState(false);
   const [removed, setRemoved] = useState(false);
@@ -39,6 +41,7 @@ function ListingList({
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams();
+    if (seller) query.set("seller", seller);
     if (term) query.set("q", term);
     if (flagged) query.set("flagged", "1");
     if (removed) query.set("removed", "1");
@@ -60,7 +63,7 @@ function ListingList({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [term, flagged, removed, attempt, onProblem]);
+  }, [seller, term, flagged, removed, attempt, onProblem]);
 
   async function decide(listing: AdminListing) {
     setBusyId(listing.id);
@@ -82,6 +85,25 @@ function ListingList({
 
   return (
     <>
+      {seller && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+          Showing everything listed by
+          <Link
+            to={`/users/${encodeURIComponent(seller)}`}
+            className="font-medium text-ink underline underline-offset-4"
+          >
+            @{seller}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setParams({}, { replace: true })}
+            className="cursor-pointer rounded-lg border border-line bg-surface px-2 py-0.5 text-xs font-medium text-ink-soft transition-colors duration-200 hover:text-ink"
+          >
+            Show everyone
+          </button>
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <input
           value={term}
@@ -147,8 +169,14 @@ function ListingList({
                   )}
                 </span>
                 <span className="truncate text-xs text-ink-faint">
-                  {formatMoney(listing.price, true)} · {listing.category} · @
-                  {listing.seller.username} · {listing.status}
+                  {formatMoney(listing.price, true)} · {listing.category} ·{" "}
+                  <Link
+                    to={`/admin/listings?seller=${encodeURIComponent(listing.seller.username)}`}
+                    className="underline underline-offset-2 transition-colors duration-200 hover:text-ink"
+                  >
+                    @{listing.seller.username}
+                  </Link>{" "}
+                  · {listing.status}
                 </span>
               </div>
               {listing.is_deleted ? (

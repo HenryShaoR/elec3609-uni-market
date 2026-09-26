@@ -207,7 +207,9 @@ class Order(models.Model):
             self.closed_at = timezone.now()
             self.save(update_fields=['status', 'closed_at'])
 
-            product = Product.objects.select_for_update().get(pk=self.product_id)
+            product = Product.all_objects.select_for_update().get(pk=self.product_id)
+            if product.is_deleted:
+                raise ReservationError('This listing has been removed.')
             product.status = Product.Status.SOLD
             product.save(update_fields=['status', 'updated_at'])
 

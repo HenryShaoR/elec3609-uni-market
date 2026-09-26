@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -9,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import User
+from accounts.models import Notification, User
 
 from catalog.models import Product
 from orders.models import Order
@@ -24,6 +25,35 @@ from .serializers import (
     ReportSerializer,
     ResolveReportSerializer,
 )
+
+
+def take_listing_down(product):
+    with transaction.atomic():
+        held = list(
+            Order.objects.select_for_update().filter(
+                product=product, status=Order.Status.PENDING
+            )
+        )
+        now = timezone.now()
+        for order in held:
+            order.status = Order.Status.CANCELLED
+            order.closed_at = now
+            order.save(update_fields=['status', 'closed_at'])
+            Notification.objects.create(
+                user_id=order.buyer_id,
+                kind=Notification.Kind.ORDER_CANCELLED,
+                title=f'Reservation {order.number} was cancelled',
+                body=(
+                    'UniMarket removed this listing, so your reservation has been '
+                    'released and you are free to reserve something else.'
+                ),
+                product_id=product.id,
+            )
+        if held:
+            product.status = Product.Status.AVAILABLE
+            product.save(update_fields=['status', 'updated_at'])
+        product.soft_delete()
+    return len(held)
 
 
 class ReportViewSet(
@@ -110,21 +140,14 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             )
 
         product = report.product
-        if data['take_down']:
-            if product is None:
-                return Response(
-                    {'detail': 'There is no listing left to take down.'},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            if product.is_deleted:
-                return Response(
-                    {'detail': 'That listing is already off the market.'},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            product.soft_delete()
+        seller = product.seller if product else None
 
+        if data['take_down'] and product is None:
+            return Response(
+                {'detail': 'There is no listing left to take down.'},
+                status=status.HTTP_409_CONFLICT,
+            )
         if data['suspend_seller']:
-            seller = product.seller if product else None
             if seller is None:
                 return Response(
                     {'detail': 'There is no seller left to suspend.'},
@@ -135,10 +158,15 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     {'detail': 'Administrators cannot be suspended here.'},
                     status=status.HTTP_409_CONFLICT,
                 )
-            seller.is_active = False
-            seller.save(update_fields=['is_active'])
 
-        report.resolve(data['status'], data.get('note', ''))
+        with transaction.atomic():
+            if data['take_down'] and not product.is_deleted:
+                take_listing_down(product)
+            if data['suspend_seller']:
+                seller.is_active = False
+                seller.save(update_fields=['is_active'])
+            report.resolve(data['status'], data.get('note', ''))
+
         return Response(self.get_serializer(report).data)
 
     @action(detail=False)
@@ -320,9 +348,14 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             )
             .order_by('-created_at')
         )
+        seller = self.request.query_params.get('seller', '').strip()
+        if seller:
+            listings = listings.filter(seller__username__iexact=seller)
         term = self.request.query_params.get('q', '').strip()
         if term:
-            listings = listings.filter(title__icontains=term)
+            listings = listings.filter(
+                Q(title__icontains=term) | Q(seller__username__icontains=term)
+            )
         if self.request.query_params.get('flagged') == '1':
             listings = listings.filter(open_reports__gt=0)
         if self.request.query_params.get('removed') == '1':
@@ -337,7 +370,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 {'detail': 'That listing is already off the market.'},
                 status=status.HTTP_409_CONFLICT,
             )
-        product.soft_delete()
+        take_listing_down(product)
         return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)
 
     @action(detail=True, methods=['post'])
@@ -348,7 +381,14 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 {'detail': 'That listing is already on the market.'},
                 status=status.HTTP_409_CONFLICT,
             )
-        product.is_deleted = False
-        product.deleted_at = None
-        product.save(update_fields=['is_deleted', 'deleted_at', 'updated_at'])
+        with transaction.atomic():
+            product.is_deleted = False
+            product.deleted_at = None
+            if product.status == Product.Status.RESERVED and not product.orders.filter(
+                status=Order.Status.PENDING
+            ).exists():
+                product.status = Product.Status.AVAILABLE
+            product.save(
+                update_fields=['is_deleted', 'deleted_at', 'status', 'updated_at']
+            )
         return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)

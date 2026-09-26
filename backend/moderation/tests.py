@@ -552,3 +552,195 @@ class AdminOverviewTests(AdminSetup):
             self.client.get(self.overview_url())
 
         self.assertEqual(len(second), len(first))
+
+
+class TakeDownWithALiveOrderTests(AdminSetup):
+    def resolve_url(self):
+        return reverse('moderation:admin-report-resolve', args=[self.report.id])
+
+    def setUp(self):
+        super().setUp()
+        from orders.models import Order
+
+        self.buyer = make_user('holder')
+        self.order = Order.place(self.buyer, self.product.id)
+
+    def take_down(self):
+        self.client.force_login(self.admin)
+        return self.client.post(
+            reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        )
+
+    def test_the_listing_still_comes_down(self):
+        self.assertEqual(self.take_down().status_code, 200)
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.is_deleted)
+
+    def test_the_buyer_is_released_from_their_reservation(self):
+        from orders.models import Order
+
+        self.take_down()
+        self.order.refresh_from_db()
+
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+        self.assertIsNotNone(self.order.closed_at)
+
+    def test_the_buyer_is_told_why(self):
+        from accounts.models import Notification
+
+        self.take_down()
+        note = Notification.objects.filter(user=self.buyer).latest('created_at')
+
+        self.assertIn(self.order.number, note.title)
+        self.assertIn('removed this listing', note.body)
+
+    def test_the_hold_no_longer_eats_the_buyers_quota(self):
+        from orders.models import Order
+
+        self.take_down()
+        held = Order.objects.filter(
+            buyer=self.buyer, status=Order.Status.PENDING
+        ).count()
+        self.assertEqual(held, 0)
+
+    def test_paying_afterwards_fails_cleanly_instead_of_crashing(self):
+        from orders.models import Order, ReservationError
+
+        self.client.force_login(self.admin)
+        Order.objects.filter(pk=self.order.pk).update(status=Order.Status.PENDING)
+        self.product.soft_delete()
+        self.order.refresh_from_db()
+
+        with self.assertRaises(ReservationError):
+            self.order.mark_paid()
+
+    def test_a_listing_with_no_order_is_untouched_otherwise(self):
+        from orders.models import Order
+
+        self.order.cancel(self.buyer)
+        before = Order.objects.filter(product=self.product).count()
+        self.take_down()
+
+        self.assertEqual(Order.objects.filter(product=self.product).count(), before)
+
+    def test_restoring_puts_the_listing_back_on_the_market(self):
+        from catalog.models import Product
+
+        self.take_down()
+        self.client.post(
+            reverse('moderation:admin-listing-restore', args=[self.product.id])
+        )
+        self.product.refresh_from_db()
+
+        self.assertFalse(self.product.is_deleted)
+        self.assertEqual(self.product.status, Product.Status.AVAILABLE)
+
+    def test_upholding_a_report_releases_the_hold_too(self):
+        from orders.models import Order
+
+        self.client.force_login(self.admin)
+        self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'take_down': True},
+            content_type='application/json',
+        )
+        self.order.refresh_from_db()
+
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+
+
+class ResolveIsAllOrNothingTests(AdminSetup):
+    def resolve_url(self):
+        return reverse('moderation:admin-report-resolve', args=[self.report.id])
+
+    def test_a_refused_suspension_leaves_the_listing_up(self):
+        self.seller.is_staff = True
+        self.seller.save(update_fields=['is_staff'])
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'take_down': True, 'suspend_seller': True},
+            content_type='application/json',
+        )
+        self.product.refresh_from_db()
+        self.report.refresh_from_db()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(self.product.is_deleted)
+        self.assertTrue(self.report.is_open)
+
+
+class ListingLookupTests(AdminSetup):
+    def setUp(self):
+        super().setUp()
+        from catalog.models import Product
+
+        self.other = make_user('elsewhere')
+        Product.objects.create(
+            seller=self.other, category=self.category, title='Unrelated lamp',
+            description='x', price=5, condition='good',
+        )
+        self.url = reverse('moderation:admin-listing-list')
+        self.client.force_login(self.admin)
+
+    def titles(self, query=''):
+        return [r['title'] for r in self.client.get(f'{self.url}{query}').json()]
+
+    def test_a_seller_filter_narrows_to_that_persons_listings(self):
+        rows = self.titles(f'?seller={self.seller.username}')
+        self.assertEqual(rows, ['Dodgy textbook'])
+
+    def test_the_seller_filter_ignores_capitalisation(self):
+        rows = self.titles(f'?seller={self.seller.username.upper()}')
+        self.assertEqual(rows, ['Dodgy textbook'])
+
+    def test_searching_a_handle_finds_their_listings(self):
+        self.assertIn('Unrelated lamp', self.titles('?q=elsewhere'))
+
+    def test_searching_still_matches_titles(self):
+        self.assertEqual(self.titles('?q=lamp'), ['Unrelated lamp'])
+
+    def test_a_seller_filter_still_shows_listings_taken_down(self):
+        self.product.soft_delete()
+        rows = self.titles(f'?seller={self.seller.username}')
+        self.assertEqual(rows, ['Dodgy textbook'])
+
+    def test_an_unknown_seller_returns_nothing(self):
+        self.assertEqual(self.titles('?seller=nobody'), [])
+
+
+class DismissKeepsItsPromiseTests(AdminSetup):
+    def resolve_url(self):
+        return reverse('moderation:admin-report-resolve', args=[self.report.id])
+
+    def send(self, **extra):
+        self.client.force_login(self.admin)
+        body = {'status': 'dismissed'}
+        body.update(extra)
+        return self.client.post(
+            self.resolve_url(), body, content_type='application/json'
+        )
+
+    def test_dismissing_with_a_take_down_ticked_is_refused(self):
+        response = self.send(take_down=True)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('upheld', str(response.json()).lower())
+
+    def test_the_refusal_leaves_everything_alone(self):
+        self.send(take_down=True, suspend_seller=True)
+        self.product.refresh_from_db()
+        self.seller.refresh_from_db()
+        self.report.refresh_from_db()
+
+        self.assertFalse(self.product.is_deleted)
+        self.assertTrue(self.seller.is_active)
+        self.assertTrue(self.report.is_open)
+
+    def test_a_plain_dismissal_still_works(self):
+        response = self.send(note='Nothing wrong with it.')
+        self.report.refresh_from_db()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.report.status, Report.Status.DISMISSED)

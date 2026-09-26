@@ -118,8 +118,18 @@ function MemberList({
                   )}
                 </span>
                 <span className="truncate text-xs text-ink-faint">
-                  @{member.username} · {member.listing_count} listings ·{" "}
-                  {member.report_count} reports · joined{" "}
+                  @{member.username} ·{" "}
+                  {member.listing_count > 0 ? (
+                    <Link
+                      to={`/admin/listings?seller=${encodeURIComponent(member.username)}`}
+                      className="underline underline-offset-2 transition-colors duration-200 hover:text-ink"
+                    >
+                      {member.listing_count} listings
+                    </Link>
+                  ) : (
+                    "no listings"
+                  )}{" "}
+                  · {member.report_count} reports · joined{" "}
                   {formatDate(member.date_joined)}
                 </span>
               </div>
