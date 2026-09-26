@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Link,
   useNavigate,
   useOutletContext,
   useParams,
 } from "react-router-dom";
-import { ArrowRight, CircleAlert, Heart } from "lucide-react";
+import { ArrowRight, CircleAlert, Heart, Trash } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
@@ -198,14 +199,13 @@ export function ProductDetail() {
 
         <div className="stagger flex flex-col gap-4">
           <div>
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center justify-between gap-3">
               <h1 className="text-2xl leading-tight font-semibold tracking-tight text-ink">
                 {product.title}
               </h1>
               {!owner && !guest && (
                 <div className="flex shrink-0 gap-2 pt-0.5">
                   <IconAction
-                    guest={guest}
                     label={
                       product.is_saved
                         ? "Remove from wishlist"
@@ -223,11 +223,7 @@ export function ProductDetail() {
                       aria-hidden
                     />
                   </IconAction>
-                  <IconAction
-                    guest={guest}
-                    label="Report"
-                    hoverClass="hover:text-ink"
-                  >
+                  <IconAction label="Report" hoverClass="hover:text-ink">
                     <CircleAlert
                       className="size-5"
                       strokeWidth={1.8}
@@ -235,6 +231,16 @@ export function ProductDetail() {
                     />
                   </IconAction>
                 </div>
+              )}
+              {owner && (
+                <IconAction
+                  label="Delete listing"
+                  hoverClass="hover:text-flag"
+                  disabled={sold}
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  <Trash className="size-5" strokeWidth={1.8} aria-hidden />
+                </IconAction>
               )}
             </div>
             <div className="mt-2.5 flex flex-wrap items-center gap-3">
@@ -316,27 +322,37 @@ export function ProductDetail() {
                   Edit listing
                 </Button>
               </Link>
-              {confirmingDelete ? (
-                <>
-                  <Button
-                    variant="ghost"
-                    onClick={() => setConfirmingDelete(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button variant="danger" onClick={remove} loading={busy}>
-                    Confirm delete
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  variant="danger"
-                  disabled={sold}
-                  onClick={() => setConfirmingDelete(true)}
-                >
-                  Delete
-                </Button>
-              )}
+
+              {confirmingDelete &&
+                createPortal(
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/5 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-sm rounded-2xl bg-paper p-6 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)]">
+                      <h3 className="text-lg font-semibold text-ink">
+                        Delete Listing
+                      </h3>
+                      <p className="mt-2 text-sm text-ink-soft">
+                        Are you sure you want to delete this listing? This
+                        action cannot be undone.
+                      </p>
+                      <div className="mt-6 flex justify-end gap-3">
+                        <Button
+                          variant="ghost"
+                          onClick={() => setConfirmingDelete(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="danger"
+                          onClick={remove}
+                          loading={busy}
+                        >
+                          Confirm delete
+                        </Button>
+                      </div>
+                    </div>
+                  </div>,
+                  document.body,
+                )}
             </section>
           ) : (
             <BuyerActions product={product} guest={guest} user={user} />
@@ -467,20 +483,20 @@ function BuyerActions({
 
 function IconAction({
   children,
-  guest,
   label,
   hoverClass,
   onClick,
   busy = false,
   active = false,
+  disabled = false,
 }: {
   children: React.ReactNode;
-  guest: boolean;
   label: string;
   hoverClass: string;
   onClick?: () => void;
   busy?: boolean;
   active?: boolean;
+  disabled?: boolean;
 }) {
   const shape =
     "grid size-11 shrink-0 place-items-center rounded-full border bg-surface " +
@@ -492,25 +508,12 @@ function IconAction({
 
   const glyph = children;
 
-  if (guest) {
-    return (
-      <Link
-        to={loginPath(window.location.pathname)}
-        aria-label={label}
-        title={label}
-        className={shape}
-      >
-        {glyph}
-      </Link>
-    );
-  }
   if (!onClick) {
     return (
       <button
         type="button"
-        disabled
+        disabled={disabled}
         aria-label={label}
-        title={`${label} — coming later`}
         className={shape}
       >
         {glyph}
