@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
-import { Bell, Heart, ReceiptText } from "lucide-react";
+import { Bell, Heart, ReceiptText, ShieldCheck } from "lucide-react";
 import { BadgeProvider } from "../components/BadgeProvider.tsx";
 import { useBadges } from "../lib/badges.ts";
 import { Button } from "../components/Button.tsx";
@@ -55,7 +55,7 @@ export function Layout() {
                   >
                     {user.display_name || user.username}
                   </Link>
-                  <BadgeLinks />
+                  <BadgeLinks isStaff={user.is_staff} />
                   <Button variant="ghost" onClick={signOut}>
                     Sign out
                   </Button>
@@ -72,11 +72,17 @@ export function Layout() {
   );
 }
 
-function BadgeLinks() {
+function BadgeLinks({ isStaff }: { isStaff: boolean }) {
   const { saved, unread, orders } = useBadges();
 
   return (
     <>
+      {isStaff && (
+        <IconLink to="/admin" label="Administration" hover="hover:text-flag">
+          <ShieldCheck className="size-4.5" strokeWidth={1.8} aria-hidden />
+        </IconLink>
+      )}
+
       <IconLink
         to="/orders"
         label="Orders"
@@ -120,19 +126,23 @@ function IconLink({
 }: {
   to: string;
   label: string;
-  count: number;
-  tone: string;
+  count?: number;
+  tone?: string;
   hover: string;
   children: React.ReactNode;
 }) {
   return (
     <Link
       to={to}
-      aria-label={`${label}, ${count} ${count === 1 ? "item" : "items"}`}
+      aria-label={
+        count === undefined
+          ? label
+          : `${label}, ${count} ${count === 1 ? "item" : "items"}`
+      }
       className={`relative grid size-9 place-items-center rounded-full border border-line bg-surface text-ink-soft transition-[color,border-color,transform] duration-200 ease-soft hover:-translate-y-0.5 hover:border-line-strong ${hover}`}
     >
       {children}
-      {count > 0 && (
+      {count !== undefined && count > 0 && (
         <span
           aria-hidden
           className={`absolute -top-1 -right-1 grid min-w-4.5 animate-pop place-items-center rounded-full px-1 text-[10px] font-semibold text-white [animation-duration:0.3s] ${tone}`}

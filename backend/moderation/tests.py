@@ -139,3 +139,203 @@ class ReportApiTests(ReportSetup):
         row = self.client.get(self.url).json()[0]
         self.assertEqual(row['status_label'], 'Upheld')
         self.assertEqual(row['resolution_note'], 'Listing removed.')
+
+
+class AdminSetup(ReportSetup):
+    def setUp(self):
+        super().setUp()
+        self.admin = make_user('themod')
+        self.admin.is_staff = True
+        self.admin.save(update_fields=['is_staff'])
+        self.report = Report.objects.create(
+            reporter=self.reporter, product=self.product, reason='scam'
+        )
+
+
+class AdminAccessTests(AdminSetup):
+    def urls(self):
+        return [
+            reverse('moderation:admin-report-list'),
+            reverse('moderation:admin-user-list'),
+            reverse('moderation:admin-listing-list'),
+            reverse('moderation:admin-report-summary'),
+        ]
+
+    def test_visitors_are_shut_out(self):
+        for url in self.urls():
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_ordinary_members_are_shut_out(self):
+        self.client.force_login(self.reporter)
+        for url in self.urls():
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_an_administrator_gets_in(self):
+        self.client.force_login(self.admin)
+        for url in self.urls():
+            self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class AdminReportTests(AdminSetup):
+    def resolve_url(self):
+        return reverse('moderation:admin-report-resolve', args=[self.report.id])
+
+    def test_the_queue_shows_who_reported_and_who_is_selling(self):
+        self.client.force_login(self.admin)
+        row = self.client.get(reverse('moderation:admin-report-list')).json()[0]
+
+        self.assertEqual(row['reporter']['username'], 'reporter')
+        self.assertEqual(row['seller']['username'], 'reported')
+
+    def test_the_queue_can_be_narrowed_to_open_reports(self):
+        self.report.resolve(Report.Status.DISMISSED)
+        self.client.force_login(self.admin)
+
+        url = reverse('moderation:admin-report-list')
+        self.assertEqual(len(self.client.get(f'{url}?status=open').json()), 0)
+        self.assertEqual(len(self.client.get(f'{url}?status=dismissed').json()), 1)
+
+    def test_dismissing_leaves_the_listing_alone(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'dismissed', 'note': 'Looks fine.'},
+            content_type='application/json',
+        )
+        self.report.refresh_from_db()
+        self.product.refresh_from_db()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.report.status, 'dismissed')
+        self.assertEqual(self.report.resolution_note, 'Looks fine.')
+        self.assertEqual(self.product.status, Product.Status.AVAILABLE)
+
+    def test_upholding_can_take_the_listing_down(self):
+        self.client.force_login(self.admin)
+        self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'note': 'Prohibited.', 'take_down': True},
+            content_type='application/json',
+        )
+        self.product.refresh_from_db()
+        self.seller.refresh_from_db()
+
+        self.assertEqual(self.product.status, Product.Status.SOLD)
+        self.assertTrue(self.seller.is_active)
+
+    def test_upholding_can_suspend_the_seller(self):
+        self.client.force_login(self.admin)
+        self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'suspend_seller': True},
+            content_type='application/json',
+        )
+        self.seller.refresh_from_db()
+
+        self.assertFalse(self.seller.is_active)
+        self.assertFalse(self.seller.can_trade)
+
+    def test_a_dismissal_cannot_punish_anyone(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'dismissed', 'take_down': True},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_a_closed_report_cannot_be_resolved_again(self):
+        self.client.force_login(self.admin)
+        body = {'status': 'dismissed'}
+        self.client.post(self.resolve_url(), body, content_type='application/json')
+        again = self.client.post(
+            self.resolve_url(), body, content_type='application/json'
+        )
+        self.assertEqual(again.status_code, 409)
+
+    def test_the_outcome_reaches_the_person_who_reported(self):
+        self.client.force_login(self.admin)
+        self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'note': 'Listing removed.'},
+            content_type='application/json',
+        )
+        self.client.force_login(self.reporter)
+
+        row = self.client.get(reverse('moderation:report-list')).json()[0]
+        self.assertEqual(row['status_label'], 'Upheld')
+        self.assertEqual(row['resolution_note'], 'Listing removed.')
+
+    def test_the_summary_counts_the_queue(self):
+        self.client.force_login(self.admin)
+        body = self.client.get(reverse('moderation:admin-report-summary')).json()
+
+        self.assertEqual(body['open'], 1)
+        self.assertEqual(body['total'], 1)
+        self.assertIn('members', body)
+
+
+class AdminUserTests(AdminSetup):
+    def test_members_can_be_searched(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-user-list')
+
+        self.assertEqual(len(self.client.get(f'{url}?q=reporter').json()), 1)
+        self.assertEqual(len(self.client.get(f'{url}?q=nobody').json()), 0)
+
+    def test_suspending_and_restoring_a_member(self):
+        self.client.force_login(self.admin)
+        suspend = reverse('moderation:admin-user-suspend', args=[self.seller.id])
+        restore = reverse('moderation:admin-user-restore', args=[self.seller.id])
+
+        self.client.post(suspend)
+        self.seller.refresh_from_db()
+        self.assertFalse(self.seller.is_active)
+
+        self.client.post(restore)
+        self.seller.refresh_from_db()
+        self.assertTrue(self.seller.is_active)
+
+    def test_an_administrator_cannot_suspend_themselves(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-user-suspend', args=[self.admin.id])
+        self.assertEqual(self.client.post(url).status_code, 409)
+
+    def test_administrators_cannot_be_suspended(self):
+        other = make_user('secondmod')
+        other.is_staff = True
+        other.save(update_fields=['is_staff'])
+        self.client.force_login(self.admin)
+
+        url = reverse('moderation:admin-user-suspend', args=[other.id])
+        self.assertEqual(self.client.post(url).status_code, 409)
+
+    def test_the_listing_count_is_reported(self):
+        self.client.force_login(self.admin)
+        rows = self.client.get(reverse('moderation:admin-user-list')).json()
+        seller = next(r for r in rows if r['username'] == 'reported')
+        self.assertEqual(seller['listing_count'], 1)
+
+
+class AdminListingTests(AdminSetup):
+    def test_flagged_listings_can_be_isolated(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-listing-list')
+
+        rows = self.client.get(f'{url}?flagged=1').json()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['open_reports'], 1)
+
+    def test_taking_a_listing_down(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-listing-take-down', args=[self.product.id])
+
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.status, Product.Status.SOLD)
+
+    def test_taking_the_same_listing_down_twice(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        self.client.post(url)
+        self.assertEqual(self.client.post(url).status_code, 409)

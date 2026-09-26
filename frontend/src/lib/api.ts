@@ -96,6 +96,7 @@ export interface User {
   email: string;
   display_name: string;
   can_trade: boolean;
+  is_staff: boolean;
 }
 
 export interface RegisterPayload {
@@ -278,6 +279,50 @@ export interface Report {
   resolved_at: string | null;
 }
 
+export interface AdminParty {
+  id: number;
+  username: string;
+  display_name: string;
+}
+
+export interface AdminReport extends Report {
+  reporter: AdminParty;
+  seller: AdminParty | null;
+}
+
+export interface AdminMember {
+  id: number;
+  username: string;
+  display_name: string;
+  email: string;
+  is_active: boolean;
+  is_staff: boolean;
+  date_joined: string;
+  listing_count: number;
+  report_count: number;
+}
+
+export interface AdminListing {
+  id: number;
+  title: string;
+  price: string;
+  status: string;
+  category: string;
+  seller: AdminParty;
+  open_reports: number;
+  created_at: string;
+}
+
+export interface AdminSummary {
+  open: number;
+  upheld: number;
+  dismissed: number;
+  total: number;
+  suspended_users: number;
+  listings: number;
+  members: number;
+}
+
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -452,6 +497,46 @@ export const api = {
 
   reports: (signal?: AbortSignal) =>
     request<Report[]>("/api/reports/", { signal }),
+
+  adminSummary: (signal?: AbortSignal) =>
+    request<AdminSummary>("/api/admin/reports/summary/", { signal }),
+
+  adminReports: (state: string, signal?: AbortSignal) =>
+    request<AdminReport[]>(
+      `/api/admin/reports/${state ? `?status=${state}` : ""}`,
+      { signal },
+    ),
+
+  resolveReport: (
+    id: number,
+    body: {
+      status: string;
+      note?: string;
+      take_down?: boolean;
+      suspend_seller?: boolean;
+    },
+  ) =>
+    request<AdminReport>(`/api/admin/reports/${id}/resolve/`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  adminMembers: (query: string, signal?: AbortSignal) =>
+    request<AdminMember[]>(`/api/admin/users/${query}`, { signal }),
+
+  suspendMember: (id: number) =>
+    request<AdminMember>(`/api/admin/users/${id}/suspend/`, { method: "POST" }),
+
+  restoreMember: (id: number) =>
+    request<AdminMember>(`/api/admin/users/${id}/restore/`, { method: "POST" }),
+
+  adminListings: (query: string, signal?: AbortSignal) =>
+    request<AdminListing[]>(`/api/admin/listings/${query}`, { signal }),
+
+  takeDownListing: (id: number) =>
+    request<AdminListing>(`/api/admin/listings/${id}/take-down/`, {
+      method: "POST",
+    }),
 
   reportProduct: (body: {
     product_id: number;

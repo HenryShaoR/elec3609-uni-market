@@ -1,6 +1,9 @@
 from rest_framework import serializers
 
+from catalog.models import Product
 from catalog.serializers import ProductListSerializer
+
+from accounts.models import User
 
 from .models import Report
 
@@ -33,3 +36,64 @@ class ReportCreateSerializer(serializers.Serializer):
                 {'detail': ['Tell us what is wrong when you pick "Something else".']}
             )
         return attrs
+
+
+class ReporterSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    username = serializers.CharField()
+    display_name = serializers.CharField()
+
+
+class AdminReportSerializer(ReportSerializer):
+    reporter = ReporterSerializer(read_only=True)
+    seller = serializers.SerializerMethodField()
+
+    class Meta(ReportSerializer.Meta):
+        fields = ReportSerializer.Meta.fields + ['reporter', 'seller']
+
+    def get_seller(self, report):
+        seller = report.product.seller if report.product else None
+        return ReporterSerializer(seller).data if seller else None
+
+
+class ResolveReportSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[Report.Status.REVIEWING, Report.Status.UPHELD, Report.Status.DISMISSED]
+    )
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    take_down = serializers.BooleanField(required=False, default=False)
+    suspend_seller = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        if attrs['status'] != Report.Status.UPHELD and (
+            attrs.get('take_down') or attrs.get('suspend_seller')
+        ):
+            raise serializers.ValidationError(
+                'Only an upheld report can take a listing down or suspend a seller.'
+            )
+        return attrs
+
+
+class AdminUserSerializer(serializers.ModelSerializer):
+    listing_count = serializers.IntegerField(read_only=True)
+    report_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            'id', 'username', 'display_name', 'email', 'is_active', 'is_staff',
+            'date_joined', 'listing_count', 'report_count',
+        ]
+
+
+class AdminProductSerializer(serializers.ModelSerializer):
+    seller = ReporterSerializer(read_only=True)
+    category = serializers.CharField(source='category.name', read_only=True)
+    open_reports = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Product
+        fields = [
+            'id', 'title', 'price', 'status', 'category', 'seller',
+            'open_reports', 'created_at',
+        ]

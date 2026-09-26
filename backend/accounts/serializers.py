@@ -194,7 +194,9 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'display_name', 'can_trade']
+        fields = [
+            'id', 'username', 'email', 'display_name', 'can_trade', 'is_staff',
+        ]
         read_only_fields = fields
 
 
