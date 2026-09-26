@@ -18,8 +18,10 @@ class ReportViewSet(
     pagination_class = None
 
     def get_queryset(self):
-        return Report.objects.filter(reporter=self.request.user).select_related(
-            'product', 'product__category', 'product__seller'
+        return (
+            Report.objects.filter(reporter=self.request.user)
+            .select_related('product', 'product__category', 'product__seller')
+            .prefetch_related('product__images')
         )
 
     def create(self, request, *args, **kwargs):

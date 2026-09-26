@@ -53,10 +53,24 @@ export function ProductDetail() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState<string | null>(null);
+  const [reportFading, setReportFading] = useState(false);
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0].value);
   const [reportDetail, setReportDetail] = useState("");
   const [reportProblem, setReportProblem] = useState<string | null>(null);
   const [reportBusy, setReportBusy] = useState(false);
+
+  useEffect(() => {
+    if (!reported) return;
+    const fade = window.setTimeout(() => setReportFading(true), 5000);
+    const clear = window.setTimeout(() => {
+      setReported(null);
+      setReportFading(false);
+    }, 5400);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(clear);
+    };
+  }, [reported]);
 
   async function submitReport() {
     if (!product) return;
@@ -71,7 +85,8 @@ export function ProductDetail() {
       setReporting(false);
       setReportDetail("");
       setReportReason(REPORT_REASONS[0].value);
-      setReported("Thanks — an administrator will look at this listing.");
+      setReportFading(false);
+      setReported("Thanks for reporting. This listing will be reviewed.");
     } catch (error) {
       setReportProblem(
         error instanceof ApiError
@@ -301,60 +316,70 @@ export function ProductDetail() {
               )}
             </div>
             {reported && (
-              <div className="mt-3">
+              <div
+                className={`mt-3 transition-opacity duration-400 ease-swift ${
+                  reportFading ? "opacity-0" : "opacity-100"
+                }`}
+              >
                 <Alert tone="success">{reported}</Alert>
               </div>
             )}
 
-            {reporting && (
-              <section className="mt-3 flex animate-settle flex-col gap-3 rounded-2xl border border-line bg-paper p-4">
-                <h3 className="text-sm font-semibold tracking-tight text-ink">
-                  Report this listing
-                </h3>
-                {reportProblem && <Alert tone="error">{reportProblem}</Alert>}
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-ink-soft">
-                    Reason
-                  </span>
-                  <Select
-                    value={reportReason}
-                    onChange={setReportReason}
-                    options={REPORT_REASONS}
-                    ariaLabel="Reason for reporting"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-ink-soft">
-                    What is wrong?{" "}
-                    {reportReason === "other" ? "(required)" : "(optional)"}
-                  </span>
-                  <textarea
-                    rows={3}
-                    maxLength={500}
-                    value={reportDetail}
-                    onChange={(event) => setReportDetail(event.target.value)}
-                    placeholder="Anything that helps an administrator judge it."
-                    className="resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
-                  />
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="ghost"
-                    onClick={() => setReporting(false)}
-                    disabled={reportBusy}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="danger"
-                    loading={reportBusy}
-                    onClick={submitReport}
-                  >
-                    Send report
-                  </Button>
-                </div>
-              </section>
-            )}
+            <div
+              className={`grid transition-[grid-template-rows] duration-300 ease-swift ${
+                reporting ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+              }`}
+            >
+              <div className="overflow-hidden" inert={!reporting}>
+                <section className="mt-3 flex flex-col gap-3 rounded-2xl border border-line bg-paper p-4">
+                  <h3 className="text-sm font-semibold tracking-tight text-ink">
+                    Report this listing
+                  </h3>
+                  {reportProblem && <Alert tone="error">{reportProblem}</Alert>}
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-ink-soft">
+                      Reason
+                    </span>
+                    <Select
+                      value={reportReason}
+                      onChange={setReportReason}
+                      options={REPORT_REASONS}
+                      ariaLabel="Reason for reporting"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-ink-soft">
+                      What is wrong?{" "}
+                      {reportReason === "other" ? "(required)" : "(optional)"}
+                    </span>
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      value={reportDetail}
+                      onChange={(event) => setReportDetail(event.target.value)}
+                      placeholder="Anything that helps an administrator judge it."
+                      className="resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="ghost"
+                      onClick={() => setReporting(false)}
+                      disabled={reportBusy}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="danger"
+                      loading={reportBusy}
+                      onClick={submitReport}
+                    >
+                      Send report
+                    </Button>
+                  </div>
+                </section>
+              </div>
+            </div>
 
             <div className="mt-2.5 flex flex-wrap items-center gap-3">
               <span className="text-3xl font-semibold tabular-nums text-ink">
