@@ -233,9 +233,6 @@ export function EditListing() {
               errors={errors.delivery_fee}
             />
           </div>
-          <p className="text-xs text-muted">
-            Buyers pay price + delivery fee up front.
-          </p>
         </div>
 
         <div className="max-w-[240px]">
@@ -248,7 +245,6 @@ export function EditListing() {
               value={status}
               onChange={setStatus}
             />
-            <p className="text-xs text-muted">Available · Reserved · Sold</p>
             {errors.status && (
               <p className="mt-1 text-xs text-flag">{errors.status[0]}</p>
             )}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Link,
   useNavigate,
@@ -81,12 +80,11 @@ export function ProductDetail() {
       setProduct(await api.updateProduct(product.id, { status: next }));
       setNotice(`Status changed to ${STATUS_LABELS[next] ?? next}.`);
     } catch (error) {
-      if (error instanceof ApiError) {
-        const fieldError = error.fields.status?.[0];
-        setNotice(fieldError || error.message);
-      } else {
-        setNotice("Could not change the status.");
-      }
+      setNotice(
+        error instanceof ApiError
+          ? error.message
+          : "Could not change the status.",
+      );
     } finally {
       setBusy(false);
     }
@@ -287,8 +285,18 @@ export function ProductDetail() {
               <ConditionMeter condition={product.condition} />
             </Row>
             <Row label="Listed">{formatDate(product.created_at)}</Row>
-            <Row label="Trade method">
-              <span className="text-right">Face-to-face (campus pickup)</span>
+            <Row label="Trade methods">
+              <span className="text-right">
+                {product.allows_pickup && <>Face-to-face (campus pickup)</>}
+                {product.allows_pickup && product.allows_delivery && <br />}
+                {product.allows_delivery && (
+                  <>
+                    Delivery
+                    {product.delivery_fee !== null &&
+                      ` — fee ${formatMoney(product.delivery_fee, true)}`}
+                  </>
+                )}
+              </span>
             </Row>
           </dl>
 
@@ -345,6 +353,11 @@ export function ProductDetail() {
 
           {owner ? (
             <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
+              <Alert tone="info">
+                You created this listing, so buyer actions are replaced by
+                management actions.
+              </Alert>
+
               <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-ink-soft">
                   Change status
@@ -369,35 +382,26 @@ export function ProductDetail() {
                     Edit listing
                   </Button>
                 </Link>
-                <Button
-                  variant="danger"
-                  disabled={sold}
-                  onClick={() => setConfirmingDelete(true)}
-                >
-                  Delete
-                </Button>
-
-                {confirmingDelete && createPortal(
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/5 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-sm rounded-2xl bg-paper p-6 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)]">
-                      <h3 className="text-lg font-semibold text-ink">Delete Listing</h3>
-                      <p className="mt-2 text-sm text-ink-soft">
-                        Are you sure you want to delete this listing? This action cannot be undone.
-                      </p>
-                      <div className="mt-6 flex justify-end gap-3">
-                        <Button
-                          variant="ghost"
-                          onClick={() => setConfirmingDelete(false)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button variant="danger" onClick={remove} loading={busy}>
-                          Confirm delete
-                        </Button>
-                      </div>
-                    </div>
-                  </div>,
-                  document.body
+                {confirmingDelete ? (
+                  <>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setConfirmingDelete(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button variant="danger" onClick={remove} loading={busy}>
+                      Confirm delete
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="danger"
+                    disabled={sold}
+                    onClick={() => setConfirmingDelete(true)}
+                  >
+                    Delete
+                  </Button>
                 )}
               </div>
             </section>
