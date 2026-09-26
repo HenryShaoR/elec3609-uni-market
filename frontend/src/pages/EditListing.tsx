@@ -17,7 +17,7 @@ export function EditListing() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [meta, setMeta] = useState<CatalogMeta | null>(null);
-  
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
@@ -34,7 +34,10 @@ export function EditListing() {
   useEffect(() => {
     Promise.all([api.categories(), api.catalogMeta()]).then(([cats, metaData]) => {
       setCategories(cats);
+      setCategoryId(String(cats[0].id));
       setMeta(metaData);
+      setCondition(metaData.conditions[0].value);
+      setStatus(metaData.statuses[0].value);
     });
 
     if (id) {
@@ -123,9 +126,7 @@ export function EditListing() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Condition, edition, faults, pickup area..."
-            className={`min-h-[100px] w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-[border-color,box-shadow] duration-200 ease-soft ${
-              errors.description ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]" : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"
-            }`}
+            className={`min-h-[100px] w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-[border-color,box-shadow] duration-200 ease-soft ${errors.description ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]" : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"}`}
           />
           {errors.description && (
             <ul className="mt-1 flex flex-col gap-0.5 text-xs text-flag">
@@ -246,9 +247,9 @@ export function EditListing() {
             <Button variant="ghost" type="button">Cancel</Button>
           </Link>
           {isEditing && (
-            <Button 
-              variant="danger" 
-              type="button" 
+            <Button
+              variant="danger"
+              type="button"
               className="ml-auto"
               onClick={async () => {
                 if (confirm("Are you sure you want to delete this listing?")) {
