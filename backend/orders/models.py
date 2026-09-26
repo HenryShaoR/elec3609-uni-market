@@ -168,6 +168,8 @@ class Order(models.Model):
                 raise ReservationError('That listing no longer exists.')
             if product.seller_id == buyer.id:
                 raise ReservationError('You cannot reserve your own listing.')
+            if not product.seller.can_trade:
+                raise ReservationError('This seller is not trading at the moment.')
             if product.status != Product.Status.AVAILABLE:
                 raise ReservationError('This listing is no longer available.')
 

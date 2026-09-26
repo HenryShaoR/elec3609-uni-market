@@ -57,6 +57,9 @@ class ProductViewSet(viewsets.ModelViewSet):
             Product.objects.select_related('seller', 'category')
             .prefetch_related('tags', 'images')
         )
+
+        products = products.filter(seller__is_active=True)
+
         if self.action != 'list':
             return products
 
@@ -165,7 +168,11 @@ class SavedProductViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return (
-            SavedProduct.objects.filter(user=self.request.user, product__is_deleted=False)
+            SavedProduct.objects.filter(
+                user=self.request.user,
+                product__is_deleted=False,
+                product__seller__is_active=True,
+            )
             .select_related('product__seller', 'product__category')
             .prefetch_related('product__images')
         )
