@@ -36,7 +36,13 @@ export function Checkbox({
           <Check className="size-3.5" strokeWidth={3} />
         )}
       </span>
-      <span className={hideLabel ? "sr-only" : "text-sm text-ink font-medium select-none"}>{label}</span>
+      <span
+        className={
+          hideLabel ? "sr-only" : "text-sm text-ink font-medium select-none"
+        }
+      >
+        {label}
+      </span>
     </label>
   );
 }

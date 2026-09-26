@@ -32,13 +32,15 @@ export function EditListing() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.categories(), api.catalogMeta()]).then(([cats, metaData]) => {
-      setCategories(cats);
-      setCategoryId(String(cats[0].id));
-      setMeta(metaData);
-      setCondition(metaData.conditions[0].value);
-      setStatus(metaData.statuses[0].value);
-    });
+    Promise.all([api.categories(), api.catalogMeta()]).then(
+      ([cats, metaData]) => {
+        setCategories(cats);
+        setCategoryId(String(cats[0].id));
+        setMeta(metaData);
+        setCondition(metaData.conditions[0].value);
+        setStatus(metaData.statuses[0].value);
+      },
+    );
 
     if (id) {
       api.product(id).then((product) => {
@@ -74,10 +76,10 @@ export function EditListing() {
 
     try {
       if (isEditing) {
-        await api.updateProduct(id!, payload as any);
+        await api.updateProduct(id!, payload);
         navigate(`/products/${id}`);
       } else {
-        const product = await api.createProduct(payload as any);
+        const product = await api.createProduct(payload);
         navigate(`/products/${product.id}`);
       }
     } catch (err) {
@@ -89,7 +91,10 @@ export function EditListing() {
     }
   }
 
-  const categoryOptions = categories.map((c) => ({ value: String(c.id), label: c.name }));
+  const categoryOptions = categories.map((c) => ({
+    value: String(c.id),
+    label: c.name,
+  }));
   const conditionOptions = meta?.conditions || [];
   const statusOptions = meta?.statuses || [];
 
@@ -99,7 +104,9 @@ export function EditListing() {
         <h1 className="text-2xl font-semibold text-ink">
           {isEditing ? "Edit listing" : "New listing"}
         </h1>
-        {isEditing && <p className="mt-1 font-mono text-xs text-muted">Listing #{id}</p>}
+        {isEditing && (
+          <p className="mt-1 font-mono text-xs text-muted">Listing #{id}</p>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
@@ -181,13 +188,18 @@ export function EditListing() {
               + Add image
             </div>
           </div>
-          <p className="text-xs text-muted">JPG or PNG, up to 5 images, 5 MB each. (Image upload to be implemented)</p>
+          <p className="text-xs text-muted">
+            JPG or PNG, up to 5 images, 5 MB each. (Image upload to be
+            implemented)
+          </p>
         </div>
 
         <hr className="my-2 border-t border-line" />
 
         <div className="flex flex-col gap-3">
-          <label className="text-sm font-medium text-ink">Trade methods offered</label>
+          <label className="text-sm font-medium text-ink">
+            Trade methods offered
+          </label>
           <div className="flex flex-col gap-2">
             <Checkbox
               label="Face-to-face — campus pickup"
@@ -215,16 +227,22 @@ export function EditListing() {
               value={deliveryFee}
               onChange={(e) => setDeliveryFee(e.target.value)}
               disabled={!allowsDelivery}
-              placeholder={allowsDelivery ? "0.00" : "Only if delivery is offered"}
+              placeholder={
+                allowsDelivery ? "0.00" : "Only if delivery is offered"
+              }
               errors={errors.delivery_fee}
             />
           </div>
-          <p className="text-xs text-muted">Buyers pay price + delivery fee up front.</p>
+          <p className="text-xs text-muted">
+            Buyers pay price + delivery fee up front.
+          </p>
         </div>
 
         <div className="max-w-[240px]">
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-ink">Product status</label>
+            <label className="text-sm font-medium text-ink">
+              Product status
+            </label>
             <Select
               options={statusOptions}
               value={status}
@@ -239,32 +257,19 @@ export function EditListing() {
 
         <hr className="my-2 border-t border-line" />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={loading}>
-            {loading ? "Saving..." : isEditing ? "Save changes" : "Publish listing"}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Link to={isEditing ? `/products/${id}` : "/products"}>
-            <Button variant="ghost" type="button">Cancel</Button>
-          </Link>
-          {isEditing && (
-            <Button
-              variant="danger"
-              type="button"
-              className="ml-auto"
-              onClick={async () => {
-                if (confirm("Are you sure you want to delete this listing?")) {
-                  try {
-                    await api.deleteProduct(id!);
-                    navigate("/products");
-                  } catch (err) {
-                    if (err instanceof ApiError) alert(err.message);
-                  }
-                }
-              }}
-            >
-              Delete listing
+            <Button variant="ghost" type="button">
+              Cancel
             </Button>
-          )}
+          </Link>
+          <Button type="submit" disabled={loading}>
+            {loading
+              ? "Saving..."
+              : isEditing
+                ? "Save changes"
+                : "Publish listing"}
+          </Button>
         </div>
       </form>
     </main>

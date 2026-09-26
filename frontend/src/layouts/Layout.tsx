@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
-import { Bell, Heart, LogOut, MoreVertical, Plus, ReceiptText, UserCircle } from "lucide-react";
+import {
+  Bell,
+  Heart,
+  LogOut,
+  MoreVertical,
+  Plus,
+  ReceiptText,
+  UserCircle,
+} from "lucide-react";
 import { BadgeProvider } from "../components/BadgeProvider.tsx";
 import { useBadges } from "../lib/badges.ts";
 import { Button } from "../components/Button.tsx";
@@ -39,21 +47,22 @@ export function Layout() {
             </Link>
 
             <div className="flex items-center gap-2.5 text-sm">
-              {loaded && (user === null ? (
-                <Link to="/login">
-                  <Button variant="ghost">Log in</Button>
-                </Link>
-              ) : (
-                <>
-                  <Link to="/products/new" className="mr-1">
-                    <Button>
-                      <Plus className="w-4 h-4" />
-                      <span className="hidden sm:block">List Item</span>
-                    </Button>
+              {loaded &&
+                (user === null ? (
+                  <Link to="/login">
+                    <Button variant="ghost">Log in</Button>
                   </Link>
-                  <UserDropdown user={user} signOut={signOut} />
-                </>
-              ))}
+                ) : (
+                  <>
+                    <Link to="/products/new" className="mr-1">
+                      <Button>
+                        <Plus className="w-4 h-4" />
+                        <span className="hidden sm:block">List Item</span>
+                      </Button>
+                    </Link>
+                    <UserDropdown user={user} signOut={signOut} />
+                  </>
+                ))}
             </div>
           </div>
         </header>
@@ -81,10 +90,7 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
 
   return (
     <div ref={root} className="relative">
-      <Button
-        onClick={() => setOpen((o) => !o)}
-        variant="ghost"
-      >
+      <Button onClick={() => setOpen((o) => !o)} variant="ghost">
         <span className="max-w-32 truncate">
           {user.display_name || user.username}
         </span>
