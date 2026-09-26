@@ -104,11 +104,13 @@ export function Reports() {
                 </span>
               </div>
 
-              {report.detail && (
-                <p className="text-sm leading-relaxed text-ink-soft">
-                  {report.detail}
-                </p>
-              )}
+              <p className="text-sm leading-relaxed text-ink-soft">
+                {report.detail || (
+                  <span className="text-ink-faint italic">
+                    You did not add a description.
+                  </span>
+                )}
+              </p>
 
               {report.resolution_note && (
                 <p className="rounded-xl border border-line bg-paper px-3 py-2 text-xs leading-relaxed text-ink-soft">

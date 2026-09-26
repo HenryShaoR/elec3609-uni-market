@@ -160,11 +160,13 @@ function ReportQueue({
                 </span>
               </div>
 
-              {report.detail && (
-                <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
-                  {report.detail}
-                </p>
-              )}
+              <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
+                {report.detail || (
+                  <span className="text-ink-faint italic">
+                    The reporter did not describe the problem.
+                  </span>
+                )}
+              </p>
 
               {report.resolution_note && (
                 <p className="text-xs leading-relaxed text-ink-faint">
