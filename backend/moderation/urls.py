@@ -1,3 +1,4 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from . import views
@@ -10,4 +11,7 @@ router.register('admin/reports', views.AdminReportViewSet, basename='admin-repor
 router.register('admin/users', views.AdminUserViewSet, basename='admin-user')
 router.register('admin/listings', views.AdminProductViewSet, basename='admin-listing')
 
-urlpatterns = router.urls
+urlpatterns = [
+    path('admin/overview/', views.AdminOverviewView.as_view(), name='admin-overview'),
+    *router.urls,
+]

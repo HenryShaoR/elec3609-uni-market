@@ -220,7 +220,8 @@ class AdminReportTests(AdminSetup):
         self.product.refresh_from_db()
         self.seller.refresh_from_db()
 
-        self.assertEqual(self.product.status, Product.Status.SOLD)
+        self.assertTrue(self.product.is_deleted)
+        self.assertEqual(self.product.status, Product.Status.AVAILABLE)
         self.assertTrue(self.seller.is_active)
 
     def test_upholding_can_suspend_the_seller(self):
@@ -332,10 +333,165 @@ class AdminListingTests(AdminSetup):
 
         self.assertEqual(self.client.post(url).status_code, 200)
         self.product.refresh_from_db()
-        self.assertEqual(self.product.status, Product.Status.SOLD)
+        self.assertTrue(self.product.is_deleted)
+        self.assertIsNotNone(self.product.deleted_at)
 
     def test_taking_the_same_listing_down_twice(self):
         self.client.force_login(self.admin)
         url = reverse('moderation:admin-listing-take-down', args=[self.product.id])
         self.client.post(url)
         self.assertEqual(self.client.post(url).status_code, 409)
+
+
+class TakeDownSemanticsTests(AdminSetup):
+    def take_down(self):
+        self.client.force_login(self.admin)
+        return self.client.post(
+            reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        )
+
+    def test_a_take_down_is_not_counted_as_a_sale(self):
+        self.take_down()
+        self.seller.refresh_from_db()
+
+        sold = Product.objects.filter(
+            seller=self.seller, status=Product.Status.SOLD
+        ).count()
+        self.assertEqual(sold, 0)
+
+    def test_a_take_down_does_not_tell_savers_it_was_sold(self):
+        from accounts.models import Notification
+        from catalog.models import SavedProduct
+
+        watcher = make_user('watcher')
+        SavedProduct.objects.create(user=watcher, product=self.product)
+        self.take_down()
+
+        titles = list(
+            Notification.objects.filter(user=watcher).values_list(
+                'title', flat=True
+            )
+        )
+        self.assertNotIn(f'{self.product.title} was sold', titles)
+
+    def test_a_removed_listing_leaves_the_public_market(self):
+        self.take_down()
+        self.client.force_login(make_user('shopper'))
+
+        body = self.client.get(reverse('catalog:product-list')).json()
+        self.assertNotIn(self.product.id, [r['id'] for r in body['results']])
+
+    def test_a_removed_listing_stays_visible_to_administrators(self):
+        self.take_down()
+
+        rows = self.client.get(reverse('moderation:admin-listing-list')).json()
+        found = [r for r in rows if r['id'] == self.product.id]
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0]['is_deleted'])
+
+    def test_removed_listings_can_be_isolated(self):
+        self.take_down()
+        url = reverse('moderation:admin-listing-list')
+
+        rows = self.client.get(f'{url}?removed=1').json()
+        self.assertEqual([r['id'] for r in rows], [self.product.id])
+
+    def test_a_take_down_can_be_undone(self):
+        self.take_down()
+        url = reverse('moderation:admin-listing-restore', args=[self.product.id])
+
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_deleted)
+        self.assertIsNone(self.product.deleted_at)
+
+    def test_restoring_a_live_listing_is_rejected(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-listing-restore', args=[self.product.id])
+        self.assertEqual(self.client.post(url).status_code, 409)
+
+    def test_only_administrators_can_take_a_listing_down(self):
+        self.client.force_login(self.seller)
+        response = self.client.post(
+            reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        )
+        self.assertEqual(response.status_code, 403)
+
+
+class AdminOverviewTests(AdminSetup):
+    def overview_url(self):
+        return reverse('moderation:admin-overview')
+
+    def test_shoppers_are_turned_away(self):
+        self.client.force_login(self.reporter)
+        self.assertEqual(self.client.get(self.overview_url()).status_code, 403)
+
+    def test_signed_out_visitors_are_turned_away(self):
+        self.assertEqual(self.client.get(self.overview_url()).status_code, 403)
+
+    def test_the_headline_counts_line_up(self):
+        self.client.force_login(self.admin)
+        body = self.client.get(self.overview_url()).json()
+
+        self.assertEqual(body['members']['total'], User.objects.count())
+        self.assertEqual(body['listings']['total'], Product.objects.count())
+        self.assertEqual(body['reports']['total'], Report.objects.count())
+
+    def test_a_removed_listing_moves_out_of_the_live_count(self):
+        self.client.force_login(self.admin)
+        before = self.client.get(self.overview_url()).json()['listings']
+        self.product.soft_delete()
+        after = self.client.get(self.overview_url()).json()['listings']
+
+        self.assertEqual(after['total'], before['total'] - 1)
+        self.assertEqual(after['removed'], before['removed'] + 1)
+
+    def test_flagged_counts_listings_not_reports(self):
+        Report.objects.create(
+            reporter=make_user('second'), product=self.product,
+            reason=Report.Reason.SCAM,
+        )
+        self.client.force_login(self.admin)
+        body = self.client.get(self.overview_url()).json()
+
+        self.assertEqual(body['listings']['flagged'], 1)
+        self.assertGreater(body['reports']['open'], 1)
+
+    def test_settled_value_only_counts_paid_orders(self):
+        from orders.models import Order
+
+        order = Order.place(self.reporter, self.product.id)
+        self.client.force_login(self.admin)
+        pending = self.client.get(self.overview_url()).json()['orders']
+        self.assertEqual(float(pending['settled_value']), 0)
+
+        order.mark_paid()
+        settled = self.client.get(self.overview_url()).json()['orders']
+        self.assertEqual(float(settled['settled_value']), float(self.product.price))
+        self.assertEqual(settled['paid'], 1)
+
+    def test_the_activity_window_is_a_full_fortnight(self):
+        self.client.force_login(self.admin)
+        days = self.client.get(self.overview_url()).json()['activity']
+
+        self.assertEqual(len(days), 14)
+        self.assertEqual(sorted(d['date'] for d in days), [d['date'] for d in days])
+        self.assertEqual(sum(d['listed'] for d in days), 1)
+
+    def test_the_overview_does_not_scale_with_the_data(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.client.force_login(self.admin)
+        with CaptureQueriesContext(connection) as first:
+            self.client.get(self.overview_url())
+
+        for step in range(8):
+            Product.objects.create(
+                seller=self.seller, category=self.category,
+                title=f'Extra {step}', description='x', price=9, condition='good',
+            )
+        with CaptureQueriesContext(connection) as second:
+            self.client.get(self.overview_url())
+
+        self.assertEqual(len(second), len(first))

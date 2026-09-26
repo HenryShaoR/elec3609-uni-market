@@ -95,5 +95,5 @@ class AdminProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             'id', 'title', 'price', 'status', 'category', 'seller',
-            'open_reports', 'created_at',
+            'open_reports', 'is_deleted', 'created_at',
         ]

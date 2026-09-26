@@ -310,7 +310,47 @@ export interface AdminListing {
   category: string;
   seller: AdminParty;
   open_reports: number;
+  is_deleted: boolean;
   created_at: string;
+}
+
+export interface AdminOverview {
+  members: {
+    total: number;
+    joined_this_week: number;
+    suspended: number;
+    staff: number;
+    selling: number;
+  };
+  listings: {
+    total: number;
+    available: number;
+    reserved: number;
+    sold: number;
+    removed: number;
+    added_this_week: number;
+    flagged: number;
+  };
+  orders: {
+    total: number;
+    pending: number;
+    paid: number;
+    cancelled: number;
+    expired: number;
+    settled_value: string | number;
+  };
+  reports: {
+    open: number;
+    upheld: number;
+    dismissed: number;
+    total: number;
+  };
+  activity: {
+    date: string;
+    joined: number;
+    listed: number;
+    ordered: number;
+  }[];
 }
 
 export interface AdminSummary {
@@ -504,6 +544,9 @@ export const api = {
   reports: (signal?: AbortSignal) =>
     request<Report[]>("/api/reports/", { signal }),
 
+  adminOverview: (signal?: AbortSignal) =>
+    request<AdminOverview>("/api/admin/overview/", { signal }),
+
   adminSummary: (signal?: AbortSignal) =>
     request<AdminSummary>("/api/admin/reports/summary/", { signal }),
 
@@ -541,6 +584,11 @@ export const api = {
 
   takeDownListing: (id: number) =>
     request<AdminListing>(`/api/admin/listings/${id}/take-down/`, {
+      method: "POST",
+    }),
+
+  restoreListing: (id: number) =>
+    request<AdminListing>(`/api/admin/listings/${id}/restore/`, {
       method: "POST",
     }),
 

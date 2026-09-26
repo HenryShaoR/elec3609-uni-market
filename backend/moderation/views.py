@@ -1,12 +1,18 @@
-from django.db.models import Count, Q
+from datetime import timedelta
+
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import TruncDate
+from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from accounts.models import User
 
 from catalog.models import Product
+from orders.models import Order
 
 from .models import Report
 from .permissions import IsAdministrator
@@ -110,8 +116,12 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     {'detail': 'There is no listing left to take down.'},
                     status=status.HTTP_409_CONFLICT,
                 )
-            product.status = Product.Status.SOLD
-            product.save(update_fields=['status', 'updated_at'])
+            if product.is_deleted:
+                return Response(
+                    {'detail': 'That listing is already off the market.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            product.soft_delete()
 
         if data['suspend_seller']:
             seller = product.seller if product else None
@@ -143,6 +153,107 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         counts['listings'] = Product.objects.count()
         counts['members'] = User.objects.count()
         return Response(counts)
+
+
+class AdminOverviewView(APIView):
+    permission_classes = [IsAdministrator]
+
+    WINDOW_DAYS = 14
+
+    def get(self, request):
+        now = timezone.now()
+        week_ago = now - timedelta(days=7)
+        since = (now - timedelta(days=self.WINDOW_DAYS - 1)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+
+        members = User.objects.aggregate(
+            total=Count('id'),
+            joined_this_week=Count('id', filter=Q(date_joined__gte=week_ago)),
+            suspended=Count('id', filter=Q(is_active=False)),
+            staff=Count('id', filter=Q(is_staff=True)),
+        )
+        members['selling'] = (
+            Product.objects.values('seller_id').distinct().count()
+        )
+
+        listings = Product.all_objects.aggregate(
+            total=Count('id', filter=Q(is_deleted=False)),
+            available=Count(
+                'id',
+                filter=Q(is_deleted=False, status=Product.Status.AVAILABLE),
+            ),
+            reserved=Count(
+                'id',
+                filter=Q(is_deleted=False, status=Product.Status.RESERVED),
+            ),
+            sold=Count(
+                'id', filter=Q(is_deleted=False, status=Product.Status.SOLD)
+            ),
+            removed=Count('id', filter=Q(is_deleted=True)),
+            added_this_week=Count(
+                'id', filter=Q(is_deleted=False, created_at__gte=week_ago)
+            ),
+        )
+        listings['flagged'] = (
+            Product.objects.filter(reports__status__in=Report.OPEN_STATUSES)
+            .distinct()
+            .count()
+        )
+
+        orders = Order.objects.aggregate(
+            total=Count('id'),
+            pending=Count('id', filter=Q(status=Order.Status.PENDING)),
+            paid=Count('id', filter=Q(status=Order.Status.PAID)),
+            cancelled=Count('id', filter=Q(status=Order.Status.CANCELLED)),
+            expired=Count('id', filter=Q(status=Order.Status.EXPIRED)),
+            settled_value=Sum('price', filter=Q(status=Order.Status.PAID)),
+        )
+        orders['settled_value'] = orders['settled_value'] or 0
+
+        reports = Report.objects.aggregate(
+            open=Count('id', filter=Q(status__in=Report.OPEN_STATUSES)),
+            upheld=Count('id', filter=Q(status=Report.Status.UPHELD)),
+            dismissed=Count('id', filter=Q(status=Report.Status.DISMISSED)),
+            total=Count('id'),
+        )
+
+        return Response({
+            'members': members,
+            'listings': listings,
+            'orders': orders,
+            'reports': reports,
+            'activity': self.activity(since),
+        })
+
+    def activity(self, since):
+        buckets = {}
+        sources = (
+            ('joined', User.objects.filter(date_joined__gte=since), 'date_joined'),
+            ('listed', Product.objects.filter(created_at__gte=since), 'created_at'),
+            ('ordered', Order.objects.filter(created_at__gte=since), 'created_at'),
+        )
+        for key, rows, field in sources:
+            counted = (
+                rows.annotate(day=TruncDate(field))
+                .values('day')
+                .annotate(tally=Count('id'))
+            )
+            for row in counted:
+                buckets.setdefault(row['day'], {})[key] = row['tally']
+
+        start = timezone.localdate(since)
+        days = []
+        for step in range(self.WINDOW_DAYS):
+            day = start + timedelta(days=step)
+            found = buckets.get(day, {})
+            days.append({
+                'date': day.isoformat(),
+                'joined': found.get('joined', 0),
+                'listed': found.get('listed', 0),
+                'ordered': found.get('ordered', 0),
+            })
+        return days
 
 
 class AdminUserViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -199,7 +310,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     def get_queryset(self):
         listings = (
-            Product.objects.select_related('seller', 'category')
+            Product.all_objects.select_related('seller', 'category')
             .annotate(
                 open_reports=Count(
                     'reports',
@@ -214,16 +325,30 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             listings = listings.filter(title__icontains=term)
         if self.request.query_params.get('flagged') == '1':
             listings = listings.filter(open_reports__gt=0)
+        if self.request.query_params.get('removed') == '1':
+            listings = listings.filter(is_deleted=True)
         return listings
 
     @action(detail=True, methods=['post'], url_path='take-down')
     def take_down(self, request, pk=None):
         product = self.get_object()
-        if product.status == Product.Status.SOLD:
+        if product.is_deleted:
             return Response(
                 {'detail': 'That listing is already off the market.'},
                 status=status.HTTP_409_CONFLICT,
             )
-        product.status = Product.Status.SOLD
-        product.save(update_fields=['status', 'updated_at'])
+        product.soft_delete()
+        return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)
+
+    @action(detail=True, methods=['post'])
+    def restore(self, request, pk=None):
+        product = self.get_object()
+        if not product.is_deleted:
+            return Response(
+                {'detail': 'That listing is already on the market.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+        product.is_deleted = False
+        product.deleted_at = None
+        product.save(update_fields=['is_deleted', 'deleted_at', 'updated_at'])
         return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)
