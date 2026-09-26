@@ -11,7 +11,6 @@ import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
 import { ConditionMeter } from "../components/ConditionMeter";
 import { ProductGallery } from "../components/ProductGallery";
-import { Select } from "../components/Select";
 import { Stars } from "../components/Stars";
 import { Toast } from "../components/Toast";
 import { useBadges } from "../lib/badges";
@@ -25,12 +24,6 @@ import {
   formatDate,
   formatMoney,
 } from "../lib/product";
-
-const STATUS_OPTIONS = [
-  { value: "available", label: "Available" },
-  { value: "reserved", label: "Reserved" },
-  { value: "sold", label: "Sold" },
-];
 
 export function ProductDetail() {
   const { id } = useParams();
@@ -71,24 +64,6 @@ export function ProductDetail() {
       });
     return () => controller.abort();
   }, [id]);
-
-  async function changeStatus(next: string) {
-    if (!product || next === product.status) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      setProduct(await api.updateProduct(product.id, { status: next }));
-      setNotice(`Status changed to ${STATUS_LABELS[next] ?? next}.`);
-    } catch (error) {
-      setNotice(
-        error instanceof ApiError
-          ? error.message
-          : "Could not change the status.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function toggleSaved() {
     if (!product) return;
@@ -335,58 +310,33 @@ export function ProductDetail() {
           {notice && <Alert tone="info">{notice}</Alert>}
 
           {owner ? (
-            <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
-              <Alert tone="info">
-                You created this listing, so buyer actions are replaced by
-                management actions.
-              </Alert>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-ink-soft">
-                  Change status
-                </span>
-                <Select
-                  value={product.status}
-                  onChange={changeStatus}
-                  options={STATUS_OPTIONS}
-                  ariaLabel="Change status"
-                />
-              </label>
-              {sold && (
-                <p className="text-xs leading-relaxed text-ink-faint">
-                  A sold listing is locked — it can no longer be edited or
-                  deleted.
-                </p>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                <Link to={`/products/${product.id}/edit`} className="flex-1">
-                  <Button full disabled={sold}>
-                    Edit listing
-                  </Button>
-                </Link>
-                {confirmingDelete ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setConfirmingDelete(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button variant="danger" onClick={remove} loading={busy}>
-                      Confirm delete
-                    </Button>
-                  </>
-                ) : (
+            <section className="flex flex-wrap gap-2">
+              <Link to={`/products/${product.id}/edit`} className="flex-1">
+                <Button full disabled={sold}>
+                  Edit listing
+                </Button>
+              </Link>
+              {confirmingDelete ? (
+                <>
                   <Button
-                    variant="danger"
-                    disabled={sold}
-                    onClick={() => setConfirmingDelete(true)}
+                    variant="ghost"
+                    onClick={() => setConfirmingDelete(false)}
                   >
-                    Delete
+                    Cancel
                   </Button>
-                )}
-              </div>
+                  <Button variant="danger" onClick={remove} loading={busy}>
+                    Confirm delete
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="danger"
+                  disabled={sold}
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  Delete
+                </Button>
+              )}
             </section>
           ) : (
             <BuyerActions product={product} guest={guest} user={user} />

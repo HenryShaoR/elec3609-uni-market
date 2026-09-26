@@ -26,7 +26,6 @@ export function EditListing() {
   const [allowsPickup, setAllowsPickup] = useState(true);
   const [allowsDelivery, setAllowsDelivery] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState("");
-  const [status, setStatus] = useState("available");
 
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(false);
@@ -38,7 +37,6 @@ export function EditListing() {
         setCategoryId(String(cats[0].id));
         setMeta(metaData);
         setCondition(metaData.conditions[0].value);
-        setStatus(metaData.statuses[0].value);
       },
     );
 
@@ -52,7 +50,6 @@ export function EditListing() {
         setAllowsPickup(product.allows_pickup);
         setAllowsDelivery(product.allows_delivery);
         setDeliveryFee(product.delivery_fee || "");
-        setStatus(product.status);
       });
     }
   }, [id]);
@@ -71,7 +68,7 @@ export function EditListing() {
       allows_pickup: allowsPickup,
       allows_delivery: allowsDelivery,
       delivery_fee: allowsDelivery ? deliveryFee : null,
-      status,
+      status: "available",
     };
 
     try {
@@ -96,7 +93,6 @@ export function EditListing() {
     label: c.name,
   }));
   const conditionOptions = meta?.conditions || [];
-  const statusOptions = meta?.statuses || [];
 
   return (
     <main className="mx-auto max-w-2xl px-5 py-8 sm:px-8">
@@ -233,22 +229,6 @@ export function EditListing() {
               />
             </div>
           )}
-        </div>
-
-        <div className="max-w-[240px]">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-ink">
-              Product status
-            </label>
-            <Select
-              options={statusOptions}
-              value={status}
-              onChange={setStatus}
-            />
-            {errors.status && (
-              <p className="mt-1 text-xs text-flag">{errors.status[0]}</p>
-            )}
-          </div>
         </div>
 
         <hr className="my-2 border-t border-line" />
