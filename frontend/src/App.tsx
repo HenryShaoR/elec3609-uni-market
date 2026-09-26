@@ -30,6 +30,7 @@ export default function App() {
         </Route>
         <Route element={<Layout />}>
           <Route path="/products" element={<Browse />} />
+          <Route path="/products/new" element={<EditListing />} />
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/products/:id/edit" element={<EditListing />} />
           <Route path="/saved" element={<Saved />} />

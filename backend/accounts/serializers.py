@@ -220,8 +220,13 @@ class ProfileUpdateSerializer(serializers.Serializer):
 
 class NotificationSerializer(serializers.ModelSerializer):
     is_read = serializers.BooleanField(read_only=True)
-    product_id = serializers.IntegerField(read_only=True)
+    product_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Notification
         fields = ['id', 'kind', 'title', 'body', 'product_id', 'is_read', 'created_at']
+
+    def get_product_id(self, obj):
+        if obj.product_id is None or obj.product.is_deleted:
+            return None
+        return obj.product_id
