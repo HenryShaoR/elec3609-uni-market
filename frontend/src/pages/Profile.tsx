@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { Alert } from "../components/Alert";
+import { Avatar } from "../components/Avatar";
 import { BackLink } from "../components/BackLink";
 import { Button } from "../components/Button";
-import { Stars } from "../components/Stars";
+import { RatingSummary } from "../components/RatingSummary";
 import { ApiError, api } from "../lib/api";
 import type { Profile as ProfileData, User } from "../lib/api";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
@@ -69,9 +70,6 @@ export function Profile() {
   }
 
   const me = profile?.user ?? user;
-  const initial = (me?.display_name || me?.username || "?")
-    .charAt(0)
-    .toUpperCase();
 
   return (
     <>
@@ -98,12 +96,7 @@ export function Profile() {
         ) : (
           <>
             <section className="flex animate-rise items-center gap-4 rounded-2xl border border-line bg-surface p-5">
-              <span
-                aria-hidden
-                className="grid size-14 shrink-0 place-items-center rounded-full bg-brand-tint text-xl font-semibold text-brand-dark"
-              >
-                {initial}
-              </span>
+              <Avatar name={me.display_name || me.username} size="lg" />
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="truncate text-lg font-semibold tracking-tight text-ink">
                   {me.display_name || me.username}
@@ -114,16 +107,11 @@ export function Profile() {
                     No ratings yet — buyers can rate you once a sale completes.
                   </span>
                 ) : (
-                  <span className="flex flex-wrap items-center gap-2 text-sm">
-                    <Stars score={profile.rating_average} />
-                    <span className="font-medium text-ink">
-                      {profile.rating_average} / 5
-                    </span>
-                    <span className="text-ink-faint">
-                      · {profile.rating_count}{" "}
-                      {profile.rating_count === 1 ? "rating" : "ratings"}
-                    </span>
-                  </span>
+                  <RatingSummary
+                    score={profile.rating_average}
+                    count={profile.rating_count}
+                    size="md"
+                  />
                 )}
               </div>
             </section>
