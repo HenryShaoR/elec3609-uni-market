@@ -109,9 +109,16 @@ class ProductViewSet(viewsets.ModelViewSet):
             )
         try:
             return super().destroy(request, *args, **kwargs)
-        except ProtectedError:
+        except ProtectedError as blocked:
+            kinds = {type(obj)._meta.verbose_name for obj in blocked.protected_objects}
+            named = ' and '.join(sorted(f'{k}s' for k in kinds))
             return Response(
-                {'detail': 'This listing has order history, so it cannot be deleted.'},
+                {
+                    'detail': (
+                        f'This listing has {named} attached to it, '
+                        'so it cannot be deleted.'
+                    )
+                },
                 status=status.HTTP_409_CONFLICT,
             )
 

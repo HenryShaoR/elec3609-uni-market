@@ -357,7 +357,7 @@ export function ProductDetail() {
                       maxLength={500}
                       value={reportDetail}
                       onChange={(event) => setReportDetail(event.target.value)}
-                      placeholder="Anything that helps an administrator judge it."
+                      placeholder="Detailed descriptions."
                       className="resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
                     />
                   </label>
