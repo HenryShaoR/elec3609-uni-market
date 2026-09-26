@@ -89,7 +89,7 @@ export function EditListing() {
       console.log("Removed:", removedImages);
 
       const processedImages = await Promise.all(
-        imagesToUpload.map(async (img, index) => {
+        images.map(async (img, index) => {
           if (img.file) {
             const compressed = await compressImage(img.file);
             const { url, key } = await api.getPresignedUrl(
@@ -114,6 +114,11 @@ export function EditListing() {
           return { image: img.image, position: index };
         }),
       );
+
+      await Promise.all(
+        removedImages.map((img) => api.deleteImage(img.image).catch(console.error))
+      );
+
 
       const finalPayload = {
         ...payload,

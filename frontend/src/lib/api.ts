@@ -363,9 +363,15 @@ export const api = {
     }),
 
   getPresignedUrl: (filename: string, contentType: string) =>
-    request<{ url: string; key: string }>("/api/products/presigned-url/", {
+    request<{ url: string; key: string }>("/api/storage/presigned-url/", {
       method: "POST",
       body: JSON.stringify({ filename, content_type: contentType }),
+    }),
+
+  deleteImage: (key: string) =>
+    request<void>("/api/storage/delete/", {
+      method: "POST",
+      body: JSON.stringify({ key }),
     }),
 
   products: (filters: ProductFilters, signal?: AbortSignal) => {
