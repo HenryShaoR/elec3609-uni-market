@@ -5,13 +5,12 @@ import {
   useOutletContext,
   useParams,
 } from "react-router-dom";
-import { CircleAlert, Heart } from "lucide-react";
+import { ArrowRight, CircleAlert, Heart, Trash } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
 import { ConditionMeter } from "../components/ConditionMeter";
 import { ProductGallery } from "../components/ProductGallery";
-import { Select } from "../components/Select";
 import { Stars } from "../components/Stars";
 import { Toast } from "../components/Toast";
 import { useBadges } from "../lib/badges";
@@ -25,12 +24,6 @@ import {
   formatDate,
   formatMoney,
 } from "../lib/product";
-
-const STATUS_OPTIONS = [
-  { value: "available", label: "Available" },
-  { value: "reserved", label: "Reserved" },
-  { value: "sold", label: "Sold" },
-];
 
 export function ProductDetail() {
   const { id } = useParams();
@@ -71,24 +64,6 @@ export function ProductDetail() {
       });
     return () => controller.abort();
   }, [id]);
-
-  async function changeStatus(next: string) {
-    if (!product || next === product.status) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      setProduct(await api.updateProduct(product.id, { status: next }));
-      setNotice(`Status changed to ${STATUS_LABELS[next] ?? next}.`);
-    } catch (error) {
-      setNotice(
-        error instanceof ApiError
-          ? error.message
-          : "Could not change the status.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function toggleSaved() {
     if (!product) return;
@@ -195,8 +170,8 @@ export function ProductDetail() {
         <span className="text-ink">{product.title}</span>
       </nav>
 
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-        <div className="flex animate-rise flex-col gap-5">
+      <div className="grid items-start gap-8 lg:h-[calc(100vh-12rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="flex animate-rise flex-col gap-5 lg:h-full lg:overflow-y-auto lg:pr-4 lg:pb-4">
           <ProductGallery images={product.images} title={product.title} />
 
           <section className="rounded-2xl border border-line bg-surface p-5">
@@ -221,16 +196,15 @@ export function ProductDetail() {
           </section>
         </div>
 
-        <div className="stagger flex flex-col gap-4">
+        <div className="stagger flex flex-col gap-4 lg:h-full lg:overflow-y-auto lg:pr-4 lg:pb-4 relative">
           <div>
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center justify-between gap-3">
               <h1 className="text-2xl leading-tight font-semibold tracking-tight text-ink">
                 {product.title}
               </h1>
-              {!owner && (
+              {!owner && !guest && (
                 <div className="flex shrink-0 gap-2 pt-0.5">
                   <IconAction
-                    guest={guest}
                     label={
                       product.is_saved
                         ? "Remove from wishlist"
@@ -248,11 +222,7 @@ export function ProductDetail() {
                       aria-hidden
                     />
                   </IconAction>
-                  <IconAction
-                    guest={guest}
-                    label="Report"
-                    hoverClass="hover:text-ink"
-                  >
+                  <IconAction label="Report" hoverClass="hover:text-ink">
                     <CircleAlert
                       className="size-5"
                       strokeWidth={1.8}
@@ -260,6 +230,16 @@ export function ProductDetail() {
                     />
                   </IconAction>
                 </div>
+              )}
+              {owner && (
+                <IconAction
+                  label="Delete listing"
+                  hoverClass="hover:text-flag"
+                  disabled={sold}
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  <Trash className="size-5" strokeWidth={1.8} aria-hidden />
+                </IconAction>
               )}
             </div>
             <div className="mt-2.5 flex flex-wrap items-center gap-3">
@@ -272,6 +252,11 @@ export function ProductDetail() {
                 {STATUS_LABELS[product.status] ?? product.status}
               </span>
             </div>
+            {product.delivery_fee !== null && (
+              <p className="text-sm">
+                + Delivery Fees {formatMoney(product.delivery_fee, true)}
+              </p>
+            )}
           </div>
 
           <dl className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface text-sm">
@@ -287,35 +272,26 @@ export function ProductDetail() {
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
               <span className="text-right">
-                {product.allows_pickup && <>Face-to-face (campus pickup)</>}
+                {product.allows_pickup && <>Face-to-face</>}
                 {product.allows_pickup && product.allows_delivery && <br />}
-                {product.allows_delivery && (
-                  <>
-                    Delivery
-                    {product.delivery_fee !== null &&
-                      ` — fee ${formatMoney(product.delivery_fee, true)}`}
-                  </>
-                )}
+                {product.allows_delivery && <>Delivery</>}
               </span>
             </Row>
           </dl>
 
-          <section className="rounded-2xl border border-line bg-surface p-4">
+          <Link
+            to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
+            className="rounded-2xl border border-line bg-surface p-4"
+          >
             <h2 className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
               Seller
             </h2>
-            <Link
-              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
-              className="mt-2 block w-fit rounded-lg transition-colors duration-200
-                hover:text-brand-dark"
-            >
-              <span className="block text-sm font-medium text-ink">
-                {product.seller.display_name || product.seller.username}
-              </span>
-              <span className="block text-xs text-ink-faint">
-                @{product.seller.username}
-              </span>
-            </Link>
+            <span className="block text-sm font-medium text-ink">
+              {product.seller.display_name || product.seller.username}
+            </span>
+            <span className="block text-xs text-ink-faint">
+              @{product.seller.username}
+            </span>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {product.seller.rating_average !== null ? (
@@ -332,84 +308,48 @@ export function ProductDetail() {
               ) : (
                 <span className="text-ink-faint">No ratings yet</span>
               )}
+              <span>({product.seller.sold_count} items sold)</span>
             </div>
-
-            <p className="mt-1.5 text-xs text-ink-faint">
-              {product.seller.sold_count}{" "}
-              {product.seller.sold_count === 1 ? "item" : "items"} sold on
-              UniMarket
-            </p>
-
-            <Link
-              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
-              className="mt-3 inline-block text-xs font-medium text-brand-dark underline
-                underline-offset-4 transition-opacity duration-200 hover:opacity-70"
-            >
-              See their other listings
-            </Link>
-          </section>
+          </Link>
 
           {notice && <Alert tone="info">{notice}</Alert>}
 
           {owner ? (
-            <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
-              <Alert tone="info">
-                You created this listing, so buyer actions are replaced by
-                management actions.
-              </Alert>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-ink-soft">
-                  Change status
-                </span>
-                <Select
-                  value={product.status}
-                  onChange={changeStatus}
-                  options={STATUS_OPTIONS}
-                  ariaLabel="Change status"
-                />
-              </label>
-              {sold && (
-                <p className="text-xs leading-relaxed text-ink-faint">
-                  A sold listing is locked — it can no longer be edited or
-                  deleted.
-                </p>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                <Link to={`/products/${product.id}/edit`} className="flex-1">
-                  <Button full disabled={sold}>
-                    Edit listing
-                  </Button>
-                </Link>
-                {confirmingDelete ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setConfirmingDelete(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button variant="danger" onClick={remove} loading={busy}>
-                      Confirm delete
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    variant="danger"
-                    disabled={sold}
-                    onClick={() => setConfirmingDelete(true)}
-                  >
-                    Delete
-                  </Button>
-                )}
-              </div>
+            <section className="flex flex-wrap gap-2">
+              <Link to={`/products/${product.id}/edit`} className="flex-1">
+                <Button full disabled={sold}>
+                  Edit listing
+                </Button>
+              </Link>
             </section>
           ) : (
             <BuyerActions product={product} guest={guest} user={user} />
           )}
         </div>
       </div>
+
+      {confirmingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/5 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl bg-paper p-6 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)]">
+            <h3 className="text-lg font-semibold text-ink">Delete Listing</h3>
+            <p className="mt-2 text-sm text-ink-soft">
+              Are you sure you want to delete this listing? This action cannot
+              be undone.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button
+                variant="ghost"
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={remove} loading={busy}>
+                Confirm delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </Shell>
   );
 }
@@ -471,39 +411,37 @@ function BuyerActions({
         />
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        {guest ? (
-          <Action guest to={back} primary>
-            Reserve &amp; pay
+      {!guest && (
+        <div className="grid grid-cols-2 gap-2">
+          <Action guest={guest} to={back}>
+            Contact seller
           </Action>
-        ) : holding ? (
-          <Link to={`/orders/${holding.number}`}>
-            <Button full className="whitespace-nowrap">
-              Proceed to payment
+          {holding ? (
+            <Link to={`/orders/${holding.number}`}>
+              <Button full className="whitespace-nowrap">
+                Proceed to payment
+              </Button>
+            </Link>
+          ) : (
+            <Button
+              full
+              loading={busy}
+              disabled={!available || !canTrade}
+              onClick={reserve}
+              title={
+                !available
+                  ? "This listing is not available right now."
+                  : canTrade
+                    ? undefined
+                    : "Verify your student email first."
+              }
+              className="whitespace-nowrap"
+            >
+              Reserve &amp; pay
             </Button>
-          </Link>
-        ) : (
-          <Button
-            full
-            loading={busy}
-            disabled={!available || !canTrade}
-            onClick={reserve}
-            title={
-              !available
-                ? "This listing is not available right now."
-                : canTrade
-                  ? undefined
-                  : "Verify your student email first."
-            }
-            className="whitespace-nowrap"
-          >
-            Reserve &amp; pay
-          </Button>
-        )}
-        <Action guest={guest} to={back}>
-          Contact seller
-        </Action>
-      </div>
+          )}
+        </div>
+      )}
 
       {problem && <Alert tone="error">{problem}</Alert>}
 
@@ -524,20 +462,11 @@ function BuyerActions({
         </Alert>
       )}
 
-      {guest ? (
-        <Alert tone="info">
-          Reserving, messaging, saving and reporting need a student account.{" "}
-          <Link to={back} className="font-medium underline underline-offset-4">
-            Log in to continue
-          </Link>
-          .
-        </Alert>
-      ) : (
-        <Alert tone="pending">
-          Messaging and reporting are not built yet. Reserving holds the item
-          for two hours so you can pay, and the heart at the top keeps it in
-          your wishlist.
-        </Alert>
+      {guest && (
+        <Button onClick={() => navigate("/login")}>
+          Log in to continue
+          <ArrowRight className="w-4 h-4" />
+        </Button>
       )}
     </section>
   );
@@ -545,50 +474,37 @@ function BuyerActions({
 
 function IconAction({
   children,
-  guest,
   label,
   hoverClass,
   onClick,
   busy = false,
   active = false,
+  disabled = false,
 }: {
   children: React.ReactNode;
-  guest: boolean;
   label: string;
   hoverClass: string;
   onClick?: () => void;
   busy?: boolean;
   active?: boolean;
+  disabled?: boolean;
 }) {
   const shape =
     "grid size-11 shrink-0 place-items-center rounded-full border bg-surface " +
     "transition-[color,border-color,transform,box-shadow] duration-200 ease-soft " +
-    "hover:-translate-y-0.5 hover:border-line-strong " +
+    "hover:-translate-y-0.5 hover:border-line-strong" +
     "disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 " +
-    `active:scale-95 ${hoverClass} ` +
+    `active:scale-95 ${hoverClass} cursor-pointer disabled:cursor-not-allowed ` +
     (active ? "border-flag/40 text-flag" : "border-line text-ink-soft");
 
   const glyph = children;
 
-  if (guest) {
-    return (
-      <Link
-        to={loginPath(window.location.pathname)}
-        aria-label={label}
-        title={label}
-        className={shape}
-      >
-        {glyph}
-      </Link>
-    );
-  }
   if (!onClick) {
     return (
       <button
         type="button"
-        disabled
+        disabled={disabled}
         aria-label={label}
-        title={`${label} — coming later`}
         className={shape}
       >
         {glyph}

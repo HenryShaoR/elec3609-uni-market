@@ -143,7 +143,9 @@ class Order(models.Model):
     def place(cls, buyer, product_id):
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=buyer.id)
-            cls.objects.filter(buyer=buyer).release_expired()
+            cls.objects.filter(
+                models.Q(buyer=buyer) | models.Q(product_id=product_id)
+            ).release_expired()
             held = cls.objects.filter(buyer=buyer, status=cls.Status.PENDING).count()
             limit = settings.ORDER_MAX_OPEN_PER_USER
             if held >= limit:
@@ -173,7 +175,7 @@ class Order(models.Model):
                 buyer=buyer,
                 seller_id=product.seller_id,
                 price=product.price,
-                delivery_fee=product.delivery_fee if product.allows_delivery else None,
+                delivery_fee=None,
                 expires_at=timezone.now() + ttl,
             )
             product.status = Product.Status.RESERVED
