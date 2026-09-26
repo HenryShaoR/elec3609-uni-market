@@ -309,7 +309,9 @@ class NotificationListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        rows = Notification.objects.filter(user=request.user)[:50]
+        rows = Notification.objects.filter(user=request.user).select_related(
+            'product'
+        )[:50]
         return Response(NotificationSerializer(rows, many=True).data)
 
     def post(self, request):
@@ -323,7 +325,11 @@ class NotificationReadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        notification = Notification.objects.filter(user=request.user, pk=pk).first()
+        notification = (
+            Notification.objects.filter(user=request.user, pk=pk)
+            .select_related('product')
+            .first()
+        )
         if notification is None:
             return Response(
                 {'detail': 'No such notification.'}, status=status.HTTP_404_NOT_FOUND

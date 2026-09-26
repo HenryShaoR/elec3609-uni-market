@@ -4,6 +4,7 @@ interface Props {
   onChange: (checked: boolean) => void;
   label: string;
   indeterminate?: boolean;
+  hideLabel?: boolean;
 }
 
 export function Checkbox({
@@ -11,6 +12,7 @@ export function Checkbox({
   onChange,
   label,
   indeterminate = false,
+  hideLabel = true,
 }: Props) {
   const on = checked || indeterminate;
   return (
@@ -34,7 +36,13 @@ export function Checkbox({
           <Check className="size-3.5" strokeWidth={3} />
         )}
       </span>
-      <span className="sr-only">{label}</span>
+      <span
+        className={
+          hideLabel ? "sr-only" : "text-sm text-ink font-medium select-none"
+        }
+      >
+        {label}
+      </span>
     </label>
   );
 }

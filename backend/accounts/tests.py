@@ -757,8 +757,9 @@ class NotificationSurvivalTests(TestCase):
     def make_product(self):
         from catalog.models import Category, Product
 
+        tag = f'vanishing{User.objects.count()}'
         seller = User.objects.create_user(
-            username='vanishing', email='vanishing@sydney.edu.au', password='Market!2026'
+            username=tag, email=f'{tag}@sydney.edu.au', password='Market!2026'
         )
         return Product.objects.create(
             seller=seller, category=Category.objects.get_or_create(name='Books')[0],
@@ -771,21 +772,49 @@ class NotificationSurvivalTests(TestCase):
             user=self.user, kind=Notification.Kind.SAVED_SOLD,
             title='Doomed was sold', product=product,
         )
-        product.delete()
+        product.soft_delete()
         note.refresh_from_db()
 
-        self.assertIsNone(note.product)
+        self.assertEqual(note.product.title, 'Doomed')
         self.assertEqual(note.title, 'Doomed was sold')
 
-    def test_the_list_endpoint_copes_with_a_dangling_notification(self):
+    def test_the_list_endpoint_drops_the_link_to_a_deleted_listing(self):
         product = self.make_product()
         Notification.objects.create(
             user=self.user, kind=Notification.Kind.SAVED_SOLD,
             title='Doomed was sold', product=product,
         )
-        product.delete()
+        product.soft_delete()
         self.client.force_login(self.user)
 
         response = self.client.get(reverse('accounts:notifications'))
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.json()[0]['product_id'])
+        self.assertEqual(response.json()[0]['title'], 'Doomed was sold')
+
+    def test_a_live_listing_keeps_its_link(self):
+        product = self.make_product()
+        Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD,
+            title='Doomed was sold', product=product,
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('accounts:notifications'))
+        self.assertEqual(response.json()[0]['product_id'], product.id)
+
+    def test_the_list_stays_flat_however_many_listings_it_mentions(self):
+        from django.test.utils import CaptureQueriesContext
+        from django.db import connection
+
+        for _ in range(6):
+            Notification.objects.create(
+                user=self.user, kind=Notification.Kind.SAVED_SOLD,
+                title='Doomed was sold', product=self.make_product(),
+            )
+        self.client.force_login(self.user)
+
+        with CaptureQueriesContext(connection) as captured:
+            self.client.get(reverse('accounts:notifications'))
+
+        self.assertLess(len(captured), 6)

@@ -98,7 +98,7 @@ class Notification(models.Model):
     title = models.CharField(max_length=140)
     body = models.CharField(max_length=300, blank=True)
     product = models.ForeignKey(
-        'catalog.Product', on_delete=models.SET_NULL, null=True, blank=True,
+        'catalog.Product', on_delete=models.CASCADE, null=True, blank=True,
         related_name='notifications',
     )
     read_at = models.DateTimeField(null=True, blank=True)

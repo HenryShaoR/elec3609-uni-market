@@ -71,7 +71,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         if options['reset']:
-            removed = Product.objects.all().delete()[0]
+            removed = Product.all_objects.all().delete()[0]
             self.stdout.write(f'Removed {removed} existing rows.')
 
         sellers = []
