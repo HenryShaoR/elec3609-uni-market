@@ -2,7 +2,7 @@ export async function compressImage(
   file: File,
   maxWidth = 1600,
   maxHeight = 1600,
-  quality = 0.8
+  quality = 0.8,
 ): Promise<File> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -13,7 +13,7 @@ export async function compressImage(
         let height = img.height;
 
         if (width > maxWidth) {
-          height = Math.round(maxWidth * height / width);
+          height = Math.round((maxWidth * height) / width);
           width = maxWidth;
         }
 
@@ -45,9 +45,14 @@ export async function compressImage(
 
             try {
               const arrayBuffer = await blob.arrayBuffer();
-              const hashBuffer = await crypto.subtle.digest("SHA-256", arrayBuffer);
+              const hashBuffer = await crypto.subtle.digest(
+                "SHA-256",
+                arrayBuffer,
+              );
               const hashArray = Array.from(new Uint8Array(hashBuffer));
-              const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+              const hashHex = hashArray
+                .map((b) => b.toString(16).padStart(2, "0"))
+                .join("");
 
               const newName = hashHex + ".webp";
               const compressedFile = new File([blob], newName, {
@@ -60,7 +65,7 @@ export async function compressImage(
             }
           },
           "image/webp",
-          quality
+          quality,
         );
       };
       img.onerror = () => reject(new Error("Failed to load image"));

@@ -120,14 +120,16 @@ export function EditListing() {
             onAdd={async (files) => {
               try {
                 const compressedFiles = await Promise.all(
-                  files.map((f) => compressImage(f))
+                  files.map((f) => compressImage(f)),
                 );
-                const newImages: Array<ProductImage> = compressedFiles.map((file, i) => ({
-                  id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
-                  image: URL.createObjectURL(file),
-                  position: images.length + i,
-                  file,
-                }));
+                const newImages: Array<ProductImage> = compressedFiles.map(
+                  (file, i) => ({
+                    id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
+                    image: URL.createObjectURL(file),
+                    position: images.length + i,
+                    file,
+                  }),
+                );
                 setImages((prev) => [...prev, ...newImages].slice(0, 5));
               } catch (err) {
                 console.error("Failed to compress images", err);
