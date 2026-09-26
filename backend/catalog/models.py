@@ -133,14 +133,14 @@ class Product(models.Model):
 
 
 def product_image_path(instance, filename):
-    return f'products/{instance.product_id}/{filename}'
+    pass
 
 
 class ProductImage(models.Model):
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name='images'
     )
-    image = models.ImageField(upload_to=product_image_path)
+    image = models.CharField(max_length=255)
     position = models.PositiveSmallIntegerField(default=0)
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
