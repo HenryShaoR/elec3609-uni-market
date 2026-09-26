@@ -67,7 +67,7 @@ export function Layout() {
           </div>
         </header>
         <div className="flex-1">
-          <Outlet context={{ user, loaded }} />
+          <Outlet context={{ user, loaded, setUser }} />
         </div>
       </div>
     </BadgeProvider>

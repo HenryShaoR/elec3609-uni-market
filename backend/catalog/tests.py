@@ -737,3 +737,162 @@ class NotificationTests(TestCase):
 
     def test_guests_cannot_read_notifications(self):
         self.assertEqual(self.client.get(reverse('accounts:notifications')).status_code, 403)
+
+
+class SellerCardTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('carded')
+        self.product = Product.objects.create(
+            seller=self.seller, category=category('Books'), title='Notes',
+            description='Clean', price=Decimal('9.00'), condition='good',
+        )
+
+    def test_the_detail_payload_carries_the_sellers_join_date(self):
+        body = self.client.get(
+            reverse('catalog:product-detail', args=[self.product.id])
+        ).json()
+
+        self.assertIn('date_joined', body['seller'])
+        self.assertTrue(body['seller']['date_joined'].startswith(
+            str(self.seller.date_joined.year)
+        ))
+
+    def test_the_list_payload_stays_lean(self):
+        body = self.client.get(reverse('catalog:product-list')).json()
+        self.assertNotIn('date_joined', body['results'][0]['seller'])
+
+
+class SoftDeleteTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('softseller')
+        self.buyer = make_user('softbuyer')
+        self.product = Product.objects.create(
+            seller=self.seller, category=category('Books'), title='Fading',
+            description='x', price=Decimal('12.00'), condition='good',
+        )
+        self.url = reverse('catalog:product-detail', args=[self.product.id])
+
+    def test_deleting_keeps_the_row_and_hides_the_listing(self):
+        self.client.force_login(self.seller)
+        response = self.client.delete(self.url)
+
+        self.assertEqual(response.status_code, 204)
+        self.assertTrue(Product.all_objects.filter(pk=self.product.pk).exists())
+        self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
+
+    def test_the_deleted_at_stamp_is_recorded(self):
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+        row = Product.all_objects.get(pk=self.product.pk)
+
+        self.assertTrue(row.is_deleted)
+        self.assertIsNotNone(row.deleted_at)
+
+    def test_a_deleted_listing_is_gone_from_browse(self):
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+
+        body = self.client.get(reverse('catalog:product-list')).json()
+        self.assertNotIn(
+            self.product.id, [row['id'] for row in body['results']]
+        )
+
+    def test_a_deleted_listing_reads_as_a_404(self):
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_a_deleted_listing_leaves_the_wishlist(self):
+        SavedProduct.objects.create(user=self.buyer, product=self.product)
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+        self.client.force_login(self.buyer)
+
+        rows = self.client.get(reverse('catalog:saved-list')).json()
+        self.assertEqual(rows, [])
+        self.assertTrue(
+            SavedProduct.objects.filter(product=self.product).exists()
+        )
+
+    def test_order_history_still_reaches_the_listing(self):
+        from orders.models import Order
+
+        order = Order.place(self.buyer, self.product.id)
+        order.cancel(self.buyer)
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+
+        order.refresh_from_db()
+        self.assertEqual(order.product.title, 'Fading')
+        self.assertTrue(order.product.is_deleted)
+
+    def test_a_listing_with_a_live_order_cannot_be_deleted(self):
+        from orders.models import Order
+
+        Order.place(self.buyer, self.product.id)
+        self.client.force_login(self.seller)
+
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 409)
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_deleted)
+
+    def test_a_past_order_no_longer_blocks_deletion(self):
+        from orders.models import Order
+
+        order = Order.place(self.buyer, self.product.id)
+        order.cancel(self.buyer)
+        self.client.force_login(self.seller)
+
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+
+    def test_a_deleted_listing_cannot_be_reserved(self):
+        from orders.models import Order, ReservationError
+
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+
+        with self.assertRaises(ReservationError):
+            Order.place(self.buyer, self.product.id)
+
+    def test_a_stale_expired_hold_does_not_block_the_seller(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from orders.models import Order
+
+        Order.place(self.buyer, self.product.id)
+        Order.objects.update(expires_at=timezone.now() - timedelta(minutes=1))
+        self.client.force_login(self.seller)
+
+        self.assertEqual(self.client.delete(self.url).status_code, 204)
+
+    def test_a_deleted_listing_cannot_be_added_to_a_wishlist(self):
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+        self.client.force_login(self.buyer)
+
+        response = self.client.post(
+            reverse('catalog:saved-list'), {'product_id': self.product.id}
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_the_reset_command_clears_deleted_rows_too(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        self.product.soft_delete()
+        call_command('seed_demo', '--reset', stdout=StringIO())
+
+        self.assertFalse(Product.all_objects.filter(pk=self.product.pk).exists())
+
+    def test_notifications_survive_because_nothing_is_really_deleted(self):
+        Notification.objects.create(
+            user=self.buyer, kind=Notification.Kind.SAVED_SOLD,
+            title='Fading was sold', product=self.product,
+        )
+        self.client.force_login(self.seller)
+        self.client.delete(self.url)
+
+        note = Notification.objects.get(user=self.buyer)
+        self.assertIsNotNone(note.product)
+        self.assertEqual(note.product.title, 'Fading')

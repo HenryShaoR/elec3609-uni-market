@@ -5,16 +5,23 @@ import {
   useOutletContext,
   useParams,
 } from "react-router-dom";
-import { ArrowRight, CircleAlert, Heart, Trash } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronRight,
+  CircleAlert,
+  Heart,
+  Trash,
+} from "lucide-react";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
 import { ConditionMeter } from "../components/ConditionMeter";
 import { ProductGallery } from "../components/ProductGallery";
-import { Stars } from "../components/Stars";
+import { RatingSummary } from "../components/RatingSummary";
 import { Toast } from "../components/Toast";
 import { useBadges } from "../lib/badges";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
+import { joinedLabel } from "../lib/profile";
 import { ApiError, api } from "../lib/api";
 import type { Product, User } from "../lib/api";
 import {
@@ -279,38 +286,57 @@ export function ProductDetail() {
             </Row>
           </dl>
 
-          <Link
-            to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
-            className="rounded-2xl border border-line bg-surface p-4"
-          >
+          <section className="rounded-2xl border border-line bg-surface p-4">
             <h2 className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
               Seller
             </h2>
-            <span className="block text-sm font-medium text-ink">
-              {product.seller.display_name || product.seller.username}
-            </span>
-            <span className="block text-xs text-ink-faint">
-              @{product.seller.username}
-            </span>
+
+            <Link
+              to={`/users/${encodeURIComponent(product.seller.username)}`}
+              title={`View @${product.seller.username}'s profile`}
+              className="group mt-2 -mx-2 flex items-center justify-between gap-3 rounded-xl px-2 py-1.5 transition-colors duration-200 hover:bg-paper"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-ink">
+                  {product.seller.display_name || product.seller.username}
+                </span>
+                <span className="block truncate text-xs text-ink-faint">
+                  @{product.seller.username} ·{" "}
+                  {joinedLabel(product.seller.date_joined)}
+                </span>
+              </span>
+              <ChevronRight
+                aria-hidden
+                className="size-4 shrink-0 text-ink-faint transition-transform duration-200 ease-soft group-hover:translate-x-0.5 group-hover:text-brand-dark"
+              />
+            </Link>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {product.seller.rating_average !== null ? (
-                <>
-                  <Stars score={product.seller.rating_average} />
-                  <span className="font-medium tabular-nums text-ink">
-                    {product.seller.rating_average.toFixed(1)} / 5
-                  </span>
-                  <span className="text-ink-faint">
-                    · {product.seller.rating_count}{" "}
-                    {product.seller.rating_count === 1 ? "rating" : "ratings"}
-                  </span>
-                </>
+                <RatingSummary
+                  score={product.seller.rating_average}
+                  count={product.seller.rating_count}
+                  size="sm"
+                />
               ) : (
                 <span className="text-ink-faint">No ratings yet</span>
               )}
-              <span>({product.seller.sold_count} items sold)</span>
             </div>
-          </Link>
+
+            <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+              <p className="text-ink-faint">
+                {product.seller.sold_count}{" "}
+                {product.seller.sold_count === 1 ? "item" : "items"} sold on
+                UniMarket
+              </p>
+              <Link
+                to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
+                className="font-medium text-brand-dark underline underline-offset-4 transition-opacity duration-200 hover:opacity-70"
+              >
+                See their listings
+              </Link>
+            </div>
+          </section>
 
           {notice && <Alert tone="info">{notice}</Alert>}
 
@@ -323,7 +349,17 @@ export function ProductDetail() {
               </Link>
             </section>
           ) : (
-            <BuyerActions product={product} guest={guest} user={user} />
+            <BuyerActions
+              product={product}
+              guest={guest}
+              user={user}
+              onStale={() =>
+                api
+                  .product(product.id)
+                  .then(setProduct)
+                  .catch(() => undefined)
+              }
+            />
           )}
         </div>
       </div>
@@ -358,10 +394,12 @@ function BuyerActions({
   product,
   guest,
   user,
+  onStale,
 }: {
   product: Product;
   guest: boolean;
   user: User | null;
+  onStale: () => void;
 }) {
   const navigate = useNavigate();
   const { refresh: refreshBadges } = useBadges();
@@ -395,6 +433,7 @@ function BuyerActions({
             ? error.message
             : "Could not reserve this listing.",
         );
+        onStale();
       }
       setBusy(false);
     }

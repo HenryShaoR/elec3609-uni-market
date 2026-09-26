@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 from django.utils.text import slugify
 
 
@@ -36,6 +37,16 @@ class Tag(models.Model):
         if not self.slug:
             self.slug = slugify(self.name)
         super().save(*args, **kwargs)
+
+
+class ProductQuerySet(models.QuerySet):
+    def deleted(self):
+        return self.filter(is_deleted=True)
+
+
+class LiveProductManager(models.Manager.from_queryset(ProductQuerySet)):
+    def get_queryset(self):
+        return super().get_queryset().filter(is_deleted=False)
 
 
 class Product(models.Model):
@@ -75,12 +86,19 @@ class Product(models.Model):
         validators=[MinValueValidator(0)],
     )
 
+    is_deleted = models.BooleanField(default=False)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = LiveProductManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ['-created_at']
         indexes = [
+            models.Index(fields=['is_deleted', 'status', '-created_at']),
             models.Index(fields=['status', '-created_at']),
             models.Index(fields=['category', 'status']),
             models.Index(fields=['price']),
@@ -102,6 +120,12 @@ class Product(models.Model):
     @property
     def is_available(self):
         return self.status == self.Status.AVAILABLE
+
+    def soft_delete(self):
+        self.is_deleted = True
+        self.deleted_at = timezone.now()
+        self.save(update_fields=['is_deleted', 'deleted_at', 'updated_at'])
+        return self
 
     @property
     def is_editable(self):

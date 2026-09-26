@@ -33,6 +33,18 @@ class User(AbstractUser):
     def can_trade(self):
         return self.is_active
 
+    @property
+    def sold_count(self):
+        return self.listings.filter(status='sold').count()
+
+    @property
+    def rating_summary(self):
+        cached = getattr(self, '_rating_summary', None)
+        if cached is None:
+            cached = Rating.summary_for(self)
+            self._rating_summary = cached
+        return cached
+
 
 class Rating(models.Model):
     subject = models.ForeignKey(

@@ -1,6 +1,7 @@
 import threading
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
+from django.core.cache import cache
 from django.utils import timezone
 from django.db.models import Q
 from django.utils.decorators import method_decorator
@@ -11,12 +12,16 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .emails import send_password_reset_code
-from .models import Notification, User, generate_token
+from catalog.models import Product
+
+from .emails import send_password_reset_code, send_verification_code
+from .models import Notification, Rating, User, generate_code, generate_token
 from . import throttling
 from .serializers import (
     LoginSerializer,
     NotificationSerializer,
+    ProfileUpdateSerializer,
+    ReviewSerializer,
     PasswordResetConfirmSerializer,
     SendOtpSerializer,
     VerifyOtpSerializer,
@@ -111,12 +116,6 @@ class MeView(APIView):
         if request.user is None or not request.user.is_authenticated:
             return Response({'user': None}, status=status.HTTP_200_OK)
         return Response({'user': UserSerializer(request.user).data})
-
-
-from django.core.cache import cache
-from .emails import send_verification_code, send_password_reset_code
-from .models import generate_code, generate_token
-from .serializers import SendOtpSerializer, VerifyOtpSerializer
 
 class SendOtpView(APIView):
     permission_classes = [AllowAny]
@@ -219,14 +218,11 @@ class AvailabilityView(APIView):
 
         email = request.query_params.get('email', '').strip().lower()
         if email:
-            entry = {'value': email, 'available': True, 'educational': True}
+            entry = {'value': email, 'educational': True}
             try:
                 educational_email_domain(email)
             except Exception:
                 entry['educational'] = False
-                entry['available'] = False
-            else:
-                entry['available'] = not User.objects.filter(email__iexact=email).exists()
             body['email'] = entry
 
         return Response(body)
@@ -249,11 +245,72 @@ class PasswordPolicyView(APIView):
         })
 
 
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(self.payload(request.user))
+
+    def patch(self, request):
+        payload = ProfileUpdateSerializer(data=request.data, partial=True)
+        payload.is_valid(raise_exception=True)
+        user = request.user
+        if 'display_name' in payload.validated_data:
+            user.display_name = payload.validated_data['display_name']
+            user.save(update_fields=['display_name'])
+        return Response(self.payload(user))
+
+    @staticmethod
+    def payload(user):
+        rating = user.rating_summary
+        return {
+            'user': UserSerializer(user).data,
+            'date_joined': user.date_joined,
+            'rating_average': rating['average'],
+            'rating_count': rating['count'],
+            'sold_count': user.sold_count,
+            'listing_count': user.listings.count(),
+        }
+
+
+class PublicProfileView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, username):
+        if '\x00' in username:
+            return Response(
+                {'detail': 'No such member.'}, status=status.HTTP_404_NOT_FOUND
+            )
+        user = User.objects.filter(username__iexact=username, is_active=True).first()
+        if user is None:
+            return Response(
+                {'detail': 'No such member.'}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        rating = user.rating_summary
+        reviews = (
+            Rating.objects.filter(subject=user)
+            .select_related('rater')
+            .order_by('-created_at')[:20]
+        )
+        return Response({
+            'username': user.username,
+            'display_name': user.display_name,
+            'date_joined': user.date_joined,
+            'rating_average': rating['average'],
+            'rating_count': rating['count'],
+            'sold_count': user.sold_count,
+            'reviews': ReviewSerializer(reviews, many=True).data,
+        })
+
+
 class NotificationListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        rows = Notification.objects.filter(user=request.user)[:50]
+        rows = Notification.objects.filter(user=request.user).select_related(
+            'product'
+        )[:50]
         return Response(NotificationSerializer(rows, many=True).data)
 
     def post(self, request):
@@ -267,7 +324,11 @@ class NotificationReadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        notification = Notification.objects.filter(user=request.user, pk=pk).first()
+        notification = (
+            Notification.objects.filter(user=request.user, pk=pk)
+            .select_related('product')
+            .first()
+        )
         if notification is None:
             return Response(
                 {'detail': 'No such notification.'}, status=status.HTTP_404_NOT_FOUND

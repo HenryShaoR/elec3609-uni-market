@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  useOutletContext,
+  useSearchParams,
+} from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { BackLink } from "../components/BackLink";
@@ -37,7 +42,15 @@ export function Orders() {
     user: User | null;
     loaded: boolean;
   }>();
-  const [tab, setTab] = useState<OrderRole>("buyer");
+  const [params, setParams] = useSearchParams();
+  const tab: OrderRole = params.get("tab") === "products" ? "seller" : "buyer";
+
+  function setTab(next: OrderRole) {
+    const merged = new URLSearchParams(params);
+    if (next === "seller") merged.set("tab", "products");
+    else merged.delete("tab");
+    setParams(merged, { replace: true });
+  }
   const [data, setData] = useState<{ role: OrderRole; rows: Order[] } | null>(
     null,
   );

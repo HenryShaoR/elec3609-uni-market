@@ -55,18 +55,16 @@ class SellerSerializer(serializers.Serializer):
 
 
 class SellerDetailSerializer(SellerSerializer):
-    sold_count = serializers.SerializerMethodField()
+    date_joined = serializers.DateTimeField(read_only=True)
+    sold_count = serializers.IntegerField(read_only=True)
     rating_average = serializers.SerializerMethodField()
     rating_count = serializers.SerializerMethodField()
 
-    def get_sold_count(self, seller):
-        return seller.listings.filter(status=Product.Status.SOLD).count()
-
     def get_rating_average(self, seller):
-        return Rating.summary_for(seller)['average']
+        return seller.rating_summary['average']
 
     def get_rating_count(self, seller):
-        return Rating.summary_for(seller)['count']
+        return seller.rating_summary['count']
 
 
 class ProductListSerializer(serializers.ModelSerializer):
@@ -178,12 +176,17 @@ class ProductSerializer(serializers.ModelSerializer):
         if instance is not None:
             if not instance.is_editable:
                 errors['status'] = ['A sold listing can no longer be edited.']
-            elif attrs.get('status') in (Product.Status.AVAILABLE, Product.Status.SOLD) and instance.status == Product.Status.RESERVED:
-                Order.objects.filter(product_id=instance.id).release_expired()
-                if Order.objects.filter(product_id=instance.id, status=Order.Status.PENDING).exists():
-                    errors['status'] = [
-                        'This listing has an active reservation. Cancel the order first before changing its status.'
-                    ]
+            else:
+                status_change = attrs.get('status')
+                if status_change is not None and status_change != instance.status:
+                    Order.objects.filter(product_id=instance.id).release_expired()
+                    if Order.objects.filter(
+                        product_id=instance.id, status=Order.Status.PENDING
+                    ).exists():
+                        errors['status'] = [
+                            'This listing has an active reservation. Cancel the '
+                            'order first before changing its status.'
+                        ]
 
         if errors:
             raise serializers.ValidationError(errors)

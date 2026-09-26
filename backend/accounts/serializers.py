@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
 
-from .models import Notification, User
+from .models import Notification, Rating, User
 from .validators import educational_email_domain
 
 
@@ -198,10 +198,35 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class RaterSerializer(serializers.Serializer):
+    username = serializers.CharField()
+    display_name = serializers.CharField()
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    rater = RaterSerializer(read_only=True)
+
+    class Meta:
+        model = Rating
+        fields = ['id', 'score', 'comment', 'created_at', 'rater']
+
+
+class ProfileUpdateSerializer(serializers.Serializer):
+    display_name = serializers.CharField(max_length=60, allow_blank=True)
+
+    def validate_display_name(self, value):
+        return value.strip()
+
+
 class NotificationSerializer(serializers.ModelSerializer):
     is_read = serializers.BooleanField(read_only=True)
-    product_id = serializers.IntegerField(source='product.id', read_only=True, default=None)
+    product_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Notification
         fields = ['id', 'kind', 'title', 'body', 'product_id', 'is_read', 'created_at']
+
+    def get_product_id(self, obj):
+        if obj.product_id is None or obj.product.is_deleted:
+            return None
+        return obj.product_id

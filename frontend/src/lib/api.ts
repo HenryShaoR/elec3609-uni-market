@@ -173,6 +173,7 @@ export interface Product {
     id: number;
     username: string;
     display_name: string;
+    date_joined: string;
     sold_count: number;
     rating_average: number | null;
     rating_count: number;
@@ -237,6 +238,33 @@ export interface OrderCounts {
   count: number;
 }
 
+export interface Profile {
+  user: User;
+  date_joined: string;
+  rating_average: number | null;
+  rating_count: number;
+  sold_count: number;
+  listing_count: number;
+}
+
+export interface Review {
+  id: number;
+  score: number;
+  comment: string;
+  created_at: string;
+  rater: { username: string; display_name: string };
+}
+
+export interface PublicProfile {
+  username: string;
+  display_name: string;
+  date_joined: string;
+  rating_average: number | null;
+  rating_count: number;
+  sold_count: number;
+  reviews: Review[];
+}
+
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -267,7 +295,7 @@ export interface CatalogMeta {
 
 export interface AvailabilityResponse {
   username?: { value: string; available: boolean; suggestion?: string };
-  email?: { value: string; available: boolean; educational: boolean };
+  email?: { value: string; educational: boolean };
 }
 
 export interface PasswordPolicy {
@@ -309,6 +337,19 @@ export const api = {
 
   me: () => request<{ user: User | null }>("/api/auth/me/"),
 
+  publicProfile: (username: string, signal?: AbortSignal) =>
+    request<PublicProfile>(`/api/users/${encodeURIComponent(username)}/`, {
+      signal,
+    }),
+
+  profile: (signal?: AbortSignal) =>
+    request<Profile>("/api/auth/profile/", { signal }),
+
+  updateProfile: (patch: { display_name: string }) =>
+    request<Profile>("/api/auth/profile/", {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
   confirmPasswordReset: (payload: {
     ticket: string;
     password: string;

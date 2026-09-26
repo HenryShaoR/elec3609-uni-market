@@ -106,7 +106,18 @@ class ProductViewSet(viewsets.ModelViewSet):
                 {'detail': 'A sold listing cannot be deleted.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        return super().destroy(request, *args, **kwargs)
+        if product.orders.filter(status='pending').exists():
+            return Response(
+                {
+                    'detail': (
+                        'A buyer is part-way through paying for this listing. '
+                        'Cancel that order first.'
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        product.soft_delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['get'], permission_classes=[AllowAny])
     def meta(self, request):
@@ -154,7 +165,7 @@ class SavedProductViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return (
-            SavedProduct.objects.filter(user=self.request.user)
+            SavedProduct.objects.filter(user=self.request.user, product__is_deleted=False)
             .select_related('product__seller', 'product__category')
             .prefetch_related('product__images')
         )

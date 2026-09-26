@@ -149,7 +149,6 @@ class AvailabilityTests(TestCase):
         body = self.client.get(self.url, {'email': 'oscar@gmail.com'}).json()
 
         self.assertFalse(body['email']['educational'])
-        self.assertFalse(body['email']['available'])
 
     def test_endpoint_leaks_nothing_without_query_params(self):
         self.assertEqual(self.client.get(self.url).json(), {})
@@ -541,3 +540,281 @@ class NotificationReadTests(TestCase):
 
     def test_anonymous_cannot_read(self):
         self.assertEqual(self.client.post(self.url(self.note.pk)).status_code, 403)
+
+
+class ProfileViewTests(TestCase):
+    def setUp(self):
+        self.url = reverse('accounts:profile')
+        self.user = User.objects.create_user(
+            username='profiled', email='profiled@sydney.edu.au', password='Market!2026'
+        )
+
+    def listing(self, status='available'):
+        from catalog.models import Category, Product
+
+        category = Category.objects.get_or_create(name='Books')[0]
+        return Product.objects.create(
+            seller=self.user, category=category, title='Item',
+            description='Something', price=10, condition='good', status=status,
+        )
+
+    def test_anonymous_is_refused(self):
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_a_seller_without_ratings_reports_none(self):
+        self.client.force_login(self.user)
+        body = self.client.get(self.url).json()
+
+        self.assertIsNone(body['rating_average'])
+        self.assertEqual(body['rating_count'], 0)
+        self.assertEqual(body['sold_count'], 0)
+        self.assertEqual(body['listing_count'], 0)
+
+    def test_counts_reflect_the_sellers_listings(self):
+        self.listing()
+        self.listing(status='sold')
+        self.listing(status='sold')
+        self.client.force_login(self.user)
+
+        body = self.client.get(self.url).json()
+        self.assertEqual(body['listing_count'], 3)
+        self.assertEqual(body['sold_count'], 2)
+
+    def test_ratings_are_averaged(self):
+        for score in (5, 4):
+            rater = User.objects.create_user(
+                username=f'rater{score}', email=f'rater{score}@sydney.edu.au',
+                password='Market!2026',
+            )
+            Rating.objects.create(rater=rater, subject=self.user, score=score)
+        self.client.force_login(self.user)
+
+        body = self.client.get(self.url).json()
+        self.assertEqual(body['rating_average'], 4.5)
+        self.assertEqual(body['rating_count'], 2)
+
+    def test_date_joined_is_returned(self):
+        self.client.force_login(self.user)
+        self.assertIn('date_joined', self.client.get(self.url).json())
+
+    def test_display_name_can_be_changed(self):
+        self.client.force_login(self.user)
+        response = self.client.patch(
+            self.url, {'display_name': '  Oscar  '}, content_type='application/json'
+        )
+        self.user.refresh_from_db()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.user.display_name, 'Oscar')
+        self.assertEqual(response.json()['user']['display_name'], 'Oscar')
+
+    def test_display_name_can_be_cleared(self):
+        self.user.display_name = 'Something'
+        self.user.save(update_fields=['display_name'])
+        self.client.force_login(self.user)
+
+        self.client.patch(
+            self.url, {'display_name': ''}, content_type='application/json'
+        )
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_name, '')
+
+    def test_an_overlong_display_name_is_rejected(self):
+        self.client.force_login(self.user)
+        response = self.client.patch(
+            self.url, {'display_name': 'x' * 61}, content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_the_profile_only_ever_describes_the_caller(self):
+        stranger = User.objects.create_user(
+            username='stranger', email='stranger@sydney.edu.au', password='Market!2026'
+        )
+        self.client.force_login(stranger)
+
+        body = self.client.get(self.url).json()
+        self.assertEqual(body['user']['username'], 'stranger')
+
+
+class PublicProfileTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            username='publicseller', email='publicseller@sydney.edu.au',
+            password='Market!2026', display_name='Public Seller',
+        )
+        self.rater = User.objects.create_user(
+            username='thereviewer', email='thereviewer@sydney.edu.au',
+            password='Market!2026',
+        )
+
+    def url(self, username):
+        return reverse('members:detail', args=[username])
+
+    def test_a_visitor_can_read_a_members_profile(self):
+        body = self.client.get(self.url('publicseller')).json()
+
+        self.assertEqual(body['username'], 'publicseller')
+        self.assertEqual(body['display_name'], 'Public Seller')
+        self.assertIn('date_joined', body)
+        self.assertEqual(body['reviews'], [])
+
+    def test_reviews_carry_the_comment_and_the_rater(self):
+        Rating.objects.create(
+            rater=self.rater, subject=self.seller, score=5,
+            comment='Fast and friendly.',
+        )
+        body = self.client.get(self.url('publicseller')).json()
+
+        self.assertEqual(body['rating_average'], 5.0)
+        self.assertEqual(body['rating_count'], 1)
+        review = body['reviews'][0]
+        self.assertEqual(review['score'], 5)
+        self.assertEqual(review['comment'], 'Fast and friendly.')
+        self.assertEqual(review['rater']['username'], 'thereviewer')
+
+    def test_reviews_are_newest_first(self):
+        for score in (3, 4, 5):
+            rater = User.objects.create_user(
+                username=f'r{score}', email=f'r{score}@sydney.edu.au',
+                password='Market!2026',
+            )
+            Rating.objects.create(
+                rater=rater, subject=self.seller, score=score, comment=f'n{score}'
+            )
+        body = self.client.get(self.url('publicseller')).json()
+        self.assertEqual([r['comment'] for r in body['reviews']], ['n5', 'n4', 'n3'])
+
+    def test_the_username_lookup_is_case_insensitive(self):
+        self.assertEqual(self.client.get(self.url('PublicSeller')).status_code, 200)
+
+    def test_a_username_with_a_null_byte_is_a_404_not_a_crash(self):
+        response = self.client.get(self.url('\x00'))
+        self.assertEqual(response.status_code, 404)
+
+    def test_hostile_usernames_do_not_match_anything(self):
+        for hostile in ("' OR 1=1", "x" * 300, "%2e%2e"):
+            response = self.client.get(f'/api/users/{hostile}/')
+            self.assertEqual(response.status_code, 404)
+
+    def test_a_slash_cannot_be_smuggled_into_the_username(self):
+        from django.urls import NoReverseMatch
+
+        with self.assertRaises(NoReverseMatch):
+            self.url('../../etc/passwd')
+
+    def test_an_unknown_member_is_a_404(self):
+        self.assertEqual(self.client.get(self.url('ghost')).status_code, 404)
+
+    def test_a_suspended_member_is_hidden(self):
+        self.seller.is_active = False
+        self.seller.save(update_fields=['is_active'])
+        self.assertEqual(self.client.get(self.url('publicseller')).status_code, 404)
+
+    def test_the_payload_leaks_no_private_fields(self):
+        body = self.client.get(self.url('publicseller')).json()
+        for private in ('email', 'password', 'id', 'is_active', 'last_login'):
+            self.assertNotIn(private, body)
+
+
+class AvailabilityLeakTests(TestCase):
+    def setUp(self):
+        self.url = reverse('accounts:availability')
+        self.member = User.objects.create_user(
+            username='takenname', email='taken@sydney.edu.au', password='Market!2026'
+        )
+
+    def test_the_email_answer_never_reveals_registration(self):
+        for address in ('taken@sydney.edu.au', 'free@sydney.edu.au'):
+            body = self.client.get(f'{self.url}?email={address}').json()
+            self.assertNotIn('available', body['email'])
+
+    def test_a_registered_and_an_unused_address_look_identical(self):
+        taken = self.client.get(f'{self.url}?email=taken@sydney.edu.au').json()
+        free = self.client.get(f'{self.url}?email=free@sydney.edu.au').json()
+        self.assertEqual(
+            {k: v for k, v in taken['email'].items() if k != 'value'},
+            {k: v for k, v in free['email'].items() if k != 'value'},
+        )
+
+    def test_the_domain_check_still_works(self):
+        good = self.client.get(f'{self.url}?email=someone@sydney.edu.au').json()
+        bad = self.client.get(f'{self.url}?email=someone@gmail.com').json()
+        self.assertTrue(good['email']['educational'])
+        self.assertFalse(bad['email']['educational'])
+
+    def test_usernames_are_still_reported_because_they_are_public(self):
+        body = self.client.get(f'{self.url}?username=takenname').json()
+        self.assertFalse(body['username']['available'])
+        self.assertIn('suggestion', body['username'])
+
+
+class NotificationSurvivalTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='keeper', email='keeper@sydney.edu.au', password='Market!2026'
+        )
+
+    def make_product(self):
+        from catalog.models import Category, Product
+
+        tag = f'vanishing{User.objects.count()}'
+        seller = User.objects.create_user(
+            username=tag, email=f'{tag}@sydney.edu.au', password='Market!2026'
+        )
+        return Product.objects.create(
+            seller=seller, category=Category.objects.get_or_create(name='Books')[0],
+            title='Doomed', description='x', price=5, condition='good',
+        )
+
+    def test_a_notification_outlives_the_listing_it_mentions(self):
+        product = self.make_product()
+        note = Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD,
+            title='Doomed was sold', product=product,
+        )
+        product.soft_delete()
+        note.refresh_from_db()
+
+        self.assertEqual(note.product.title, 'Doomed')
+        self.assertEqual(note.title, 'Doomed was sold')
+
+    def test_the_list_endpoint_drops_the_link_to_a_deleted_listing(self):
+        product = self.make_product()
+        Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD,
+            title='Doomed was sold', product=product,
+        )
+        product.soft_delete()
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('accounts:notifications'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()[0]['product_id'])
+        self.assertEqual(response.json()[0]['title'], 'Doomed was sold')
+
+    def test_a_live_listing_keeps_its_link(self):
+        product = self.make_product()
+        Notification.objects.create(
+            user=self.user, kind=Notification.Kind.SAVED_SOLD,
+            title='Doomed was sold', product=product,
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('accounts:notifications'))
+        self.assertEqual(response.json()[0]['product_id'], product.id)
+
+    def test_the_list_stays_flat_however_many_listings_it_mentions(self):
+        from django.test.utils import CaptureQueriesContext
+        from django.db import connection
+
+        for _ in range(6):
+            Notification.objects.create(
+                user=self.user, kind=Notification.Kind.SAVED_SOLD,
+                title='Doomed was sold', product=self.make_product(),
+            )
+        self.client.force_login(self.user)
+
+        with CaptureQueriesContext(connection) as captured:
+            self.client.get(reverse('accounts:notifications'))
+
+        self.assertLess(len(captured), 6)

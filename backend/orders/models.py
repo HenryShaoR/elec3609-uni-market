@@ -72,12 +72,14 @@ class Order(models.Model):
         EXPIRED = 'expired', 'Expired'
 
     number = models.CharField(max_length=16, unique=True, editable=False)
-    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='orders')
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name='orders'
+    )
     buyer = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='orders'
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='orders'
     )
     seller = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='sales'
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='sales'
     )
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.PENDING
@@ -168,6 +170,11 @@ class Order(models.Model):
                 raise ReservationError('You cannot reserve your own listing.')
             if product.status != Product.Status.AVAILABLE:
                 raise ReservationError('This listing is no longer available.')
+
+            if cls.objects.filter(
+                product=product, status=cls.Status.PENDING
+            ).exists():
+                raise ReservationError('This listing is already reserved.')
 
             ttl = timedelta(minutes=settings.ORDER_RESERVATION_TTL_MINUTES)
             order = cls.objects.create(
