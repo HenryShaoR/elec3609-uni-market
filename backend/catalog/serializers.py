@@ -56,25 +56,15 @@ class SellerSerializer(serializers.Serializer):
 
 class SellerDetailSerializer(SellerSerializer):
     date_joined = serializers.DateTimeField(read_only=True)
-    sold_count = serializers.SerializerMethodField()
+    sold_count = serializers.IntegerField(read_only=True)
     rating_average = serializers.SerializerMethodField()
     rating_count = serializers.SerializerMethodField()
 
-    def _rating(self, seller):
-        cached = getattr(seller, '_rating_summary', None)
-        if cached is None:
-            cached = Rating.summary_for(seller)
-            seller._rating_summary = cached
-        return cached
-
-    def get_sold_count(self, seller):
-        return seller.listings.filter(status=Product.Status.SOLD).count()
-
     def get_rating_average(self, seller):
-        return self._rating(seller)['average']
+        return seller.rating_summary['average']
 
     def get_rating_count(self, seller):
-        return self._rating(seller)['count']
+        return seller.rating_summary['count']
 
 
 class ProductListSerializer(serializers.ModelSerializer):
