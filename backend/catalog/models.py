@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -120,6 +120,37 @@ class Product(models.Model):
     @property
     def is_available(self):
         return self.status == self.Status.AVAILABLE
+
+    def take_down(self):
+        from accounts.models import Notification
+        from orders.models import Order
+
+        with transaction.atomic():
+            held = list(
+                Order.objects.select_for_update().filter(
+                    product=self, status=Order.Status.PENDING
+                )
+            )
+            now = timezone.now()
+            for order in held:
+                order.status = Order.Status.CANCELLED
+                order.closed_at = now
+                order.save(update_fields=['status', 'closed_at'])
+                Notification.objects.create(
+                    user_id=order.buyer_id,
+                    kind=Notification.Kind.ORDER_CANCELLED,
+                    title=f'Reservation {order.number} was cancelled',
+                    body=(
+                        'UniMarket removed this listing, so your reservation has '
+                        'been released and you are free to reserve something else.'
+                    ),
+                    product_id=self.id,
+                )
+            if held:
+                self.status = self.Status.AVAILABLE
+                self.save(update_fields=['status', 'updated_at'])
+            self.soft_delete()
+        return len(held)
 
     def soft_delete(self):
         self.is_deleted = True

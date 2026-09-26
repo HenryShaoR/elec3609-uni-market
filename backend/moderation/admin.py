@@ -9,5 +9,5 @@ class ReportAdmin(admin.ModelAdmin):
     list_filter = ['status', 'reason']
     search_fields = ['reporter__username', 'product__title', 'detail']
     readonly_fields = [
-        'reporter', 'product', 'order', 'reason', 'detail', 'created_at',
+        'reporter', 'product', 'reason', 'detail', 'created_at',
     ]

@@ -6,6 +6,7 @@ import { ApiError, api } from "../../lib/api";
 import type { AdminMember } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
 import { formatDate } from "../../lib/product";
+import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
 
 export function AdminUsers() {
@@ -88,9 +89,9 @@ function MemberList({
       />
 
       {rows === null ? (
-        <Skeleton />
+        <ListSkeleton />
       ) : rows.length === 0 ? (
-        <Empty>No member matches that.</Empty>
+        <ListEmpty>No member matches that.</ListEmpty>
       ) : (
         <ul className="flex flex-col gap-2">
           {rows.map((member) => (
@@ -147,26 +148,5 @@ function MemberList({
         </ul>
       )}
     </>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="flex flex-col gap-2">
-      {[0, 1, 2].map((slot) => (
-        <div
-          key={slot}
-          className="h-24 animate-pulse rounded-2xl border border-line bg-surface"
-        />
-      ))}
-    </div>
-  );
-}
-
-function Empty({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-14 text-center text-sm text-ink-soft">
-      {children}
-    </div>
   );
 }

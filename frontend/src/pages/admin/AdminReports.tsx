@@ -14,6 +14,7 @@ import {
   formatMoney,
 } from "../../lib/product";
 import { REPORT_BADGE, REPORT_STATUS_STYLES } from "../../lib/report";
+import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
 
 export function AdminReports() {
@@ -129,9 +130,9 @@ function ReportQueue({
       </div>
 
       {rows === null ? (
-        <Skeleton />
+        <ListSkeleton />
       ) : rows.length === 0 ? (
-        <Empty>Nothing in this queue.</Empty>
+        <ListEmpty>Nothing in this queue.</ListEmpty>
       ) : (
         <ul className="stagger flex flex-col gap-3">
           {rows.map((report) => (
@@ -343,26 +344,5 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
     >
       {body}
     </Link>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="flex flex-col gap-2">
-      {[0, 1, 2].map((slot) => (
-        <div
-          key={slot}
-          className="h-24 animate-pulse rounded-2xl border border-line bg-surface"
-        />
-      ))}
-    </div>
-  );
-}
-
-function Empty({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-14 text-center text-sm text-ink-soft">
-      {children}
-    </div>
   );
 }

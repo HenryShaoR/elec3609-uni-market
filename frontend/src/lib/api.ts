@@ -358,16 +358,6 @@ export interface AdminOverview {
   }[];
 }
 
-export interface AdminSummary {
-  open: number;
-  upheld: number;
-  dismissed: number;
-  total: number;
-  suspended_users: number;
-  listings: number;
-  members: number;
-}
-
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -551,9 +541,6 @@ export const api = {
 
   adminOverview: (signal?: AbortSignal) =>
     request<AdminOverview>("/api/admin/overview/", { signal }),
-
-  adminSummary: (signal?: AbortSignal) =>
-    request<AdminSummary>("/api/admin/reports/summary/", { signal }),
 
   adminReports: (state: string, signal?: AbortSignal) =>
     request<AdminReport[]>(

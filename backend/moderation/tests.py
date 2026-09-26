@@ -39,20 +39,11 @@ class ReportModelTests(ReportSetup):
         with self.assertRaises(IntegrityError):
             Report.objects.create(reporter=self.reporter, reason='scam')
 
-    def test_a_report_cannot_target_both_a_listing_and_an_order(self):
-        buyer = make_user('bothbuyer')
-        order = Order.place(buyer, self.product.id)
-        with self.assertRaises(IntegrityError):
-            Report.objects.create(
-                reporter=self.reporter, product=self.product, order=order,
-                reason='scam',
-            )
-
-    def test_target_returns_whichever_is_set(self):
+    def test_a_report_must_name_a_listing(self):
         report = Report.objects.create(
             reporter=self.reporter, product=self.product, reason='scam'
         )
-        self.assertEqual(report.target, self.product)
+        self.assertEqual(report.product, self.product)
 
     def test_resolving_records_the_outcome(self):
         report = Report.objects.create(
@@ -215,7 +206,6 @@ class AdminAccessTests(AdminSetup):
             reverse('moderation:admin-report-list'),
             reverse('moderation:admin-user-list'),
             reverse('moderation:admin-listing-list'),
-            reverse('moderation:admin-report-summary'),
         ]
 
     def test_visitors_are_shut_out(self):
@@ -323,14 +313,6 @@ class AdminReportTests(AdminSetup):
         row = self.client.get(reverse('moderation:report-list')).json()[0]
         self.assertEqual(row['status_label'], 'Upheld')
         self.assertEqual(row['resolution_note'], 'Listing removed.')
-
-    def test_the_summary_counts_the_queue(self):
-        self.client.force_login(self.admin)
-        body = self.client.get(reverse('moderation:admin-report-summary')).json()
-
-        self.assertEqual(body['open'], 1)
-        self.assertEqual(body['total'], 1)
-        self.assertIn('members', body)
 
 
 class AdminUserTests(AdminSetup):

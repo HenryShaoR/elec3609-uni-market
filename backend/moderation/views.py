@@ -10,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import Notification, User
+from accounts.models import User
 
 from catalog.models import Product
 from orders.models import Order
@@ -26,34 +26,6 @@ from .serializers import (
     ResolveReportSerializer,
 )
 
-
-def take_listing_down(product):
-    with transaction.atomic():
-        held = list(
-            Order.objects.select_for_update().filter(
-                product=product, status=Order.Status.PENDING
-            )
-        )
-        now = timezone.now()
-        for order in held:
-            order.status = Order.Status.CANCELLED
-            order.closed_at = now
-            order.save(update_fields=['status', 'closed_at'])
-            Notification.objects.create(
-                user_id=order.buyer_id,
-                kind=Notification.Kind.ORDER_CANCELLED,
-                title=f'Reservation {order.number} was cancelled',
-                body=(
-                    'UniMarket removed this listing, so your reservation has been '
-                    'released and you are free to reserve something else.'
-                ),
-                product_id=product.id,
-            )
-        if held:
-            product.status = Product.Status.AVAILABLE
-            product.save(update_fields=['status', 'updated_at'])
-        product.soft_delete()
-    return len(held)
 
 
 class ReportViewSet(
@@ -161,27 +133,13 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
         with transaction.atomic():
             if data['take_down'] and not product.is_deleted:
-                take_listing_down(product)
+                product.take_down()
             if data['suspend_seller']:
                 seller.is_active = False
                 seller.save(update_fields=['is_active'])
             report.resolve(data['status'], data.get('note', ''))
 
         return Response(self.get_serializer(report).data)
-
-    @action(detail=False)
-    def summary(self, request):
-        counts = Report.objects.aggregate(
-            open=Count('id', filter=Q(status__in=Report.OPEN_STATUSES)),
-            upheld=Count('id', filter=Q(status=Report.Status.UPHELD)),
-            dismissed=Count('id', filter=Q(status=Report.Status.DISMISSED)),
-            total=Count('id'),
-        )
-        counts['suspended_users'] = User.objects.filter(is_active=False).count()
-        counts['listings'] = Product.objects.count()
-        counts['members'] = User.objects.count()
-        return Response(counts)
-
 
 class AdminOverviewView(APIView):
     permission_classes = [IsAdministrator]
@@ -370,7 +328,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 {'detail': 'That listing is already off the market.'},
                 status=status.HTTP_409_CONFLICT,
             )
-        take_listing_down(product)
+        product.take_down()
         return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)
 
     @action(detail=True, methods=['post'])
