@@ -1,7 +1,6 @@
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from django.db.models import Max, Q
-from django.db.models.deletion import ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -107,13 +106,18 @@ class ProductViewSet(viewsets.ModelViewSet):
                 {'detail': 'A sold listing cannot be deleted.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        try:
-            return super().destroy(request, *args, **kwargs)
-        except ProtectedError:
+        if product.orders.filter(status='pending').exists():
             return Response(
-                {'detail': 'This listing has order history, so it cannot be deleted.'},
+                {
+                    'detail': (
+                        'A buyer is part-way through paying for this listing. '
+                        'Cancel that order first.'
+                    )
+                },
                 status=status.HTTP_409_CONFLICT,
             )
+        product.soft_delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['get'], permission_classes=[AllowAny])
     def meta(self, request):
@@ -161,7 +165,7 @@ class SavedProductViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return (
-            SavedProduct.objects.filter(user=self.request.user)
+            SavedProduct.objects.filter(user=self.request.user, product__is_deleted=False)
             .select_related('product__seller', 'product__category')
             .prefetch_related('product__images')
         )

@@ -404,7 +404,7 @@ class OrderSurvivalTests(OrderSetup):
         with self.assertRaises(ProtectedError):
             self.product.delete()
 
-    def test_the_api_reports_the_block_instead_of_crashing(self):
+    def test_deleting_a_listing_keeps_its_order_history(self):
         order = Order.place(self.buyer, self.product.id)
         order.cancel(self.buyer)
         self.client.force_login(self.seller)
@@ -412,8 +412,19 @@ class OrderSurvivalTests(OrderSetup):
         response = self.client.delete(
             reverse('catalog:product-detail', args=[self.product.id])
         )
+        self.assertEqual(response.status_code, 204)
+        order.refresh_from_db()
+        self.assertEqual(order.product.title, self.product.title)
+
+    def test_the_api_reports_a_live_order_instead_of_crashing(self):
+        order = Order.place(self.buyer, self.product.id)
+        self.client.force_login(self.seller)
+
+        response = self.client.delete(
+            reverse('catalog:product-detail', args=[self.product.id])
+        )
         self.assertEqual(response.status_code, 409)
-        self.assertIn('order history', response.json()['detail'])
+        self.assertIn('part-way through paying', response.json()['detail'])
         self.assertTrue(Order.objects.filter(pk=order.pk).exists())
 
     def test_a_buyer_with_orders_cannot_be_deleted(self):
@@ -496,3 +507,64 @@ class StatusConflictTests(OrderSetup):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 409)
+
+
+class ExpiredReservationHandoverTests(OrderSetup):
+    def expire(self, order):
+        Order.objects.filter(pk=order.pk).update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+
+    def test_an_expired_hold_does_not_block_the_next_buyer(self):
+        first = Order.place(self.buyer, self.product.id)
+        self.expire(first)
+
+        rival = make_user('nextinline')
+        second = Order.place(rival, self.product.id)
+
+        first.refresh_from_db()
+        self.product.refresh_from_db()
+        self.assertEqual(first.status, Order.Status.EXPIRED)
+        self.assertEqual(second.status, Order.Status.PENDING)
+        self.assertEqual(self.product.status, Product.Status.RESERVED)
+
+    def test_the_handover_works_through_the_api_without_a_prior_read(self):
+        first = Order.place(self.buyer, self.product.id)
+        self.expire(first)
+
+        rival = make_user('nextinline2')
+        self.client.force_login(rival)
+        response = self.client.post(
+            reverse('orders:order-list'),
+            {'product_id': self.product.id},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 201)
+
+    def test_a_live_hold_still_blocks_the_next_buyer(self):
+        Order.place(self.buyer, self.product.id)
+        rival = make_user('toolate')
+
+        with self.assertRaises(ReservationError):
+            Order.place(rival, self.product.id)
+
+    def test_an_expired_hold_of_someone_else_does_not_eat_my_quota(self):
+        other = make_user('quotaneighbour')
+        stale = Order.place(other, self.product.id)
+        self.expire(stale)
+
+        order = Order.place(self.buyer, self.product.id)
+        self.assertEqual(order.buyer, self.buyer)
+
+    def test_both_sweeps_still_happen(self):
+        spare = Product.objects.create(
+            seller=self.seller, category=self.category, title='Spare',
+            description='x', price=Decimal('5.00'), condition='good',
+        )
+        mine = Order.place(self.buyer, self.product.id)
+        self.expire(mine)
+
+        Order.place(self.buyer, spare.id)
+
+        mine.refresh_from_db()
+        self.assertEqual(mine.status, Order.Status.EXPIRED)
