@@ -38,15 +38,14 @@ class TagSerializer(serializers.ModelSerializer):
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+
     class Meta:
         model = ProductImage
-        fields = ['id', 'image', 'position']
+        fields = ['id', 'image', 'position', 'url']
 
-    def to_representation(self, instance):
-        ret = super().to_representation(instance)
-        if ret.get('image'):
-            ret['image'] = get_s3_url(ret['image'])
-        return ret
+    def get_url(self, obj):
+        return get_s3_url(obj.image) if obj.image else None
 
 
 class SellerSerializer(serializers.Serializer):

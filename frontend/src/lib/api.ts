@@ -153,6 +153,7 @@ export interface ProductSummary {
 export interface ProductImage {
   id: number;
   image: string;
+  url: string;
   position: number;
   file?: File;
 }
@@ -359,6 +360,12 @@ export const api = {
     request<{ detail: string }>("/api/auth/password-reset/confirm/", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  getPresignedUrl: (filename: string, contentType: string) =>
+    request<{ url: string; key: string }>("/api/products/presigned-url/", {
+      method: "POST",
+      body: JSON.stringify({ filename, content_type: contentType }),
     }),
 
   products: (filters: ProductFilters, signal?: AbortSignal) => {

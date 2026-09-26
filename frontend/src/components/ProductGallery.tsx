@@ -64,7 +64,7 @@ export function ProductGallery({
         {current && (
           <img
             key={current.id}
-            src={current.image}
+            src={current.url}
             alt={title}
             className="size-full animate-rise object-cover [animation-duration:0.35s]"
           />
@@ -99,11 +99,7 @@ export function ProductGallery({
                     : "border-line hover:border-line-strong"
                 }`}
             >
-              <img
-                src={image.image}
-                alt=""
-                className="size-full object-cover"
-              />
+              <img src={image.url} alt="" className="size-full object-cover" />
             </button>
           ))}
           {editable && images.length < 5 && (

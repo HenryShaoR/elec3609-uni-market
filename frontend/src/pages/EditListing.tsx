@@ -29,6 +29,7 @@ export function EditListing() {
   const [allowsDelivery, setAllowsDelivery] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState("");
   const [images, setImages] = useState<ProductImage[]>([]);
+  const [originalImages, setOriginalImages] = useState<ProductImage[]>([]);
 
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(false);
@@ -54,6 +55,7 @@ export function EditListing() {
         setAllowsDelivery(product.allows_delivery);
         setDeliveryFee(product.delivery_fee || "");
         setImages(product.images);
+        setOriginalImages(product.images);
       });
     }
   }, [id]);
@@ -76,11 +78,53 @@ export function EditListing() {
     };
 
     try {
+      const imagesToUpload = images.filter((img) => img.file);
+      const unchangedImages = images.filter((img) => !img.file);
+      const removedImages = originalImages.filter(
+        (orig) => !images.find((img) => img.id === orig.id),
+      );
+
+      console.log("Uploading:", imagesToUpload);
+      console.log("Unchanged:", unchangedImages);
+      console.log("Removed:", removedImages);
+
+      const processedImages = await Promise.all(
+        imagesToUpload.map(async (img, index) => {
+          if (img.file) {
+            const compressed = await compressImage(img.file);
+            const { url, key } = await api.getPresignedUrl(
+              compressed.name,
+              compressed.type,
+            );
+
+            const uploadRes = await fetch(url, {
+              method: "PUT",
+              body: compressed,
+              headers: { "Content-Type": compressed.type },
+            });
+
+            if (!uploadRes.ok) {
+              throw new Error(
+                `Failed to upload to S3: ${uploadRes.statusText}`,
+              );
+            }
+
+            return { image: key, position: index };
+          }
+          return { image: img.image, position: index };
+        }),
+      );
+
+      const finalPayload = {
+        ...payload,
+        images: processedImages as ProductImage[],
+      };
+
       if (isEditing) {
-        await api.updateProduct(id!, payload);
+        await api.updateProduct(id!, finalPayload);
         navigate(`/products/${id}`);
       } else {
-        const product = await api.createProduct(payload);
+        const product = await api.createProduct(finalPayload);
         navigate(`/products/${product.id}`);
       }
     } catch (err) {
@@ -117,23 +161,15 @@ export function EditListing() {
             title={title || "Listing image"}
             images={images}
             editable
-            onAdd={async (files) => {
-              try {
-                const compressedFiles = await Promise.all(
-                  files.map((f) => compressImage(f)),
-                );
-                const newImages: Array<ProductImage> = compressedFiles.map(
-                  (file, i) => ({
-                    id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
-                    image: URL.createObjectURL(file),
-                    position: images.length + i,
-                    file,
-                  }),
-                );
-                setImages((prev) => [...prev, ...newImages].slice(0, 5));
-              } catch (err) {
-                console.error("Failed to compress images", err);
-              }
+            onAdd={(files) => {
+              const newImages: Array<ProductImage> = files.map((file, i) => ({
+                id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
+                image: "",
+                url: URL.createObjectURL(file),
+                position: images.length + i,
+                file,
+              }));
+              setImages((prev) => [...prev, ...newImages].slice(0, 5));
             }}
             onRemove={(index) => {
               setImages((prev) => prev.filter((_, i) => i !== index));
