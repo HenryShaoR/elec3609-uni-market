@@ -266,9 +266,14 @@ export interface PublicProfile {
   reviews: Review[];
 }
 
+export interface ReportedProduct extends ProductSummary {
+  description: string;
+  is_deleted: boolean;
+}
+
 export interface Report {
   id: number;
-  product: ProductSummary | null;
+  product: ReportedProduct | null;
   reason: string;
   reason_label: string;
   detail: string;

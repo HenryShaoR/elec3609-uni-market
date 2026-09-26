@@ -3,9 +3,16 @@ import { Link } from "react-router-dom";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { ApiError, api } from "../../lib/api";
-import type { AdminReport } from "../../lib/api";
+import type { AdminReport, ReportedProduct } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
-import { formatDate } from "../../lib/product";
+import {
+  CONDITION_LABELS,
+  STATUS_BADGE,
+  STATUS_LABELS,
+  STATUS_STYLES,
+  formatDate,
+  formatMoney,
+} from "../../lib/product";
 import { REPORT_BADGE, REPORT_STATUS_STYLES } from "../../lib/report";
 import { AdminHeading } from "./AdminHeading";
 
@@ -119,12 +126,9 @@ function ReportQueue({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   {report.product ? (
-                    <Link
-                      to={`/products/${report.product.id}`}
-                      className="truncate text-sm font-medium text-ink transition-colors duration-200 hover:text-brand-dark"
-                    >
+                    <span className="truncate text-sm font-medium text-ink">
                       {report.product.title}
-                    </Link>
+                    </span>
                   ) : (
                     <span className="text-sm font-medium text-ink-faint">
                       Listing removed
@@ -160,6 +164,8 @@ function ReportQueue({
                 </span>
               </div>
 
+              {report.product && <ReportedListing product={report.product} />}
+
               <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
                 {report.detail || (
                   <span className="text-ink-faint italic">
@@ -183,7 +189,7 @@ function ReportQueue({
                       maxLength={500}
                       value={note}
                       onChange={(event) => setNote(event.target.value)}
-                      placeholder="What did you decide, and why?"
+                      placeholder="Decision description."
                       aria-label="Resolution note"
                       className="resize-none rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
                     />
@@ -252,6 +258,67 @@ function ReportQueue({
         </ul>
       )}
     </>
+  );
+}
+
+function ReportedListing({ product }: { product: ReportedProduct }) {
+  const body = (
+    <>
+      {product.cover ? (
+        <img
+          src={product.cover}
+          alt=""
+          className="size-16 shrink-0 rounded-lg border border-line object-cover"
+        />
+      ) : (
+        <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed border-line-strong text-[10px] text-ink-faint">
+          No photo
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-medium tabular-nums text-ink">
+            {formatMoney(product.price, true)}
+          </span>
+          <span className="text-xs text-ink-faint">
+            {product.category.name} · {CONDITION_LABELS[product.condition]}
+          </span>
+          {product.is_deleted ? (
+            <span className={`${STATUS_BADGE} bg-paper text-ink-faint`}>
+              Taken down
+            </span>
+          ) : (
+            <span
+              className={`${STATUS_BADGE} ${STATUS_STYLES[product.status] ?? ""}`}
+            >
+              {STATUS_LABELS[product.status] ?? product.status}
+            </span>
+          )}
+        </span>
+        <span className="line-clamp-2 text-xs leading-relaxed text-ink-soft">
+          {product.description || "No description."}
+        </span>
+      </span>
+    </>
+  );
+
+  const shell =
+    "flex items-start gap-3 rounded-xl border border-line bg-paper p-2.5";
+
+  if (product.is_deleted) {
+    return (
+      <div className={shell} title="This listing is off the market">
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Link
+      to={`/products/${product.id}`}
+      className={`${shell} transition-colors duration-200 hover:border-line-strong`}
+    >
+      {body}
+    </Link>
   );
 }
 

@@ -8,8 +8,13 @@ from accounts.models import User
 from .models import Report
 
 
+class ReportedProductSerializer(ProductListSerializer):
+    class Meta(ProductListSerializer.Meta):
+        fields = ProductListSerializer.Meta.fields + ['description', 'is_deleted']
+
+
 class ReportSerializer(serializers.ModelSerializer):
-    product = ProductListSerializer(read_only=True)
+    product = ReportedProductSerializer(read_only=True)
     reason_label = serializers.CharField(source='get_reason_display', read_only=True)
     status_label = serializers.CharField(source='get_status_display', read_only=True)
 
