@@ -265,6 +265,19 @@ export interface PublicProfile {
   reviews: Review[];
 }
 
+export interface Report {
+  id: number;
+  product: ProductSummary | null;
+  reason: string;
+  reason_label: string;
+  detail: string;
+  status: string;
+  status_label: string;
+  resolution_note: string;
+  created_at: string;
+  resolved_at: string | null;
+}
+
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -436,6 +449,19 @@ export const api = {
     request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),
 
   openOrderCount: () => request<OrderCounts>("/api/orders/open-count/"),
+
+  reports: (signal?: AbortSignal) =>
+    request<Report[]>("/api/reports/", { signal }),
+
+  reportProduct: (body: {
+    product_id: number;
+    reason: string;
+    detail?: string;
+  }) =>
+    request<Report>("/api/reports/", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   categories: () => request<Category[]>("/api/products/categories/"),
 

@@ -12,6 +12,7 @@ import { CategoryChip } from "../components/CategoryChip";
 import { ConditionMeter } from "../components/ConditionMeter";
 import { ProductGallery } from "../components/ProductGallery";
 import { Select } from "../components/Select";
+import { REPORT_REASONS } from "../lib/report";
 import { Stars } from "../components/Stars";
 import { Toast } from "../components/Toast";
 import { useBadges } from "../lib/badges";
@@ -50,6 +51,37 @@ export function ProductDetail() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0].value);
+  const [reportDetail, setReportDetail] = useState("");
+  const [reportProblem, setReportProblem] = useState<string | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
+
+  async function submitReport() {
+    if (!product) return;
+    setReportBusy(true);
+    setReportProblem(null);
+    try {
+      await api.reportProduct({
+        product_id: product.id,
+        reason: reportReason,
+        detail: reportDetail.trim(),
+      });
+      setReporting(false);
+      setReportDetail("");
+      setReportReason(REPORT_REASONS[0].value);
+      setReported("Thanks — an administrator will look at this listing.");
+    } catch (error) {
+      setReportProblem(
+        error instanceof ApiError
+          ? error.message
+          : "Could not send that report.",
+      );
+    } finally {
+      setReportBusy(false);
+    }
+  }
   const [savingToggle, setSavingToggle] = useState(false);
 
   useDocumentTitle(product?.title ?? null);
@@ -253,6 +285,11 @@ export function ProductDetail() {
                     guest={guest}
                     label="Report"
                     hoverClass="hover:text-ink"
+                    active={reporting}
+                    onClick={() => {
+                      setReported(null);
+                      setReporting((open) => !open);
+                    }}
                   >
                     <CircleAlert
                       className="size-5"
@@ -263,6 +300,62 @@ export function ProductDetail() {
                 </div>
               )}
             </div>
+            {reported && (
+              <div className="mt-3">
+                <Alert tone="success">{reported}</Alert>
+              </div>
+            )}
+
+            {reporting && (
+              <section className="mt-3 flex animate-settle flex-col gap-3 rounded-2xl border border-line bg-paper p-4">
+                <h3 className="text-sm font-semibold tracking-tight text-ink">
+                  Report this listing
+                </h3>
+                {reportProblem && <Alert tone="error">{reportProblem}</Alert>}
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-ink-soft">
+                    Reason
+                  </span>
+                  <Select
+                    value={reportReason}
+                    onChange={setReportReason}
+                    options={REPORT_REASONS}
+                    ariaLabel="Reason for reporting"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-ink-soft">
+                    What is wrong?{" "}
+                    {reportReason === "other" ? "(required)" : "(optional)"}
+                  </span>
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    value={reportDetail}
+                    onChange={(event) => setReportDetail(event.target.value)}
+                    placeholder="Anything that helps an administrator judge it."
+                    className="resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="ghost"
+                    onClick={() => setReporting(false)}
+                    disabled={reportBusy}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="danger"
+                    loading={reportBusy}
+                    onClick={submitReport}
+                  >
+                    Send report
+                  </Button>
+                </div>
+              </section>
+            )}
+
             <div className="mt-2.5 flex flex-wrap items-center gap-3">
               <span className="text-3xl font-semibold tabular-nums text-ink">
                 {formatMoney(product.price, true)}
