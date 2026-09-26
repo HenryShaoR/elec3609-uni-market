@@ -126,9 +126,10 @@ export function Orders() {
               aria-selected={tab === entry.key}
               onClick={() => setTab(entry.key)}
               className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium
-                transition-[background-color,color,box-shadow] duration-200 ease-soft ${tab === entry.key
-                  ? "bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
-                  : "text-ink-soft hover:text-ink"
+                transition-[background-color,color,box-shadow] duration-200 ease-soft ${
+                  tab === entry.key
+                    ? "bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
+                    : "text-ink-soft hover:text-ink"
                 }`}
             >
               {entry.label}

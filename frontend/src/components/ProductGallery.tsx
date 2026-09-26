@@ -93,9 +93,10 @@ export function ProductGallery({
               aria-label={`Image ${index + 1} of ${images.length}`}
               aria-current={index === currentActive}
               className={`size-16 overflow-hidden rounded-xl border transition-[border-color,transform,box-shadow]
-                duration-200 ease-soft hover:-translate-y-0.5 cursor-pointer ${index === currentActive
-                  ? "border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]"
-                  : "border-line hover:border-line-strong"
+                duration-200 ease-soft hover:-translate-y-0.5 cursor-pointer ${
+                  index === currentActive
+                    ? "border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]"
+                    : "border-line hover:border-line-strong"
                 }`}
             >
               <img src={image.url} alt="" className="size-full object-cover" />
