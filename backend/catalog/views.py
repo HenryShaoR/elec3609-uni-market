@@ -155,6 +155,41 @@ class ProductViewSet(viewsets.ModelViewSet):
             ProductImageSerializer(image).data, status=status.HTTP_201_CREATED
         )
 
+    @action(detail=False, methods=['post'], url_path='presigned-url')
+    def presigned_url(self, request):
+        filename = request.data.get('filename')
+        content_type = request.data.get('content_type')
+        if not filename or not content_type:
+            return Response({'detail': 'filename and content_type are required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        import boto3
+        from django.conf import settings
+        import uuid
+
+        try:
+            s3 = boto3.client(
+                's3',
+                aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
+                aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+                region_name=settings.AWS_S3_REGION_NAME,
+                endpoint_url=settings.AWS_S3_ENDPOINT_URL
+            )
+
+            key = f"products/{filename}"
+
+            url = s3.generate_presigned_url(
+                'put_object',
+                Params={
+                    'Bucket': settings.AWS_STORAGE_BUCKET_NAME,
+                    'Key': key,
+                    'ContentType': content_type
+                },
+                ExpiresIn=3600
+            )
+            return Response({'url': url, 'key': key})
+        except Exception as e:
+            return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 
 class SavedProductViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]

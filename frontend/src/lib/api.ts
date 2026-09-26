@@ -154,6 +154,7 @@ export interface ProductImage {
   id: number;
   image: string;
   position: number;
+  file?: File;
 }
 
 export interface Product {

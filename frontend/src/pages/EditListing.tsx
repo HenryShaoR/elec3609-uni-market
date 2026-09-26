@@ -9,6 +9,7 @@ import { Checkbox } from "../components/Checkbox";
 import { Alert } from "../components/Alert";
 import { ProductGallery } from "../components/ProductGallery";
 import { useDocumentTitle } from "../lib/navigation";
+import { compressImage } from "../lib/image";
 
 export function EditListing() {
   const { id } = useParams();
@@ -116,13 +117,21 @@ export function EditListing() {
             title={title || "Listing image"}
             images={images}
             editable
-            onAdd={(files) => {
-              const newImages: Array<ProductImage> = files.map((file, i) => ({
-                id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
-                image: URL.createObjectURL(file),
-                position: images.length + i,
-              }));
-              setImages((prev) => [...prev, ...newImages].slice(0, 5));
+            onAdd={async (files) => {
+              try {
+                const compressedFiles = await Promise.all(
+                  files.map((f) => compressImage(f))
+                );
+                const newImages: Array<ProductImage> = compressedFiles.map((file, i) => ({
+                  id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
+                  image: URL.createObjectURL(file),
+                  position: images.length + i,
+                  file,
+                }));
+                setImages((prev) => [...prev, ...newImages].slice(0, 5));
+              } catch (err) {
+                console.error("Failed to compress images", err);
+              }
             }}
             onRemove={(index) => {
               setImages((prev) => prev.filter((_, i) => i !== index));
