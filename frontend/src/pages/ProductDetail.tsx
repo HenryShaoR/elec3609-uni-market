@@ -5,7 +5,7 @@ import {
   useOutletContext,
   useParams,
 } from "react-router-dom";
-import { CircleAlert, Heart } from "lucide-react";
+import { ArrowRight, CircleAlert, Heart } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
@@ -227,7 +227,7 @@ export function ProductDetail() {
               <h1 className="text-2xl leading-tight font-semibold tracking-tight text-ink">
                 {product.title}
               </h1>
-              {!owner && (
+              {!owner && !guest && (
                 <div className="flex shrink-0 gap-2 pt-0.5">
                   <IconAction
                     guest={guest}
@@ -272,6 +272,11 @@ export function ProductDetail() {
                 {STATUS_LABELS[product.status] ?? product.status}
               </span>
             </div>
+            {product.delivery_fee !== null && (
+              <p className="text-sm">
+                + Delivery Fees {formatMoney(product.delivery_fee, true)}
+              </p>
+            )}
           </div>
 
           <dl className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface text-sm">
@@ -287,35 +292,26 @@ export function ProductDetail() {
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
               <span className="text-right">
-                {product.allows_pickup && <>Face-to-face (campus pickup)</>}
+                {product.allows_pickup && <>Face-to-face</>}
                 {product.allows_pickup && product.allows_delivery && <br />}
-                {product.allows_delivery && (
-                  <>
-                    Delivery
-                    {product.delivery_fee !== null &&
-                      ` — fee ${formatMoney(product.delivery_fee, true)}`}
-                  </>
-                )}
+                {product.allows_delivery && <>Delivery</>}
               </span>
             </Row>
           </dl>
 
-          <section className="rounded-2xl border border-line bg-surface p-4">
+          <Link
+            to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
+            className="rounded-2xl border border-line bg-surface p-4"
+          >
             <h2 className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
               Seller
             </h2>
-            <Link
-              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
-              className="mt-2 block w-fit rounded-lg transition-colors duration-200
-                hover:text-brand-dark"
-            >
-              <span className="block text-sm font-medium text-ink">
-                {product.seller.display_name || product.seller.username}
-              </span>
-              <span className="block text-xs text-ink-faint">
-                @{product.seller.username}
-              </span>
-            </Link>
+            <span className="block text-sm font-medium text-ink">
+              {product.seller.display_name || product.seller.username}
+            </span>
+            <span className="block text-xs text-ink-faint">
+              @{product.seller.username}
+            </span>
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {product.seller.rating_average !== null ? (
@@ -332,22 +328,9 @@ export function ProductDetail() {
               ) : (
                 <span className="text-ink-faint">No ratings yet</span>
               )}
+              <span>({product.seller.sold_count} items sold)</span>
             </div>
-
-            <p className="mt-1.5 text-xs text-ink-faint">
-              {product.seller.sold_count}{" "}
-              {product.seller.sold_count === 1 ? "item" : "items"} sold on
-              UniMarket
-            </p>
-
-            <Link
-              to={`/products?seller=${encodeURIComponent(product.seller.username)}`}
-              className="mt-3 inline-block text-xs font-medium text-brand-dark underline
-                underline-offset-4 transition-opacity duration-200 hover:opacity-70"
-            >
-              See their other listings
-            </Link>
-          </section>
+          </Link>
 
           {notice && <Alert tone="info">{notice}</Alert>}
 
@@ -471,39 +454,37 @@ function BuyerActions({
         />
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        {guest ? (
-          <Action guest to={back} primary>
-            Reserve &amp; pay
+      {!guest && (
+        <div className="grid grid-cols-2 gap-2">
+          <Action guest={guest} to={back}>
+            Contact seller
           </Action>
-        ) : holding ? (
-          <Link to={`/orders/${holding.number}`}>
-            <Button full className="whitespace-nowrap">
-              Proceed to payment
+          {holding ? (
+            <Link to={`/orders/${holding.number}`}>
+              <Button full className="whitespace-nowrap">
+                Proceed to payment
+              </Button>
+            </Link>
+          ) : (
+            <Button
+              full
+              loading={busy}
+              disabled={!available || !canTrade}
+              onClick={reserve}
+              title={
+                !available
+                  ? "This listing is not available right now."
+                  : canTrade
+                    ? undefined
+                    : "Verify your student email first."
+              }
+              className="whitespace-nowrap"
+            >
+              Reserve &amp; pay
             </Button>
-          </Link>
-        ) : (
-          <Button
-            full
-            loading={busy}
-            disabled={!available || !canTrade}
-            onClick={reserve}
-            title={
-              !available
-                ? "This listing is not available right now."
-                : canTrade
-                  ? undefined
-                  : "Verify your student email first."
-            }
-            className="whitespace-nowrap"
-          >
-            Reserve &amp; pay
-          </Button>
-        )}
-        <Action guest={guest} to={back}>
-          Contact seller
-        </Action>
-      </div>
+          )}
+        </div>
+      )}
 
       {problem && <Alert tone="error">{problem}</Alert>}
 
@@ -524,20 +505,11 @@ function BuyerActions({
         </Alert>
       )}
 
-      {guest ? (
-        <Alert tone="info">
-          Reserving, messaging, saving and reporting need a student account.{" "}
-          <Link to={back} className="font-medium underline underline-offset-4">
-            Log in to continue
-          </Link>
-          .
-        </Alert>
-      ) : (
-        <Alert tone="pending">
-          Messaging and reporting are not built yet. Reserving holds the item
-          for two hours so you can pay, and the heart at the top keeps it in
-          your wishlist.
-        </Alert>
+      {guest && (
+        <Button onClick={() => navigate("/login")}>
+          Log in to continue
+          <ArrowRight className="w-4 h-4" />
+        </Button>
       )}
     </section>
   );
@@ -563,9 +535,9 @@ function IconAction({
   const shape =
     "grid size-11 shrink-0 place-items-center rounded-full border bg-surface " +
     "transition-[color,border-color,transform,box-shadow] duration-200 ease-soft " +
-    "hover:-translate-y-0.5 hover:border-line-strong " +
+    "hover:-translate-y-0.5 hover:border-line-strong" +
     "disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 " +
-    `active:scale-95 ${hoverClass} ` +
+    `active:scale-95 ${hoverClass} cursor-pointer disabled:cursor-not-allowed ` +
     (active ? "border-flag/40 text-flag" : "border-line text-ink-soft");
 
   const glyph = children;
