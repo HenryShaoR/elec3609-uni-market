@@ -896,3 +896,46 @@ class SoftDeleteTests(TestCase):
         note = Notification.objects.get(user=self.buyer)
         self.assertIsNotNone(note.product)
         self.assertEqual(note.product.title, 'Fading')
+
+
+from unittest.mock import patch
+
+class PresignedUrlTests(TestCase):
+    def setUp(self):
+        self.user = make_user('tester')
+        self.url = reverse('catalog:product-presigned-url')
+
+    def test_requires_authentication(self):
+        res = self.client.post(self.url, {'filename': 'test.webp', 'content_type': 'image/webp'})
+        self.assertEqual(res.status_code, 403)
+
+    def test_requires_filename_and_content_type(self):
+        self.client.force_login(self.user)
+        res = self.client.post(self.url, {'filename': 'test.webp'})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('required', res.json()['detail'])
+
+    @override_settings(AWS_STORAGE_BUCKET_NAME='test-bucket')
+    @patch('boto3.client')
+    def test_generates_url_successfully(self, mock_boto3):
+        mock_s3 = mock_boto3.return_value
+        mock_s3.generate_presigned_url.return_value = 'https://fake-s3-url.com/put'
+
+        self.client.force_login(self.user)
+        res = self.client.post(self.url, {'filename': 'abc.webp', 'content_type': 'image/webp'})
+        
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['url'], 'https://fake-s3-url.com/put')
+        self.assertEqual(data['key'], 'products/abc.webp')
+        
+        mock_boto3.assert_called_once()
+        mock_s3.generate_presigned_url.assert_called_once_with(
+            'put_object',
+            Params={
+                'Bucket': 'test-bucket',
+                'Key': 'products/abc.webp',
+                'ContentType': 'image/webp'
+            },
+            ExpiresIn=3600
+        )
