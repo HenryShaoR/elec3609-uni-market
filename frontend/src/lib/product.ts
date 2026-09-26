@@ -25,6 +25,7 @@ export function formatMoney(value: string | number, withCents = false) {
     style: "currency",
     currency: "AUD",
     minimumFractionDigits: withCents ? 2 : 0,
+    maximumFractionDigits: withCents ? 2 : 0,
   }).format(Number(value));
 }
 

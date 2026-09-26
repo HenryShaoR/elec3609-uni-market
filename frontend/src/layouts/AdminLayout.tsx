@@ -69,6 +69,26 @@ export function AdminLayout() {
           <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-brand-dark uppercase">
             Admin
           </span>
+
+          <span className="ml-auto flex items-center gap-1 lg:hidden">
+            <Link
+              to="/products"
+              aria-label="Marketplace"
+              title="Marketplace"
+              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-ink"
+            >
+              <Store className="size-4.5" strokeWidth={1.8} aria-hidden />
+            </Link>
+            <button
+              type="button"
+              onClick={signOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-flag"
+            >
+              <LogOut className="size-4.5" strokeWidth={1.8} aria-hidden />
+            </button>
+          </span>
         </div>
 
         <nav
