@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
-import { Bell, Heart, LogOut, MoreVertical, ReceiptText, UserCircle } from "lucide-react";
+import { Bell, Heart, LogOut, MoreVertical, Plus, ReceiptText, UserCircle } from "lucide-react";
 import { BadgeProvider } from "../components/BadgeProvider.tsx";
 import { useBadges } from "../lib/badges.ts";
 import { Button } from "../components/Button.tsx";
@@ -39,17 +39,21 @@ export function Layout() {
             </Link>
 
             <div className="flex items-center gap-2.5 text-sm">
-              {loaded && user === null && (
+              {loaded && (user === null ? (
+                <Link to="/login">
+                  <Button variant="ghost">Log in</Button>
+                </Link>
+              ) : (
                 <>
-                  <span className="hidden text-ink-soft sm:inline">Guest</span>
-                  <Link to="/login">
-                    <Button variant="ghost">Log in</Button>
+                  <Link to="/products/new" className="mr-1">
+                    <Button>
+                      <Plus className="w-4 h-4" />
+                      <span className="hidden sm:block">List Item</span>
+                    </Button>
                   </Link>
+                  <UserDropdown user={user} signOut={signOut} />
                 </>
-              )}
-              {loaded && user !== null && (
-                <UserDropdown user={user} signOut={signOut} />
-              )}
+              ))}
             </div>
           </div>
         </header>
@@ -77,15 +81,15 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
 
   return (
     <div ref={root} className="relative">
-      <button
+      <Button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-1.5 text-sm font-medium transition-colors hover:border-line-strong cursor-pointer"
+        variant="ghost"
       >
         <span className="max-w-32 truncate">
           {user.display_name || user.username}
         </span>
         <MoreVertical className="size-4" />
-      </button>
+      </Button>
 
       {open && (
         <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]">
