@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
-import type { Category, CatalogMeta } from "../lib/api";
+import type { Category, CatalogMeta, ProductImage } from "../lib/api";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { Select } from "../components/Select";
 import { Checkbox } from "../components/Checkbox";
 import { Alert } from "../components/Alert";
+import { ProductGallery } from "../components/ProductGallery";
 import { useDocumentTitle } from "../lib/navigation";
 
 export function EditListing() {
@@ -26,6 +27,7 @@ export function EditListing() {
   const [allowsPickup, setAllowsPickup] = useState(true);
   const [allowsDelivery, setAllowsDelivery] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState("");
+  const [images, setImages] = useState<ProductImage[]>([]);
 
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(false);
@@ -50,6 +52,7 @@ export function EditListing() {
         setAllowsPickup(product.allows_pickup);
         setAllowsDelivery(product.allows_delivery);
         setDeliveryFee(product.delivery_fee || "");
+        setImages(product.images);
       });
     }
   }, [id]);
@@ -109,15 +112,22 @@ export function EditListing() {
         {/* Left column: Images */}
         <div className="flex flex-col gap-1.5">
           <label className="text-sm font-medium text-ink">Images</label>
-          <div className="flex gap-2">
-            <div className="flex h-24 w-24 cursor-pointer items-center justify-center rounded-lg border border-dashed border-line bg-surface text-xs text-muted transition-colors hover:border-line-strong hover:bg-paper">
-              + Add image
-            </div>
-          </div>
-          <p className="mt-1 text-xs leading-relaxed text-muted">
-            JPG or PNG, up to 5 images, 5 MB each. (Image upload to be
-            implemented)
-          </p>
+          <ProductGallery
+            title={title || "Listing image"}
+            images={images}
+            editable
+            onAdd={(files) => {
+              const newImages: Array<ProductImage> = files.map((file, i) => ({
+                id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
+                image: URL.createObjectURL(file),
+                position: images.length + i,
+              }));
+              setImages((prev) => [...prev, ...newImages].slice(0, 5));
+            }}
+            onRemove={(index) => {
+              setImages((prev) => prev.filter((_, i) => i !== index));
+            }}
+          />
         </div>
 
         {/* Right column: Form fields */}
