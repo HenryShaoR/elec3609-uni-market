@@ -95,157 +95,163 @@ export function EditListing() {
   const conditionOptions = meta?.conditions || [];
 
   return (
-    <main className="mx-auto max-w-2xl px-5 py-8 sm:px-8">
+    <main className="mx-auto max-w-6xl px-5 pt-8 pb-28 sm:px-8">
       <div className="mb-6 border-b border-line pb-4">
         <h1 className="text-2xl font-semibold text-ink">
           {isEditing ? "Edit listing" : "New listing"}
         </h1>
-        {isEditing && (
-          <p className="mt-1 font-mono text-xs text-muted">Listing #{id}</p>
-        )}
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-        {errors.detail && (
-          <Alert tone="error">
-            <span className="mr-2 rounded-md bg-flag px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-white uppercase">
-              Error
-            </span>
-            {errors.detail[0]}
-          </Alert>
-        )}
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-[4fr_3fr] gap-8">
 
-        <Field
-          label="Title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g. Casio FX-991 scientific calculator"
-          errors={errors.title}
-        />
-
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-ink">Description</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Condition, edition, faults, pickup area..."
-            className={`min-h-[100px] w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-[border-color,box-shadow] duration-200 ease-soft ${errors.description ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]" : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"}`}
-          />
-          {errors.description && (
-            <ul className="mt-1 flex flex-col gap-0.5 text-xs text-flag">
-              {errors.description.map((msg, i) => (
-                <li key={i}>{msg}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-          <Field
-            label="Price (A$)"
-            type="number"
-            step="0.01"
-            min="0"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="0.00"
-            errors={errors.price}
-          />
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-ink">Category</label>
-            <Select
-              options={categoryOptions}
-              value={categoryId}
-              onChange={setCategoryId}
-              placeholder="Select..."
-            />
-            {errors.category_id && (
-              <p className="mt-1 text-xs text-flag">{errors.category_id[0]}</p>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-ink">Condition</label>
-            <Select
-              options={conditionOptions}
-              value={condition}
-              onChange={setCondition}
-              placeholder="Select..."
-            />
-            {errors.condition && (
-              <p className="mt-1 text-xs text-flag">{errors.condition[0]}</p>
-            )}
-          </div>
-        </div>
-
+        {/* Left column: Images */}
         <div className="flex flex-col gap-1.5">
           <label className="text-sm font-medium text-ink">Images</label>
           <div className="flex gap-2">
-            <div className="flex h-20 w-24 items-center justify-center rounded-lg border border-dashed border-line bg-surface text-xs text-muted">
+            <div className="flex h-24 w-24 cursor-pointer items-center justify-center rounded-lg border border-dashed border-line bg-surface text-xs text-muted transition-colors hover:border-line-strong hover:bg-paper">
               + Add image
             </div>
           </div>
-          <p className="text-xs text-muted">
+          <p className="mt-1 text-xs leading-relaxed text-muted">
             JPG or PNG, up to 5 images, 5 MB each. (Image upload to be
             implemented)
           </p>
         </div>
 
-        <hr className="my-2 border-t border-line" />
+        {/* Right column: Form fields */}
+        <div className="flex flex-col gap-6">
+          {errors.detail && (
+            <Alert tone="error">
+              <span className="mr-2 rounded-md bg-flag px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-white uppercase">
+                Error
+              </span>
+              {errors.detail[0]}
+            </Alert>
+          )}
 
-        <div className="flex flex-col gap-3">
-          <label className="text-sm font-medium text-ink">
-            Trade methods offered
-          </label>
-          <div className="flex flex-col gap-2">
-            <Checkbox
-              label="Face-to-face — campus pickup"
-              checked={allowsPickup}
-              onChange={setAllowsPickup}
-              hideLabel={false}
+          <Field
+            label="Title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Casio FX-991 scientific calculator"
+            errors={errors.title}
+          />
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-ink">Description</label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Condition, edition, faults, pickup area..."
+              className={`min-h-[100px] w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-[border-color,box-shadow] duration-200 ease-soft ${errors.description ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]" : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"}`}
             />
-            <Checkbox
-              label="Delivery"
-              checked={allowsDelivery}
-              onChange={setAllowsDelivery}
-              hideLabel={false}
-            />
+            {errors.description && (
+              <ul className="mt-1 flex flex-col gap-0.5 text-xs text-flag">
+                {errors.description.map((msg, i) => (
+                  <li key={i}>{msg}</li>
+                ))}
+              </ul>
+            )}
           </div>
-          {errors.allows_pickup && (
-            <p className="mt-1 text-xs text-flag">{errors.allows_pickup[0]}</p>
-          )}
 
-          {allowsDelivery && (
-            <div className="mt-2 max-w-[200px]">
-              <Field
-                label="Delivery fee"
-                type="number"
-                step="0.01"
-                min="0"
-                value={deliveryFee}
-                onChange={(e) => setDeliveryFee(e.target.value)}
-                disabled={!allowsDelivery}
-                placeholder="0.00"
-                errors={errors.delivery_fee}
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+            <Field
+              label="Price (A$)"
+              type="number"
+              step="0.01"
+              min="0"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              placeholder="0.00"
+              errors={errors.price}
+            />
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-ink">Category</label>
+              <Select
+                options={categoryOptions}
+                value={categoryId}
+                onChange={setCategoryId}
+                placeholder="Select..."
               />
+              {errors.category_id && (
+                <p className="mt-1 text-xs text-flag">{errors.category_id[0]}</p>
+              )}
             </div>
-          )}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-ink">Condition</label>
+              <Select
+                options={conditionOptions}
+                value={condition}
+                onChange={setCondition}
+                placeholder="Select..."
+              />
+              {errors.condition && (
+                <p className="mt-1 text-xs text-flag">{errors.condition[0]}</p>
+              )}
+            </div>
+          </div>
+
+          <hr className="my-2 border-t border-line" />
+
+          {/* Trade methods and Delivery fee in 2 columns */}
+          <div className="grid grid-cols-2 gap-6">
+            <div className="flex flex-col gap-3">
+              <label className="text-sm font-medium text-ink">
+                Trade methods offered
+              </label>
+              <div className="flex flex-col gap-2">
+                <Checkbox
+                  label="Face-to-face"
+                  checked={allowsPickup}
+                  onChange={setAllowsPickup}
+                  hideLabel={false}
+                />
+                <Checkbox
+                  label="Delivery"
+                  checked={allowsDelivery}
+                  onChange={setAllowsDelivery}
+                  hideLabel={false}
+                />
+              </div>
+              {errors.allows_pickup && (
+                <p className="mt-1 text-xs text-flag">{errors.allows_pickup[0]}</p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {allowsDelivery && (
+                <Field
+                  label="Delivery fee"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={deliveryFee}
+                  onChange={(e) => setDeliveryFee(e.target.value)}
+                  disabled={!allowsDelivery}
+                  placeholder="0.00"
+                  errors={errors.delivery_fee}
+                />
+              )}
+            </div>
+          </div>
         </div>
 
-        <hr className="my-2 border-t border-line" />
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link to={isEditing ? `/products/${id}` : "/products"}>
-            <Button variant="ghost" type="button">
-              Cancel
+        {/* Fixed Footer Actions */}
+        <div className="fixed bottom-0 left-0 right-0 z-10 border-t border-line p-4 backdrop-blur-md">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-1 sm:px-4">
+            <Link to={isEditing ? `/products/${id}` : "/products"}>
+              <Button variant="ghost" type="button">
+                Cancel
+              </Button>
+            </Link>
+            <Button type="submit" disabled={loading}>
+              {loading
+                ? "Saving..."
+                : isEditing
+                  ? "Save changes"
+                  : "Publish listing"}
             </Button>
-          </Link>
-          <Button type="submit" disabled={loading}>
-            {loading
-              ? "Saving..."
-              : isEditing
-                ? "Save changes"
-                : "Publish listing"}
-          </Button>
+          </div>
         </div>
       </form>
     </main>
