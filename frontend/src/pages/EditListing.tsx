@@ -116,9 +116,10 @@ export function EditListing() {
       );
 
       await Promise.all(
-        removedImages.map((img) => api.deleteImage(img.image).catch(console.error))
+        removedImages.map((img) =>
+          api.deleteImage(img.image).catch(console.error),
+        ),
       );
-
 
       const finalPayload = {
         ...payload,
