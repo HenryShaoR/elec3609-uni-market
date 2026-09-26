@@ -5,6 +5,24 @@ from accounts.models import Rating
 from orders.models import Order
 
 from .models import Category, Product, ProductImage, SavedProduct, Tag
+import boto3
+
+def get_s3_url(key):
+    s3 = boto3.client(
+        's3',
+        aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
+        aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+        region_name=settings.AWS_S3_REGION_NAME,
+        endpoint_url=settings.AWS_S3_ENDPOINT_URL
+    )
+    return s3.generate_presigned_url(
+        'get_object',
+        Params={
+            'Bucket': settings.AWS_STORAGE_BUCKET_NAME,
+            'Key': key
+        },
+        ExpiresIn=3600
+    )
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -24,28 +42,11 @@ class ProductImageSerializer(serializers.ModelSerializer):
         model = ProductImage
         fields = ['id', 'image', 'position']
 
-    def validate_image(self, value):
-        limit = settings.PRODUCT_IMAGE_MAX_BYTES
-        if value.size > limit:
-            raise serializers.ValidationError(
-                f'Images must be smaller than {limit // (1024 * 1024)} MB.'
-            )
-
-        content_type = getattr(value, 'content_type', '') or ''
-        allowed = settings.PRODUCT_IMAGE_TYPES
-        if content_type not in allowed:
-            readable = ', '.join(kind.split('/')[-1].upper() for kind in allowed)
-            raise serializers.ValidationError(f'Upload one of: {readable}.')
-        return value
-
-    def validate(self, attrs):
-        product = self.context.get('product')
-        limit = settings.PRODUCT_IMAGE_MAX_COUNT
-        if product is not None and product.images.count() >= limit:
-            raise serializers.ValidationError(
-                {'image': [f'A listing can have at most {limit} images.']}
-            )
-        return attrs
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        if ret.get('image'):
+            ret['image'] = get_s3_url(ret['image'])
+        return ret
 
 
 class SellerSerializer(serializers.Serializer):
@@ -83,9 +84,7 @@ class ProductListSerializer(serializers.ModelSerializer):
         image = product.images.first()
         if image is None:
             return None
-        request = self.context.get('request')
-        url = image.image.url
-        return request.build_absolute_uri(url) if request else url
+        return get_s3_url(image.image)
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -99,7 +98,7 @@ class ProductSerializer(serializers.ModelSerializer):
         queryset=Tag.objects.all(), source='tags', many=True,
         write_only=True, required=False,
     )
-    images = ProductImageSerializer(many=True, read_only=True)
+    images = ProductImageSerializer(many=True, required=False)
     is_mine = serializers.SerializerMethodField()
     is_saved = serializers.SerializerMethodField()
     my_order = serializers.SerializerMethodField()
@@ -193,20 +192,28 @@ class ProductSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        images_data = validated_data.pop('images', [])
         tags = validated_data.pop('tags', [])
         product = Product.objects.create(
             seller=self.context['request'].user, **validated_data
         )
         product.tags.set(tags)
+        for img_data in images_data:
+            ProductImage.objects.create(product=product, **img_data)
         return product
 
     def update(self, instance, validated_data):
+        images_data = validated_data.pop('images', None)
         tags = validated_data.pop('tags', None)
         for field, value in validated_data.items():
             setattr(instance, field, value)
         instance.save()
         if tags is not None:
             instance.tags.set(tags)
+        if images_data is not None:
+            instance.images.all().delete()
+            for img_data in images_data:
+                ProductImage.objects.create(product=instance, **img_data)
         return instance
 
 

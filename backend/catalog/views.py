@@ -142,19 +142,6 @@ class ProductViewSet(viewsets.ModelViewSet):
             'page_size': 12,
         })
 
-    @action(detail=True, methods=['post'], url_path='images')
-    def upload_image(self, request, pk=None):
-        product = self.get_object()
-        self.check_object_permissions(request, product)
-        serializer = ProductImageSerializer(
-            data=request.data, context={'product': product}
-        )
-        serializer.is_valid(raise_exception=True)
-        image = ProductImage.objects.create(product=product, **serializer.validated_data)
-        return Response(
-            ProductImageSerializer(image).data, status=status.HTTP_201_CREATED
-        )
-
     @action(detail=False, methods=['post'], url_path='presigned-url')
     def presigned_url(self, request):
         filename = request.data.get('filename')
