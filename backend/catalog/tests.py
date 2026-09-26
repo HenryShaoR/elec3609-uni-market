@@ -1,4 +1,5 @@
 import tempfile
+from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 
@@ -6,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.utils import IntegrityError
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 
 from accounts.models import Notification, Rating, User
@@ -164,6 +166,26 @@ class ProductAccessTests(TestCase):
         )
         self.assertEqual(patched.status_code, 400)
         self.assertEqual(self.client.delete(self.detail_url).status_code, 400)
+
+    def test_seller_cannot_change_status_to_available_while_order_is_pending(self):
+        from orders.models import Order
+        self.product.status = Product.Status.RESERVED
+        self.product.save(update_fields=['status'])
+        Order.objects.create(
+            product=self.product,
+            buyer=self.other,
+            seller=self.seller,
+            price=self.product.price,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        self.login(self.seller)
+
+        response = self.client.patch(
+            self.detail_url, {'status': 'available'}, content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('status', response.json())
+        self.assertIn('active reservation', response.json()['status'][0])
 
     def test_is_mine_reflects_the_viewer(self):
         self.login(self.seller)

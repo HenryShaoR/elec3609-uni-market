@@ -182,7 +182,7 @@ class Order(models.Model):
                 buyer=buyer,
                 seller_id=product.seller_id,
                 price=product.price,
-                delivery_fee=product.delivery_fee if product.allows_delivery else None,
+                delivery_fee=None,
                 expires_at=timezone.now() + ttl,
             )
             product.status = Product.Status.RESERVED

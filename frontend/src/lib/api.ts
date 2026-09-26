@@ -373,6 +373,12 @@ export const api = {
   product: (id: string | number, signal?: AbortSignal) =>
     request<Product>(`/api/products/${id}/`, { signal }),
 
+  createProduct: (payload: Partial<Product>) =>
+    request<Product>("/api/products/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   updateProduct: (id: string | number, patch: Partial<Product>) =>
     request<Product>(`/api/products/${id}/`, {
       method: "PATCH",

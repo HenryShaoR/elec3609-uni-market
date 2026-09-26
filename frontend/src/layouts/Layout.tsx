@@ -1,6 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
-import { Bell, Heart, ReceiptText } from "lucide-react";
+import {
+  Bell,
+  Heart,
+  LogOut,
+  MoreVertical,
+  Plus,
+  ReceiptText,
+  UserCircle,
+} from "lucide-react";
 import { BadgeProvider } from "../components/BadgeProvider.tsx";
 import { useBadges } from "../lib/badges.ts";
 import { Button } from "../components/Button.tsx";
@@ -39,28 +47,22 @@ export function Layout() {
             </Link>
 
             <div className="flex items-center gap-2.5 text-sm">
-              {loaded && user === null && (
-                <>
-                  <span className="hidden text-ink-soft sm:inline">Guest</span>
+              {loaded &&
+                (user === null ? (
                   <Link to="/login">
                     <Button variant="ghost">Log in</Button>
                   </Link>
-                </>
-              )}
-              {loaded && user !== null && (
-                <>
-                  <Link
-                    to="/profile"
-                    className="hidden max-w-36 truncate rounded-lg px-2 py-1 text-ink-soft transition-colors duration-200 hover:bg-surface hover:text-ink sm:block"
-                  >
-                    {user.display_name || user.username}
-                  </Link>
-                  <BadgeLinks />
-                  <Button variant="ghost" onClick={signOut}>
-                    Sign out
-                  </Button>
-                </>
-              )}
+                ) : (
+                  <>
+                    <Link to="/products/new" className="mr-1">
+                      <Button>
+                        <Plus className="w-4 h-4" />
+                        <span className="hidden sm:block">List Item</span>
+                      </Button>
+                    </Link>
+                    <UserDropdown user={user} signOut={signOut} />
+                  </>
+                ))}
             </div>
           </div>
         </header>
@@ -72,74 +74,101 @@ export function Layout() {
   );
 }
 
-function BadgeLinks() {
+function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const { saved, unread, orders } = useBadges();
 
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
   return (
-    <>
-      <IconLink
-        to="/orders"
-        label="Orders"
-        count={orders}
-        tone="bg-warn"
-        hover="hover:text-warn"
-      >
-        <ReceiptText className="size-4.5" strokeWidth={1.8} aria-hidden />
-      </IconLink>
-
-      <IconLink
-        to="/notifications"
-        label="Notifications"
-        count={unread}
-        tone="bg-brand"
-        hover="hover:text-brand-dark"
-      >
-        <Bell className="size-4.5" strokeWidth={1.8} aria-hidden />
-      </IconLink>
-
-      <IconLink
-        to="/saved"
-        label="Wishlist"
-        count={saved}
-        tone="bg-flag"
-        hover="hover:text-flag"
-      >
-        <Heart className="size-4.5" strokeWidth={1.8} aria-hidden />
-      </IconLink>
-    </>
-  );
-}
-
-function IconLink({
-  to,
-  label,
-  count,
-  tone,
-  hover,
-  children,
-}: {
-  to: string;
-  label: string;
-  count: number;
-  tone: string;
-  hover: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      to={to}
-      aria-label={`${label}, ${count} ${count === 1 ? "item" : "items"}`}
-      className={`relative grid size-9 place-items-center rounded-full border border-line bg-surface text-ink-soft transition-[color,border-color,transform] duration-200 ease-soft hover:-translate-y-0.5 hover:border-line-strong ${hover}`}
-    >
-      {children}
-      {count > 0 && (
-        <span
-          aria-hidden
-          className={`absolute -top-1 -right-1 grid min-w-4.5 animate-pop place-items-center rounded-full px-1 text-[10px] font-semibold text-white [animation-duration:0.3s] ${tone}`}
-        >
-          {count > 99 ? "99+" : count}
+    <div ref={root} className="relative">
+      <Button onClick={() => setOpen((o) => !o)} variant="ghost">
+        <span className="max-w-32 truncate">
+          {user.display_name || user.username}
         </span>
+        <MoreVertical className="size-4" />
+      </Button>
+
+      {open && (
+        <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]">
+          <Link
+            to="/orders"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-warn cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <ReceiptText className="size-4" />
+              <span>Orders</span>
+            </div>
+            {orders > 0 && (
+              <span className="rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {orders > 99 ? "99+" : orders}
+              </span>
+            )}
+          </Link>
+          <Link
+            to="/notifications"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-brand-dark cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Bell className="size-4" />
+              <span>Notifications</span>
+            </div>
+            {unread > 0 && (
+              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {unread > 99 ? "99+" : unread}
+              </span>
+            )}
+          </Link>
+          <Link
+            to="/saved"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-flag cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Heart className="size-4" />
+              <span>Wishlist</span>
+            </div>
+            {saved > 0 && (
+              <span className="rounded-full bg-flag px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {saved > 99 ? "99+" : saved}
+              </span>
+            )}
+          </Link>
+          <div className="my-1 border-t border-line" />
+          <Link
+            to="/profile"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-blue-400 cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <UserCircle className="size-4" />
+              <span>Profile</span>
+            </div>
+          </Link>
+          <button
+            onClick={() => {
+              setOpen(false);
+              signOut();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-red-400 cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <LogOut className="size-4" />
+              <span>Sign out</span>
+            </div>
+          </button>
+        </div>
       )}
-    </Link>
+    </div>
   );
 }

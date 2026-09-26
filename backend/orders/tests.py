@@ -130,13 +130,26 @@ class OrderModelTests(OrderSetup):
         )
         self.assertIn(order.number, note.body)
 
-    def test_total_adds_the_delivery_fee(self):
+    def test_orders_are_pickup_only_without_delivery_fee(self):
         self.product.allows_delivery = True
         self.product.delivery_fee = Decimal('8.00')
         self.product.save()
 
         order = Order.place(self.buyer, self.product.id)
-        self.assertEqual(order.total, Decimal('73.00'))
+        self.assertIsNone(order.delivery_fee)
+        self.assertEqual(order.total, Decimal('65.00'))
+
+    def test_order_place_releases_expired_reservation_from_another_buyer(self):
+        order = Order.place(self.buyer, self.product.id)
+        Order.objects.filter(pk=order.pk).update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        buyer2 = make_user('buyer2')
+        new_order = Order.place(buyer2, self.product.id)
+        self.assertEqual(new_order.buyer, buyer2)
+        self.assertEqual(new_order.product_id, self.product.id)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.EXPIRED)
 
 
 class ReservationLimitTests(OrderSetup):
@@ -466,7 +479,7 @@ class StatusConflictTests(OrderSetup):
         self.product.refresh_from_db()
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn('Cancel that order first', str(response.json()))
+        self.assertIn('active reservation', str(response.json()))
         self.assertEqual(self.product.status, Product.Status.RESERVED)
 
     def test_a_seller_cannot_release_a_listing_mid_order(self):

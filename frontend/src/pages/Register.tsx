@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Alert } from "../components/Alert";
 
 import { Button } from "../components/Button";
-import { Field, PasswordField } from "../components/Field";
+import { Field } from "../components/Field";
 import { OtpVerification } from "../components/OtpVerification";
-import { PasswordChecklist } from "../components/PasswordChecklist";
+import { PasswordCheck } from "../components/PasswordCheck";
 import { ApiError, api } from "../lib/api";
 import type { FieldErrors, RegisterResponse } from "../lib/api";
-import { passwordRules } from "../lib/password";
 import { CheckCircle2 } from "lucide-react";
 import { useDocumentTitle } from "../lib/navigation";
 
@@ -27,7 +26,6 @@ type Availability = {
 };
 type UsernameCheck = { value: string; available: boolean; suggestion?: string };
 
-const DEFAULT_MIN_LENGTH = 8;
 const DEBOUNCE_MS = 450;
 const MIN_USERNAME_LENGTH = 3;
 
@@ -43,26 +41,9 @@ export function Register() {
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState<RegisterResponse | null>(null);
 
-  const [minLength, setMinLength] = useState(DEFAULT_MIN_LENGTH);
   const [check, setCheck] = useState<UsernameCheck | null>(null);
 
   const summaryRef = useRef<HTMLDivElement>(null);
-  const rules = useMemo(() => passwordRules(minLength), [minLength]);
-
-  useEffect(() => {
-    let live = true;
-    api
-      .passwordPolicy()
-      .then((policy) => {
-        if (!live) return;
-        setMinLength(policy.min_length);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-
   const typedUsername = form.username.trim();
 
   useEffect(() => {
@@ -105,18 +86,13 @@ export function Register() {
       });
     };
 
-  const confirmMismatch =
-    submitted &&
-    form.confirm_password.length > 0 &&
-    form.password !== form.confirm_password;
-
   async function handleSendCode(event?: React.FormEvent) {
     event?.preventDefault();
     setSubmitted(true);
     setSummary(null);
     setErrors({});
 
-    if (confirmMismatch) {
+    if (form.password !== form.confirm_password) {
       return; // Don't proceed if passwords mismatch
     }
 
@@ -273,34 +249,13 @@ export function Register() {
             }
           />
 
-          <PasswordField
-            label="Password"
-            name="password"
-            autoComplete="new-password"
-            value={form.password}
-            onChange={update("password")}
-            errors={errors.password}
-            note={
-              <div className="mt-1">
-                <PasswordChecklist
-                  rules={rules}
-                  value={form.password}
-                  showFailures={submitted}
-                />
-              </div>
-            }
-          />
-
-          <PasswordField
-            label="Confirm password"
-            name="confirm_password"
-            autoComplete="new-password"
-            value={form.confirm_password}
-            onChange={update("confirm_password")}
-            errors={
-              errors.confirm_password ??
-              (confirmMismatch ? ["Passwords do not match."] : undefined)
-            }
+          <PasswordCheck
+            password={form.password}
+            confirmation={form.confirm_password}
+            onPasswordChange={update("password")}
+            onConfirmationChange={update("confirm_password")}
+            errors={errors}
+            submitted={submitted}
           />
 
           <Button type="submit" full loading={submitting} className="mt-2">
