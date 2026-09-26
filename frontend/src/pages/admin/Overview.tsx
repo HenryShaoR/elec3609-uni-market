@@ -4,7 +4,7 @@ import { Alert } from "../../components/Alert";
 import { api } from "../../lib/api";
 import type { AdminOverview } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
-import { formatMoney } from "../../lib/product";
+import { formatDate, formatMoney } from "../../lib/product";
 import { AdminHeading } from "./AdminHeading";
 
 export function Overview() {
@@ -115,7 +115,7 @@ function Placeholder() {
           />
         ))}
       </div>
-      <div className="h-44 animate-pulse rounded-2xl border border-line bg-surface" />
+      <div className="h-52 animate-pulse rounded-2xl border border-line bg-surface" />
     </div>
   );
 }
@@ -225,6 +225,7 @@ function barHeight(value: number, peak: number) {
 }
 
 function Activity({ days }: { days: AdminOverview["activity"] }) {
+  const [active, setActive] = useState<number | null>(null);
   const peak = Math.max(
     1,
     ...days.flatMap((day) => [day.joined, day.listed, day.ordered]),
@@ -249,28 +250,87 @@ function Activity({ days }: { days: AdminOverview["activity"] }) {
         </ul>
       </div>
 
-      <ol className="mt-4 flex items-end gap-1.5">
-        {days.map((day) => (
-          <li key={day.date} className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div
-              className="flex h-28 items-end justify-center gap-0.5"
-              title={`${day.date}: ${day.joined} sign-ups, ${day.listed} listings, ${day.ordered} orders`}
+      <ol
+        className="mt-4 flex items-end gap-1.5"
+        onMouseLeave={() => setActive(null)}
+      >
+        {days.map((day, index) => {
+          const lit = active === null || active === index;
+          return (
+            <li
+              key={day.date}
+              tabIndex={0}
+              onMouseEnter={() => setActive(index)}
+              onFocus={() => setActive(index)}
+              onBlur={() => setActive(null)}
+              className="relative flex min-w-0 flex-1 cursor-default flex-col gap-1.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-              {SERIES.map((series) => (
-                <span
-                  key={series.key}
-                  aria-hidden
-                  className={`w-full max-w-2 rounded-t-sm ${series.bar} transition-[height] duration-500 ease-soft`}
-                  style={{ height: barHeight(day[series.key], peak) }}
-                />
-              ))}
-            </div>
-            <span className="truncate text-center text-[10px] text-ink-faint tabular-nums">
-              {day.date.slice(8)}
-            </span>
-          </li>
-        ))}
+              {active === index && (
+                <Readout day={day} index={index} total={days.length} />
+              )}
+              <div className="flex h-36 items-end justify-center gap-0.5">
+                {SERIES.map((series) => (
+                  <span
+                    key={series.key}
+                    aria-hidden
+                    className={`w-full max-w-2 origin-bottom rounded-t-sm ${series.bar} transition-[height,opacity,transform] duration-300 ease-soft ${
+                      active === index
+                        ? "scale-x-125 opacity-100"
+                        : lit
+                          ? "opacity-100"
+                          : "opacity-25"
+                    }`}
+                    style={{ height: barHeight(day[series.key], peak) }}
+                  />
+                ))}
+              </div>
+              <span
+                className={`truncate text-center text-[10px] tabular-nums transition-colors duration-200 ${
+                  active === index ? "font-medium text-ink" : "text-ink-faint"
+                }`}
+              >
+                {day.date.slice(8)}
+              </span>
+              <span className="sr-only">
+                {formatDate(day.date)}: {day.joined} sign-ups, {day.listed}{" "}
+                listings, {day.ordered} orders
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </section>
+  );
+}
+
+function Readout({
+  day,
+  index,
+  total,
+}: {
+  day: AdminOverview["activity"][number];
+  index: number;
+  total: number;
+}) {
+  const side = index < total / 2 ? "left-full ml-2" : "right-full mr-2";
+
+  return (
+    <div
+      aria-hidden
+      className={`pointer-events-none absolute top-0 z-10 w-max animate-pop rounded-xl bg-ink px-2.5 py-1.5 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.15s] ${side}`}
+    >
+      <p className="text-xs font-medium text-paper">{formatDate(day.date)}</p>
+      <dl className="mt-1.5 flex flex-col gap-1">
+        {SERIES.map((series) => (
+          <div key={series.key} className="flex items-center gap-2 text-xs">
+            <span className={`size-2 shrink-0 rounded-full ${series.bar}`} />
+            <dt className="text-paper/65">{series.label}</dt>
+            <dd className="ml-auto font-semibold tabular-nums text-paper">
+              {day[series.key]}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
