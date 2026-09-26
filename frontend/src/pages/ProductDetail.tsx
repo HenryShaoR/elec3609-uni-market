@@ -17,9 +17,9 @@ import { Button } from "../components/Button";
 import { CategoryChip } from "../components/CategoryChip";
 import { ConditionMeter } from "../components/ConditionMeter";
 import { ProductGallery } from "../components/ProductGallery";
+import { RatingSummary } from "../components/RatingSummary";
 import { Select } from "../components/Select";
 import { REPORT_REASONS } from "../lib/report";
-import { Stars } from "../components/Stars";
 import { Toast } from "../components/Toast";
 import { useBadges } from "../lib/badges";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
@@ -435,16 +435,11 @@ export function ProductDetail() {
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               {product.seller.rating_average !== null ? (
-                <>
-                  <Stars score={product.seller.rating_average} />
-                  <span className="font-medium tabular-nums text-ink">
-                    {product.seller.rating_average.toFixed(1)} / 5
-                  </span>
-                  <span className="text-ink-faint">
-                    · {product.seller.rating_count}{" "}
-                    {product.seller.rating_count === 1 ? "rating" : "ratings"}
-                  </span>
-                </>
+                <RatingSummary
+                  score={product.seller.rating_average}
+                  count={product.seller.rating_count}
+                  size="sm"
+                />
               ) : (
                 <span className="text-ink-faint">No ratings yet</span>
               )}

@@ -262,15 +262,14 @@ class ProfileView(APIView):
 
     @staticmethod
     def payload(user):
-        rating = Rating.summary_for(user)
-        listings = user.listings.all()
+        rating = user.rating_summary
         return {
             'user': UserSerializer(user).data,
             'date_joined': user.date_joined,
             'rating_average': rating['average'],
             'rating_count': rating['count'],
-            'sold_count': listings.filter(status=Product.Status.SOLD).count(),
-            'listing_count': listings.count(),
+            'sold_count': user.sold_count,
+            'listing_count': user.listings.count(),
         }
 
 
@@ -288,7 +287,7 @@ class PublicProfileView(APIView):
                 {'detail': 'No such member.'}, status=status.HTTP_404_NOT_FOUND
             )
 
-        rating = Rating.summary_for(user)
+        rating = user.rating_summary
         reviews = (
             Rating.objects.filter(subject=user)
             .select_related('rater')
@@ -300,7 +299,7 @@ class PublicProfileView(APIView):
             'date_joined': user.date_joined,
             'rating_average': rating['average'],
             'rating_count': rating['count'],
-            'sold_count': user.listings.filter(status=Product.Status.SOLD).count(),
+            'sold_count': user.sold_count,
             'reviews': ReviewSerializer(reviews, many=True).data,
         })
 

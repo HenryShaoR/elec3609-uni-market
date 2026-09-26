@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Alert } from "../components/Alert";
+import { Avatar } from "../components/Avatar";
 import { BackLink } from "../components/BackLink";
 import { Button } from "../components/Button";
+import { RatingSummary } from "../components/RatingSummary";
 import { Stars } from "../components/Stars";
 import { ApiError, api } from "../lib/api";
 import type { PublicProfile, Review } from "../lib/api";
@@ -72,12 +74,7 @@ export function UserProfile() {
       <BackLink />
 
       <section className="flex animate-rise items-center gap-4 rounded-2xl border border-line bg-surface p-5">
-        <span
-          aria-hidden
-          className="grid size-14 shrink-0 place-items-center rounded-full bg-brand-tint text-xl font-semibold text-brand-dark"
-        >
-          {named.charAt(0).toUpperCase()}
-        </span>
+        <Avatar name={named} size="lg" />
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="truncate text-lg font-semibold tracking-tight text-ink">
             {named}
@@ -107,16 +104,11 @@ export function UserProfile() {
           </p>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Stars score={member.rating_average} className="size-4" />
-              <span className="text-lg font-semibold tabular-nums text-ink">
-                {member.rating_average} / 5
-              </span>
-              <span className="text-sm text-ink-faint">
-                · {member.rating_count}{" "}
-                {member.rating_count === 1 ? "rating" : "ratings"}
-              </span>
-            </div>
+            <RatingSummary
+              score={member.rating_average}
+              count={member.rating_count}
+              size="lg"
+            />
 
             {member.reviews.length > 0 && (
               <ul className="flex flex-col divide-y divide-line">
