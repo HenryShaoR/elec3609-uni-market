@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Link,
   useNavigate,
@@ -171,8 +170,8 @@ export function ProductDetail() {
         <span className="text-ink">{product.title}</span>
       </nav>
 
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-        <div className="flex animate-rise flex-col gap-5">
+      <div className="grid items-start gap-8 lg:h-[calc(100vh-12rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="flex animate-rise flex-col gap-5 lg:h-full lg:overflow-y-auto lg:pr-4 lg:pb-4">
           <ProductGallery images={product.images} title={product.title} />
 
           <section className="rounded-2xl border border-line bg-surface p-5">
@@ -197,7 +196,7 @@ export function ProductDetail() {
           </section>
         </div>
 
-        <div className="stagger flex flex-col gap-4">
+        <div className="stagger flex flex-col gap-4 lg:h-full lg:overflow-y-auto lg:pr-4 lg:pb-4 relative">
           <div>
             <div className="flex items-center justify-between gap-3">
               <h1 className="text-2xl leading-tight font-semibold tracking-tight text-ink">
@@ -322,43 +321,35 @@ export function ProductDetail() {
                   Edit listing
                 </Button>
               </Link>
-
-              {confirmingDelete &&
-                createPortal(
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/5 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-sm rounded-2xl bg-paper p-6 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)]">
-                      <h3 className="text-lg font-semibold text-ink">
-                        Delete Listing
-                      </h3>
-                      <p className="mt-2 text-sm text-ink-soft">
-                        Are you sure you want to delete this listing? This
-                        action cannot be undone.
-                      </p>
-                      <div className="mt-6 flex justify-end gap-3">
-                        <Button
-                          variant="ghost"
-                          onClick={() => setConfirmingDelete(false)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          variant="danger"
-                          onClick={remove}
-                          loading={busy}
-                        >
-                          Confirm delete
-                        </Button>
-                      </div>
-                    </div>
-                  </div>,
-                  document.body,
-                )}
             </section>
           ) : (
             <BuyerActions product={product} guest={guest} user={user} />
           )}
         </div>
       </div>
+
+      {confirmingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/5 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl bg-paper p-6 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)]">
+            <h3 className="text-lg font-semibold text-ink">Delete Listing</h3>
+            <p className="mt-2 text-sm text-ink-soft">
+              Are you sure you want to delete this listing? This action cannot
+              be undone.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button
+                variant="ghost"
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button variant="danger" onClick={remove} loading={busy}>
+                Confirm delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </Shell>
   );
 }

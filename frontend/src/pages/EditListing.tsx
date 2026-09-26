@@ -102,8 +102,10 @@ export function EditListing() {
         </h1>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-[4fr_3fr] gap-8">
-
+      <form
+        onSubmit={handleSubmit}
+        className="grid grid-cols-1 lg:grid-cols-[4fr_3fr] gap-8"
+      >
         {/* Left column: Images */}
         <div className="flex flex-col gap-1.5">
           <label className="text-sm font-medium text-ink">Images</label>
@@ -174,7 +176,9 @@ export function EditListing() {
                 placeholder="Select..."
               />
               {errors.category_id && (
-                <p className="mt-1 text-xs text-flag">{errors.category_id[0]}</p>
+                <p className="mt-1 text-xs text-flag">
+                  {errors.category_id[0]}
+                </p>
               )}
             </div>
             <div className="flex flex-col gap-1.5">
@@ -214,7 +218,9 @@ export function EditListing() {
                 />
               </div>
               {errors.allows_pickup && (
-                <p className="mt-1 text-xs text-flag">{errors.allows_pickup[0]}</p>
+                <p className="mt-1 text-xs text-flag">
+                  {errors.allows_pickup[0]}
+                </p>
               )}
             </div>
 
