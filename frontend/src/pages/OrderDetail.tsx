@@ -52,6 +52,7 @@ export function OrderDetail() {
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   useDocumentTitle(number ? `Order ${number}` : "Order");
 
@@ -156,6 +157,23 @@ export function OrderDetail() {
           .catch(() => undefined);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handlePay() {
+    setPaying(true);
+    try {
+      const { url } = await api.checkoutSession(order!.number);
+      window.location.href = url;
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not initiate payment.",
+        tone: "error",
+      });
+      setPaying(false);
     }
   }
 
@@ -284,9 +302,15 @@ export function OrderDetail() {
               </Button>
 
               {buyer && (
-                <Button onClick={() => navigate(`/orders/${order.number}/pay`)}>
-                  Make Payment
-                  <ArrowRight className="w-4 h-4" />
+                <Button onClick={handlePay} disabled={paying}>
+                  {paying ? (
+                    "Redirecting..."
+                  ) : (
+                    <>
+                      Pay with Stripe
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </Button>
               )}
             </div>

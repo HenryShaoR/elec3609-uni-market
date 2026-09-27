@@ -12,7 +12,7 @@ from orders.models import Order, ReservationError
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
 
-class CreatePaymentIntentView(APIView):
+class CreateCheckoutSessionView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, number):
@@ -31,13 +31,26 @@ class CreatePaymentIntentView(APIView):
             return Response({'detail': 'Order is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            intent = stripe.PaymentIntent.create(
-                amount=int(order.total * 100),
-                currency='aud',
+            session = stripe.checkout.Session.create(
                 payment_method_types=['card'],
-                metadata={'order_number': order.number},
+                line_items=[{
+                    'price_data': {
+                        'currency': 'aud',
+                        'product_data': {
+                            'name': order.product.title,
+                        },
+                        'unit_amount': int(order.total * 100),
+                    },
+                    'quantity': 1,
+                }],
+                mode='payment',
+                success_url=f"{settings.FRONTEND_URL}/orders/{order.number}",
+                cancel_url=f"{settings.FRONTEND_URL}/orders/{order.number}",
+                payment_intent_data={
+                    'metadata': {'order_number': order.number},
+                },
             )
-            return Response({'clientSecret': intent.client_secret})
+            return Response({'url': session.url})
         except Exception as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 

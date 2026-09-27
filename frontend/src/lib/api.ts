@@ -468,8 +468,8 @@ export const api = {
       }),
     }),
 
-  paymentIntent: (number: string) =>
-    request<{ clientSecret: string }>(`/api/payments/intent/${number}/`, {
+  checkoutSession: (number: string) =>
+    request<{ url: string }>(`/api/payments/checkout/${number}/`, {
       method: "POST",
     }),
 
