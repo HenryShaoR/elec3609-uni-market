@@ -34,6 +34,7 @@ class CreatePaymentIntentView(APIView):
             intent = stripe.PaymentIntent.create(
                 amount=int(order.total * 100),
                 currency='aud',
+                payment_method_types=['card'],
                 metadata={'order_number': order.number},
             )
             return Response({'clientSecret': intent.client_secret})

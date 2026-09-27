@@ -47,6 +47,7 @@ class PaymentIntentTests(TestCase):
         mock_create.assert_called_once_with(
             amount=50000, 
             currency='aud', 
+            payment_method_types=['card'],
             metadata={'order_number': self.order.number}
         )
 
