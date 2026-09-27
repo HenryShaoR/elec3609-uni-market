@@ -61,7 +61,7 @@ class StripeWebhookView(APIView):
 
         if event.type == 'payment_intent.succeeded':
             payment_intent = event.data.object
-            order_number = payment_intent.metadata.get('order_number')
+            order_number = payment_intent.metadata.to_dict().get('order_number') if payment_intent.metadata else None
             
             if order_number:
                 try:

@@ -101,9 +101,15 @@ class StripeWebhookTests(TestCase):
         if order_number == 'default':
             order_number = self.order.number
             
+        class MockMetadata:
+            def __init__(self, data):
+                self.data = data
+            def to_dict(self):
+                return self.data
+                
         class MockPaymentIntent:
             id = 'pi_test_123'
-            metadata = {'order_number': order_number} if order_number is not None else {}
+            metadata = MockMetadata({'order_number': order_number} if order_number is not None else {})
 
         class MockData:
             object = MockPaymentIntent()
