@@ -25,6 +25,7 @@ class OrderSetup(TestCase):
         self.product = Product.objects.create(
             seller=self.seller, category=self.category, title='Study desk',
             description='Solid pine', price=Decimal('65.00'), condition='good',
+            allows_delivery=False,
         )
 
 
@@ -135,7 +136,7 @@ class OrderModelTests(OrderSetup):
         self.product.delivery_fee = Decimal('8.00')
         self.product.save()
 
-        order = Order.place(self.buyer, self.product.id)
+        order = Order.place(self.buyer, self.product.id, is_delivery=False)
         self.assertIsNone(order.delivery_fee)
         self.assertEqual(order.total, Decimal('65.00'))
 
@@ -555,3 +556,44 @@ class ExpiredReservationHandoverTests(OrderSetup):
 
         mine.refresh_from_db()
         self.assertEqual(mine.status, Order.Status.EXPIRED)
+
+class OrderCompleteTests(OrderSetup):
+    def setUp(self):
+        super().setUp()
+        self.order = Order.place(self.buyer, self.product.id)
+        self.order.mark_paid()
+        
+        self.url = reverse('orders:order-complete', kwargs={'number': self.order.number})
+        self.client.force_login(self.buyer)
+
+    def test_complete_success(self):
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, 200)
+        
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+        
+        self.seller.refresh_from_db()
+        self.assertEqual(self.seller.balance, self.order.total)
+        
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.status, Product.Status.SOLD)
+        
+        from payments.models import Transaction
+        tx = Transaction.objects.get(user=self.seller)
+        self.assertEqual(tx.amount, self.order.total)
+        self.assertEqual(tx.type, 'earning')
+
+    def test_complete_not_paid(self):
+        self.order.status = Order.Status.PENDING
+        self.order.save(update_fields=['status'])
+        
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('not paid', response.json()['detail'])
+
+    def test_complete_not_buyer(self):
+        self.client.force_login(self.seller)
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('Only the buyer', response.json()['detail'])

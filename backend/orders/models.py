@@ -68,6 +68,7 @@ class Order(models.Model):
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pending payment'
         PAID = 'paid', 'Paid'
+        COMPLETED = 'completed', 'Completed'
         CANCELLED = 'cancelled', 'Cancelled'
         EXPIRED = 'expired', 'Expired'
 
@@ -257,4 +258,40 @@ class Order(models.Model):
                 body=f'The {side} cancelled it, so the listing is available again.',
                 product_id=self.product_id,
             )
+        return self
+
+    def complete(self, user):
+        if self.status != self.Status.PAID:
+            raise ReservationError('This order is not paid yet.')
+        if self.buyer_id != user.id:
+            raise ReservationError('Only the buyer can complete the order.')
+
+        from payments.models import Transaction
+
+        with transaction.atomic():
+            Order.objects.select_for_update().get(pk=self.pk)
+            seller = get_user_model().objects.select_for_update().get(pk=self.seller_id)
+            
+            self.status = self.Status.COMPLETED
+            self.closed_at = timezone.now()
+            self.save(update_fields=['status', 'closed_at'])
+
+            seller.balance += self.total
+            seller.save(update_fields=['balance'])
+
+            Transaction.objects.create(
+                user=seller,
+                amount=self.total,
+                type=Transaction.TransactionType.EARNING,
+                description=f'Sale of {self.product.title}'
+            )
+            
+            Notification.objects.create(
+                user_id=seller.id,
+                kind=Notification.Kind.ORDER_PLACED,
+                title='Order completed',
+                body=f'Order {self.number} has been completed. {self.total} has been added to your balance.',
+                product=self.product,
+            )
+            
         return self

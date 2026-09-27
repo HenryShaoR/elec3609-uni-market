@@ -58,14 +58,16 @@ export function Balance() {
           ${user.balance || "0.00"}
         </div>
       </div>
-      
+
       <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-ink">Transfer Funds</h2>
-          <p className="text-sm text-ink-soft">Withdraw your available balance to your Stripe account.</p>
+          <p className="text-sm text-ink-soft">
+            Withdraw your available balance to your Stripe account.
+          </p>
         </div>
-        <Button 
-          onClick={handleTransfer} 
+        <Button
+          onClick={handleTransfer}
           loading={busy}
           disabled={!user.stripe_account_id || parseFloat(user.balance) <= 0}
         >
@@ -74,25 +76,36 @@ export function Balance() {
       </div>
       {!user.stripe_account_id && (
         <p className="text-sm text-warn -mt-2">
-          You must connect a Stripe account in your <Link to="/profile" className="font-semibold underline">Profile</Link> before you can transfer funds.
+          You must connect a Stripe account in your{" "}
+          <Link to="/profile" className="font-semibold underline">
+            Profile
+          </Link>{" "}
+          before you can transfer funds.
         </p>
       )}
 
-      <h2 className="mt-4 text-xl font-semibold tracking-tight text-ink">Transaction History</h2>
+      <h2 className="mt-4 text-xl font-semibold tracking-tight text-ink">
+        Transaction History
+      </h2>
       {transactions === null ? (
         <div className="h-40 animate-pulse rounded-2xl border border-line bg-surface" />
       ) : transactions.length === 0 ? (
         <p className="text-ink-soft">No transactions yet.</p>
       ) : (
         <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-          {transactions.map(t => (
+          {transactions.map((t) => (
             <div key={t.id} className="flex items-center justify-between p-4">
               <div>
                 <p className="font-medium text-ink">{t.description}</p>
-                <p className="text-xs text-ink-soft">{new Date(t.created_at).toLocaleString()}</p>
+                <p className="text-xs text-ink-soft">
+                  {new Date(t.created_at).toLocaleString()}
+                </p>
               </div>
-              <div className={`font-semibold ${parseFloat(t.amount) > 0 ? 'text-brand' : 'text-ink'}`}>
-                {parseFloat(t.amount) > 0 ? '+' : ''}{t.amount}
+              <div
+                className={`font-semibold ${parseFloat(t.amount) > 0 ? "text-brand" : "text-ink"}`}
+              >
+                {parseFloat(t.amount) > 0 ? "+" : ""}
+                {t.amount}
               </div>
             </div>
           ))}

@@ -280,7 +280,10 @@ export function ProductDetail() {
             </Row>
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
-              {!owner && !guest && product.allows_pickup && product.allows_delivery ? (
+              {!owner &&
+              !guest &&
+              product.allows_pickup &&
+              product.allows_delivery ? (
                 <div className="flex flex-col gap-2 mt-0.5">
                   <label className="flex items-center justify-end gap-2 cursor-pointer">
                     <span>Face-to-face</span>
@@ -380,7 +383,11 @@ export function ProductDetail() {
               product={product}
               guest={guest}
               user={user}
-              isDelivery={product.allows_delivery && !product.allows_pickup ? true : deliverySelection}
+              isDelivery={
+                product.allows_delivery && !product.allows_pickup
+                  ? true
+                  : deliverySelection
+              }
               onStale={() =>
                 api
                   .product(product.id)

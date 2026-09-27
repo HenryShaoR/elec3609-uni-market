@@ -67,6 +67,15 @@ class OrderViewSet(
             return Response({'detail': str(failure)}, status=status.HTTP_409_CONFLICT)
         return Response(self.get_serializer(order).data)
 
+    @action(detail=True, methods=['post'])
+    def complete(self, request, number=None):
+        order = self.get_object()
+        try:
+            order.complete(request.user)
+        except ReservationError as failure:
+            return Response({'detail': str(failure)}, status=status.HTTP_409_CONFLICT)
+        return Response(self.get_serializer(order).data)
+
     @action(detail=False, url_path='open-count')
     def open_count(self, request):
         counts = self.get_queryset().open()

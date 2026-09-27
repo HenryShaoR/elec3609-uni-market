@@ -25,7 +25,8 @@ import { Modal } from "../components/Modal";
 import { ArrowRight } from "lucide-react";
 
 const CLOSED_NOTES: Record<string, string> = {
-  paid: "Payment is recorded and the listing is marked sold. Arrange the handover directly.",
+  paid: "Payment is secured. Arrange the handover directly.",
+  completed: "Order is completed and funds have been released.",
   cancelled:
     "This reservation was cancelled, so the listing went back on the market.",
   expired: "The payment window closed, so the listing went back on the market.",
@@ -50,6 +51,7 @@ export function OrderDetail() {
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [completing, setCompleting] = useState(false);
 
   useDocumentTitle(number ? `Order ${number}` : "Order");
 
@@ -118,6 +120,33 @@ export function OrderDetail() {
           error instanceof ApiError
             ? error.message
             : "Could not cancel your order.",
+        tone: "error",
+      });
+      if (number)
+        api
+          .order(number)
+          .then(setOrder)
+          .catch(() => undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeOrderAction() {
+    setBusy(true);
+    try {
+      setOrder(await api.completeOrder(order!.number));
+      setCompleting(false);
+      addToast({
+        message: "Order completed successfully.",
+        tone: "success",
+      });
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not complete your order.",
         tone: "error",
       });
       if (number)
@@ -264,6 +293,22 @@ export function OrderDetail() {
           </section>
         )}
 
+        {order.status === "paid" && buyer && (
+          <section className="flex animate-rise flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
+            <p className="text-sm leading-relaxed text-ink-soft">
+              After you have received the item from the seller, confirm that it
+              is in good condition to complete the order and release the funds
+              to the seller.
+            </p>
+
+            <div className="flex flex-wrap gap-2 justify-end">
+              <Button onClick={() => setCompleting(true)}>
+                Confirm received
+              </Button>
+            </div>
+          </section>
+        )}
+
         {cancelling && (
           <Modal
             title="Cancel Reservation"
@@ -274,6 +319,27 @@ export function OrderDetail() {
                   Cancel
                 </Button>
                 <Button variant="danger" onClick={cancelOrder} loading={busy}>
+                  Confirm
+                </Button>
+              </>
+            }
+          />
+        )}
+
+        {completing && (
+          <Modal
+            title="Confirm Received"
+            content="Are you sure you want to complete this order? The funds will be released to the seller, and this action cannot be undone."
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setCompleting(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={completeOrderAction}
+                  loading={busy}
+                >
                   Confirm
                 </Button>
               </>

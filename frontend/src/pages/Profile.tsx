@@ -31,8 +31,6 @@ export function Profile() {
     if (editing) nameInput.current?.focus();
   }, [editing]);
 
-
-
   useEffect(() => {
     if (loaded && user === null) {
       navigate(loginPath(window.location.pathname), { replace: true });
@@ -242,7 +240,9 @@ export function Profile() {
                   </span>
                   <Button
                     variant="ghost"
-                    onClick={me.stripe_account_id ? disconnectStripe : connectStripe}
+                    onClick={
+                      me.stripe_account_id ? disconnectStripe : connectStripe
+                    }
                     loading={busy}
                   >
                     {me.stripe_account_id ? "Disconnect" : "Connect"}

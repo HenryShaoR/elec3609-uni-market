@@ -310,7 +310,7 @@ export interface PasswordPolicy {
 export interface Transaction {
   id: number;
   amount: string;
-  type: "payment" | "earning" | "withdrawal";
+  type: "earning" | "withdrawal";
   description: string;
   created_at: string;
 }
@@ -357,7 +357,10 @@ export const api = {
   profile: (signal?: AbortSignal) =>
     request<Profile>("/api/auth/profile/", { signal }),
 
-  updateProfile: (patch: { display_name?: string; stripe_account_id?: string }) =>
+  updateProfile: (patch: {
+    display_name?: string;
+    stripe_account_id?: string;
+  }) =>
     request<Profile>("/api/auth/profile/", {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -453,10 +456,16 @@ export const api = {
   order: (number: string, signal?: AbortSignal) =>
     request<Order>(`/api/orders/${number}/`, { signal }),
 
+  completeOrder: (number: string) =>
+    request<Order>(`/api/orders/${number}/complete/`, { method: "POST" }),
+
   reserveProduct: (productId: number, isDelivery?: boolean) =>
     request<Order>("/api/orders/", {
       method: "POST",
-      body: JSON.stringify({ product_id: productId, is_delivery: isDelivery ?? null }),
+      body: JSON.stringify({
+        product_id: productId,
+        is_delivery: isDelivery ?? null,
+      }),
     }),
 
   paymentIntent: (number: string) =>
@@ -470,8 +479,7 @@ export const api = {
   disconnectStripe: () =>
     request<null>("/api/payments/connect/", { method: "DELETE" }),
 
-  transactions: () =>
-    request<Transaction[]>("/api/payments/transactions/"),
+  transactions: () => request<Transaction[]>("/api/payments/transactions/"),
 
   payout: () =>
     request<{ detail: string }>("/api/payments/payout/", { method: "POST" }),
