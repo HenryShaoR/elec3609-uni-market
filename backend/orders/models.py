@@ -89,6 +89,7 @@ class Order(models.Model):
     delivery_fee = models.DecimalField(
         max_digits=7, decimal_places=2, null=True, blank=True
     )
+    shipping_address = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True, blank=True)

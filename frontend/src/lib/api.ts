@@ -234,6 +234,7 @@ export interface Order {
   closed_at: string | null;
   seconds_remaining: number;
   role: OrderRole;
+  shipping_address: string | null;
 }
 
 export interface OrderCounts {

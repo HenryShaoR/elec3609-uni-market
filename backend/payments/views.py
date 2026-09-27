@@ -43,7 +43,7 @@ class CreateCheckoutSessionView(APIView):
                 'quantity': 1,
             }]
             
-            if order.delivery_fee:
+            if order.delivery_fee is not None:
                 line_items.append({
                     'price_data': {
                         'currency': 'aud',
@@ -73,12 +73,13 @@ class CreateCheckoutSessionView(APIView):
                 'success_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
                 'cancel_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
                 'customer_email': request.user.email,
+                'metadata': {'order_number': order.number},
                 'payment_intent_data': {
                     'metadata': {'order_number': order.number},
                 },
             }
 
-            if order.delivery_fee:
+            if order.delivery_fee is not None:
                 session_kwargs['shipping_address_collection'] = {
                     'allowed_countries': ['AU'],
                 }
@@ -107,22 +108,37 @@ class StripeWebhookView(APIView):
         except stripe.error.SignatureVerificationError:
             return HttpResponse(status=400)
 
-        if event.type == 'payment_intent.succeeded':
-            payment_intent = event.data.object
-            order_number = payment_intent.metadata.to_dict().get('order_number') if payment_intent.metadata else None
+        if event.type == 'checkout.session.completed':
+            session = event.data.object
+            session_dict = session.to_dict()
+            order_number = session_dict.get('metadata', {}).get('order_number')
+            payment_intent_id = session_dict.get('payment_intent')
             
             if order_number:
                 try:
                     order = Order.objects.get(number=order_number)
                     if order.status == 'pending':
                         try:
+                            # Save shipping address if present
+                            details = session_dict.get('shipping_details') or session_dict.get('customer_details') or {}
+                            if details.get('address'):
+                                addr = details['address']
+                                name = details.get('name') or ''
+                                lines = [name, addr.get('line1'), addr.get('line2'), f"{addr.get('city')}, {addr.get('state')} {addr.get('postal_code')}", addr.get('country')]
+                                order.shipping_address = '\n'.join([line for line in lines if line]).strip()
+                                order.save(update_fields=['shipping_address'])
+                                
                             order.mark_paid()
                         except ReservationError:
-                            stripe.Refund.create(payment_intent=payment_intent.id)
+                            # Refund the payment intent associated with the session
+                            if payment_intent_id:
+                                stripe.Refund.create(payment_intent=payment_intent_id)
                     elif order.status != 'paid':
-                        stripe.Refund.create(payment_intent=payment_intent.id)
+                        if payment_intent_id:
+                            stripe.Refund.create(payment_intent=payment_intent_id)
                 except Order.DoesNotExist:
-                    stripe.Refund.create(payment_intent=payment_intent.id)
+                    if payment_intent_id:
+                        stripe.Refund.create(payment_intent=payment_intent_id)
 
         return HttpResponse(status=200)
 

@@ -72,6 +72,7 @@ class CheckoutSessionTests(TestCase):
             success_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
             cancel_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
             customer_email=self.buyer.email,
+            metadata={'order_number': self.order.number},
             payment_intent_data={
                 'metadata': {'order_number': self.order.number},
             },
@@ -134,12 +135,27 @@ class StripeWebhookTests(TestCase):
             def to_dict(self):
                 return self.data
                 
-        class MockPaymentIntent:
-            id = 'pi_test_123'
+        class MockSession:
+            id = 'cs_test_123'
+            payment_intent = 'pi_test_123'
             metadata = MockMetadata({'order_number': order_number} if order_number is not None else {})
-
+            
+            def get(self, key):
+                if key == 'payment_intent':
+                    return self.payment_intent
+                elif key == 'shipping_details':
+                    return None
+                return None
+                
+            def to_dict(self):
+                return {
+                    'metadata': {'order_number': order_number} if order_number is not None else {},
+                    'payment_intent': self.payment_intent,
+                    'shipping_details': None
+                }
+                
         class MockData:
-            object = MockPaymentIntent()
+            object = MockSession()
             
         class MockEvent:
             pass
@@ -171,7 +187,7 @@ class StripeWebhookTests(TestCase):
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
     def test_webhook_success_mark_paid(self, mock_construct, mock_refund):
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -182,7 +198,7 @@ class StripeWebhookTests(TestCase):
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
     def test_webhook_missing_order_number(self, mock_construct, mock_refund):
-        mock_construct.return_value = self.make_event('payment_intent.succeeded', order_number=None)
+        mock_construct.return_value = self.make_event('checkout.session.completed', order_number=None)
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -191,7 +207,7 @@ class StripeWebhookTests(TestCase):
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
     def test_webhook_order_does_not_exist(self, mock_construct, mock_refund):
-        mock_construct.return_value = self.make_event('payment_intent.succeeded', order_number='UM-INVALID')
+        mock_construct.return_value = self.make_event('checkout.session.completed', order_number='UM-INVALID')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -203,7 +219,7 @@ class StripeWebhookTests(TestCase):
         self.order.status = Order.Status.EXPIRED
         self.order.save()
         
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -215,7 +231,7 @@ class StripeWebhookTests(TestCase):
         self.order.status = Order.Status.PAID
         self.order.save()
         
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -227,7 +243,7 @@ class StripeWebhookTests(TestCase):
     def test_webhook_order_expires_during_mark_paid(self, mock_construct, mock_refund, mock_mark_paid):
         from orders.models import ReservationError
         mock_mark_paid.side_effect = ReservationError('Expired')
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         
         response = self.client.post(self.url, data={}, format='json')
         

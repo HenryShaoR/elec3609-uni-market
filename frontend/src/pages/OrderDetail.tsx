@@ -257,6 +257,13 @@ export function OrderDetail() {
                 {formatMoney(Number(order.total) * 0.05, true)}
               </Row>
             )}
+            {order.shipping_address && (
+              <Row label="Shipping Address">
+                <span className="whitespace-pre-line">
+                  {order.shipping_address}
+                </span>
+              </Row>
+            )}
             <div className="mt-1 flex items-center justify-between border-t border-line pt-2">
               <dt className="font-medium text-ink">Total</dt>
               <dd className="text-lg font-semibold text-ink">
