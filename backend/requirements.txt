@@ -6,3 +6,4 @@ django-cors-headers
 Pillow
 redis
 boto3
+stripe==15.6.1
