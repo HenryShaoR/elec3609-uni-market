@@ -289,6 +289,15 @@ class AdminUserViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response(self.get_serializer(person).data)
 
 
+ADMIN_LISTING_SORTS = {
+    'newest': ('-created_at',),
+    'oldest': ('created_at',),
+    'reported': ('-open_reports', '-created_at'),
+    'price_high': ('-price', '-created_at'),
+    'price_low': ('price', '-created_at'),
+}
+
+
 class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = AdminProductSerializer
     permission_classes = [IsAdministrator]
@@ -304,21 +313,34 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     distinct=True,
                 )
             )
-            .order_by('-created_at')
         )
-        seller = self.request.query_params.get('seller', '').strip()
+        params = self.request.query_params
+
+        seller = params.get('seller', '').strip()
         if seller:
             listings = listings.filter(seller__username__iexact=seller)
-        term = self.request.query_params.get('q', '').strip()
+        term = params.get('q', '').strip()
         if term:
             listings = listings.filter(
                 Q(title__icontains=term) | Q(seller__username__icontains=term)
             )
-        if self.request.query_params.get('flagged') == '1':
+        categories = [
+            slug.strip() for slug in params.get('category', '').split(',') if slug.strip()
+        ]
+        if categories:
+            listings = listings.filter(category__slug__in=categories)
+        if params.get('flagged') == '1':
             listings = listings.filter(open_reports__gt=0)
-        if self.request.query_params.get('removed') == '1':
+
+        state = params.get('status', '').strip()
+        if params.get('removed') == '1' or state == 'removed':
             listings = listings.filter(is_deleted=True)
-        return listings
+        elif state in Product.Status.values:
+            listings = listings.filter(is_deleted=False, status=state)
+
+        return listings.order_by(*ADMIN_LISTING_SORTS.get(
+            params.get('sort'), ADMIN_LISTING_SORTS['newest']
+        ))
 
     @action(detail=True, methods=['post'], url_path='take-down')
     def take_down(self, request, pk=None):

@@ -726,3 +726,66 @@ class DismissKeepsItsPromiseTests(AdminSetup):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.report.status, Report.Status.DISMISSED)
+
+
+class ListingManagementFilterTests(AdminSetup):
+    def setUp(self):
+        super().setUp()
+        tech = Category.objects.get_or_create(name='Electronics')[0]
+        self.lamp = Product.objects.create(
+            seller=self.seller, category=tech, title='Desk lamp',
+            description='x', price=Decimal('15.00'), condition='good',
+        )
+        self.phone = Product.objects.create(
+            seller=self.seller, category=tech, title='Old phone',
+            description='x', price=Decimal('120.00'), condition='fair',
+            status=Product.Status.SOLD,
+        )
+        self.url = reverse('moderation:admin-listing-list')
+        self.client.force_login(self.admin)
+
+    def titles(self, query=''):
+        return [r['title'] for r in self.client.get(f'{self.url}{query}').json()]
+
+    def test_a_category_narrows_the_list(self):
+        rows = self.titles('?category=electronics')
+        self.assertCountEqual(rows, ['Desk lamp', 'Old phone'])
+
+    def test_several_categories_combine(self):
+        rows = self.titles('?category=electronics,books')
+        self.assertCountEqual(rows, ['Desk lamp', 'Old phone', 'Dodgy textbook'])
+
+    def test_a_status_narrows_to_live_listings_in_that_state(self):
+        self.assertEqual(self.titles('?status=sold'), ['Old phone'])
+
+    def test_available_leaves_out_listings_taken_down(self):
+        self.lamp.soft_delete()
+        rows = self.titles('?status=available')
+
+        self.assertNotIn('Desk lamp', rows)
+        self.assertIn('Dodgy textbook', rows)
+
+    def test_the_taken_down_status_isolates_removed_listings(self):
+        self.lamp.soft_delete()
+        self.assertEqual(self.titles('?status=removed'), ['Desk lamp'])
+
+    def test_an_unknown_status_is_ignored(self):
+        self.assertEqual(len(self.titles('?status=nonsense')), 3)
+
+    def test_sorting_by_price(self):
+        high = self.titles('?sort=price_high')
+        low = self.titles('?sort=price_low')
+
+        self.assertEqual(high[0], 'Old phone')
+        self.assertEqual(low[0], 'Desk lamp')
+
+    def test_sorting_by_reports_puts_the_reported_listing_first(self):
+        self.assertEqual(self.titles('?sort=reported')[0], 'Dodgy textbook')
+
+    def test_newest_is_the_default_order(self):
+        self.assertEqual(self.titles(), self.titles('?sort=newest'))
+        self.assertEqual(self.titles()[0], 'Old phone')
+
+    def test_filters_stack(self):
+        rows = self.titles('?category=electronics&status=available&sort=price_low')
+        self.assertEqual(rows, ['Desk lamp'])

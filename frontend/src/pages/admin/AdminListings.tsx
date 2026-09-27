@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
+import { CategoryFilter } from "../../components/CategoryFilter";
+import { Select } from "../../components/Select";
 import { ApiError, api } from "../../lib/api";
-import type { AdminListing } from "../../lib/api";
+import type { AdminListing, Category } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
-import { formatMoney } from "../../lib/product";
+import { STATUS_LABELS, formatMoney } from "../../lib/product";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
 
@@ -25,6 +27,22 @@ export function AdminListings() {
   );
 }
 
+const STATUS_FILTERS = [
+  { value: "", label: "Any status" },
+  { value: "available", label: "On sale" },
+  { value: "reserved", label: "Reserved" },
+  { value: "sold", label: "Sold" },
+  { value: "removed", label: "Taken down" },
+];
+
+const SORTS = [
+  { value: "", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "reported", label: "Most reported" },
+  { value: "price_high", label: "Price, high to low" },
+  { value: "price_low", label: "Price, low to high" },
+];
+
 function ListingList({
   onProblem,
 }: {
@@ -32,9 +50,13 @@ function ListingList({
 }) {
   const [params, setParams] = useSearchParams();
   const seller = params.get("seller") ?? "";
+  const category = params.get("category") ?? "";
+  const status = params.get("status") ?? "";
+  const sort = params.get("sort") ?? "";
+  const [categories, setCategories] = useState<Category[]>([]);
+  const chips = useRef<HTMLFormElement>(null);
   const [term, setTerm] = useState("");
   const [flagged, setFlagged] = useState(false);
-  const [removed, setRemoved] = useState(false);
   const [rows, setRows] = useState<AdminListing[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -44,8 +66,10 @@ function ListingList({
     const query = new URLSearchParams();
     if (seller) query.set("seller", seller);
     if (term) query.set("q", term);
+    if (category) query.set("category", category);
+    if (status) query.set("status", status);
+    if (sort) query.set("sort", sort);
     if (flagged) query.set("flagged", "1");
-    if (removed) query.set("removed", "1");
     const timer = window.setTimeout(() => {
       api
         .adminListings(query.toString() ? `?${query}` : "", controller.signal)
@@ -64,7 +88,29 @@ function ListingList({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [seller, term, flagged, removed, attempt, onProblem]);
+  }, [seller, term, category, status, sort, flagged, attempt, onProblem]);
+
+  useEffect(() => {
+    api
+      .categories()
+      .then(setCategories)
+      .catch(() => setCategories([]));
+  }, []);
+
+  function narrow(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  }
+
+  function pickCategories() {
+    if (!chips.current) return;
+    narrow(
+      "category",
+      String(new FormData(chips.current).get("category") ?? ""),
+    );
+  }
 
   async function decide(listing: AdminListing) {
     setBusyId(listing.id);
@@ -97,7 +143,7 @@ function ListingList({
           </Link>
           <button
             type="button"
-            onClick={() => setParams({}, { replace: true })}
+            onClick={() => narrow("seller", "")}
             className="cursor-pointer rounded-lg border border-line bg-surface px-2 py-0.5 text-xs font-medium text-ink-soft transition-colors duration-200 hover:text-ink"
           >
             Show everyone
@@ -125,19 +171,32 @@ function ListingList({
         >
           Reported only
         </button>
-        <button
-          type="button"
-          aria-pressed={removed}
-          onClick={() => setRemoved((on) => !on)}
-          className={`cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors duration-200 ${
-            removed
-              ? "border-ink bg-ink text-paper"
-              : "border-line bg-surface text-ink-soft hover:text-ink"
-          }`}
-        >
-          Taken down only
-        </button>
+        <Select
+          value={status}
+          onChange={(value) => narrow("status", value)}
+          options={STATUS_FILTERS}
+          ariaLabel="Listing status"
+          className="w-40"
+        />
+        <Select
+          value={sort}
+          onChange={(value) => narrow("sort", value)}
+          options={SORTS}
+          ariaLabel="Sort listings"
+          className="w-44"
+        />
       </div>
+
+      {categories.length > 0 && (
+        <form ref={chips} onSubmit={(event) => event.preventDefault()}>
+          <CategoryFilter
+            categories={categories}
+            name="category"
+            defaultValue={category}
+            onSelect={pickCategories}
+          />
+        </form>
+      )}
 
       {rows === null ? (
         <ListSkeleton />
@@ -176,8 +235,9 @@ function ListingList({
                     className="underline underline-offset-2 transition-colors duration-200 hover:text-ink"
                   >
                     @{listing.seller.username}
-                  </Link>{" "}
-                  · {listing.status}
+                  </Link>
+                  {!listing.is_deleted &&
+                    ` · ${STATUS_LABELS[listing.status] ?? listing.status}`}
                 </span>
               </div>
               {listing.is_deleted ? (
