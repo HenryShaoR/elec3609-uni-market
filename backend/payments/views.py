@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from decimal import Decimal
 
 from orders.models import Order, ReservationError
 
@@ -31,18 +32,43 @@ class CreateCheckoutSessionView(APIView):
             return Response({'detail': 'Order is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            session = stripe.checkout.Session.create(
-                payment_method_types=['card'],
-                line_items=[{
+            line_items = [{
+                'price_data': {
+                    'currency': 'aud',
+                    'product_data': {
+                        'name': order.product.title,
+                    },
+                    'unit_amount': int(order.price * 100),
+                },
+                'quantity': 1,
+            }]
+            
+            if order.delivery_fee:
+                line_items.append({
                     'price_data': {
                         'currency': 'aud',
                         'product_data': {
-                            'name': order.product.title,
+                            'name': 'Delivery Fee',
                         },
-                        'unit_amount': int(order.total * 100),
+                        'unit_amount': int(order.delivery_fee * 100),
                     },
                     'quantity': 1,
-                }],
+                })
+                
+            line_items.append({
+                'price_data': {
+                    'currency': 'aud',
+                    'product_data': {
+                        'name': 'Service Surcharge (5%)',
+                    },
+                    'unit_amount': int(order.total * 100 * Decimal('0.05')),
+                },
+                'quantity': 1,
+            })
+
+            session = stripe.checkout.Session.create(
+                payment_method_types=['card'],
+                line_items=line_items,
                 mode='payment',
                 success_url=f"{settings.FRONTEND_URL}/orders/{order.number}",
                 cancel_url=f"{settings.FRONTEND_URL}/orders/{order.number}",

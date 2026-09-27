@@ -252,10 +252,18 @@ export function OrderDetail() {
             {fee !== null && (
               <Row label="Delivery">{formatMoney(fee, true)}</Row>
             )}
+            {buyer && (
+              <Row label="Service Surcharge (5%)">
+                {formatMoney(Number(order.total) * 0.05, true)}
+              </Row>
+            )}
             <div className="mt-1 flex items-center justify-between border-t border-line pt-2">
               <dt className="font-medium text-ink">Total</dt>
               <dd className="text-lg font-semibold text-ink">
-                {formatMoney(order.total, true)}
+                {formatMoney(
+                  buyer ? Number(order.total) * 1.05 : order.total,
+                  true,
+                )}
               </dd>
             </div>
           </dl>
@@ -289,10 +297,10 @@ export function OrderDetail() {
           <section className="flex animate-rise flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
             <p className="text-sm leading-relaxed text-ink-soft">
               {buyer
-                ? `Pay ${counterpart.display_name || counterpart.username} ${formatMoney(
-                    order.total,
+                ? `Pay ${formatMoney(
+                    Number(order.total) * 1.05,
                     true,
-                  )} and mark the order as paid. If the timer runs out first, the listing goes back on the market automatically.`
+                  )} to secure your item. If the timer runs out, the listing goes back on the market automatically.`
                 : `${counterpart.display_name || counterpart.username} is paying for this item. Cancel if you no longer want to hold it for them.`}
             </p>
 

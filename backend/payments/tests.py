@@ -46,16 +46,28 @@ class CheckoutSessionTests(TestCase):
         
         mock_create.assert_called_once_with(
             payment_method_types=['card'],
-            line_items=[{
-                'price_data': {
-                    'currency': 'aud',
-                    'product_data': {
-                        'name': self.order.product.title,
+            line_items=[
+                {
+                    'price_data': {
+                        'currency': 'aud',
+                        'product_data': {
+                            'name': self.order.product.title,
+                        },
+                        'unit_amount': 50000,
                     },
-                    'unit_amount': 50000,
+                    'quantity': 1,
                 },
-                'quantity': 1,
-            }],
+                {
+                    'price_data': {
+                        'currency': 'aud',
+                        'product_data': {
+                            'name': 'Service Surcharge (5%)',
+                        },
+                        'unit_amount': 2500,
+                    },
+                    'quantity': 1,
+                }
+            ],
             mode='payment',
             success_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
             cancel_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
