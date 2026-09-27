@@ -66,16 +66,24 @@ class CreateCheckoutSessionView(APIView):
                 'quantity': 1,
             })
 
-            session = stripe.checkout.Session.create(
-                payment_method_types=['card'],
-                line_items=line_items,
-                mode='payment',
-                success_url=f"{settings.FRONTEND_URL}/orders/{order.number}",
-                cancel_url=f"{settings.FRONTEND_URL}/orders/{order.number}",
-                payment_intent_data={
+            session_kwargs = {
+                'payment_method_types': ['card'],
+                'line_items': line_items,
+                'mode': 'payment',
+                'success_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
+                'cancel_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
+                'customer_email': request.user.email,
+                'payment_intent_data': {
                     'metadata': {'order_number': order.number},
                 },
-            )
+            }
+
+            if order.delivery_fee:
+                session_kwargs['shipping_address_collection'] = {
+                    'allowed_countries': ['AU'],
+                }
+
+            session = stripe.checkout.Session.create(**session_kwargs)
             return Response({'url': session.url})
         except Exception as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)

@@ -71,6 +71,7 @@ class CheckoutSessionTests(TestCase):
             mode='payment',
             success_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
             cancel_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
+            customer_email=self.buyer.email,
             payment_intent_data={
                 'metadata': {'order_number': self.order.number},
             },
