@@ -77,3 +77,41 @@ class StripeWebhookView(APIView):
                     stripe.Refund.create(payment_intent=payment_intent.id)
 
         return HttpResponse(status=200)
+
+class StripeConnectView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        
+        if not user.stripe_account_id:
+            try:
+                account = stripe.Account.create(
+                    type="standard",
+                    email=user.email,
+                )
+                user.stripe_account_id = account.id
+                user.save(update_fields=['stripe_account_id'])
+            except Exception as e:
+                return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            account_link = stripe.AccountLink.create(
+                account=user.stripe_account_id,
+                refresh_url=f"{settings.FRONTEND_URL}/profile",
+                return_url=f"{settings.FRONTEND_URL}/profile",
+                type="account_onboarding",
+            )
+            return Response({'url': account_link.url})
+        except Exception as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    def delete(self, request):
+        user = request.user
+        if user.stripe_account_id:
+            try:
+                stripe.Account.delete(user.stripe_account_id)
+            except Exception:
+                pass
+            user.stripe_account_id = ''
+            user.save(update_fields=['stripe_account_id'])
+        return Response(status=status.HTTP_204_NO_CONTENT)

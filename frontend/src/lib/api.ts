@@ -95,6 +95,8 @@ export interface User {
   username: string;
   email: string;
   display_name: string;
+  stripe_account_id: string;
+  balance: string;
   can_trade: boolean;
 }
 
@@ -347,7 +349,7 @@ export const api = {
   profile: (signal?: AbortSignal) =>
     request<Profile>("/api/auth/profile/", { signal }),
 
-  updateProfile: (patch: { display_name: string }) =>
+  updateProfile: (patch: { display_name?: string; stripe_account_id?: string }) =>
     request<Profile>("/api/auth/profile/", {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -453,6 +455,12 @@ export const api = {
     request<{ clientSecret: string }>(`/api/payments/intent/${number}/`, {
       method: "POST",
     }),
+
+  connectStripe: () =>
+    request<{ url: string }>("/api/payments/connect/", { method: "POST" }),
+
+  disconnectStripe: () =>
+    request<null>("/api/payments/connect/", { method: "DELETE" }),
 
   cancelOrder: (number: string) =>
     request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),
