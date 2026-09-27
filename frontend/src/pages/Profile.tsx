@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import { Alert } from "../components/Alert";
 import { Avatar } from "../components/Avatar";
 import { BackLink } from "../components/BackLink";
 import { Button } from "../components/Button";
@@ -9,6 +8,7 @@ import { ApiError, api } from "../lib/api";
 import type { Profile as ProfileData, User } from "../lib/api";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
 import { memberFor } from "../lib/profile";
+import { useToast } from "../contexts/ToastContext";
 
 export function Profile() {
   const navigate = useNavigate();
@@ -21,9 +21,9 @@ export function Profile() {
   useDocumentTitle("Your profile");
 
   const [profile, setProfile] = useState<ProfileData | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const { addToast } = useToast();
   const [busy, setBusy] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
 
@@ -45,25 +45,26 @@ export function Profile() {
       .catch((error) => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status !== 403)
-          setProblem(error.message);
+          addToast({ message: error.message, tone: "error" });
       });
     return () => controller.abort();
-  }, []);
+  }, [addToast]);
 
   async function saveName() {
     setBusy(true);
-    setProblem(null);
     try {
       const next = await api.updateProfile({ display_name: draft.trim() });
       setProfile(next);
       setUser(next.user);
       setEditing(false);
     } catch (error) {
-      setProblem(
-        error instanceof ApiError
-          ? error.message
-          : "Could not save your display name.",
-      );
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not save your display name.",
+        tone: "error",
+      });
     } finally {
       setBusy(false);
     }
@@ -85,8 +86,6 @@ export function Profile() {
             </Link>
           )}
         </div>
-
-        {problem && <Alert tone="error">{problem}</Alert>}
 
         {profile === null || me === null ? (
           <>
