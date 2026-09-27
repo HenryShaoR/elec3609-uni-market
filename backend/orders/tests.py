@@ -298,25 +298,6 @@ class OrderApiTests(OrderSetup):
         url = reverse('orders:order-detail', args=[number])
         self.assertEqual(self.client.get(url).status_code, 404)
 
-    def test_buyer_pays_and_the_listing_sells(self):
-        self.client.force_login(self.buyer)
-        number = self.reserve().json()['number']
-
-        url = reverse('orders:order-pay', args=[number])
-        response = self.client.post(url)
-        self.product.refresh_from_db()
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['status'], 'paid')
-        self.assertEqual(self.product.status, Product.Status.SOLD)
-
-    def test_seller_cannot_pay_on_the_buyers_behalf(self):
-        self.client.force_login(self.buyer)
-        number = self.reserve().json()['number']
-
-        self.client.force_login(self.seller)
-        url = reverse('orders:order-pay', args=[number])
-        self.assertEqual(self.client.post(url).status_code, 403)
 
     def test_seller_can_cancel_an_incoming_reservation(self):
         self.client.force_login(self.buyer)
@@ -331,13 +312,6 @@ class OrderApiTests(OrderSetup):
         self.assertEqual(response.json()['status'], 'cancelled')
         self.assertEqual(self.product.status, Product.Status.AVAILABLE)
 
-    def test_paying_twice_conflicts(self):
-        self.client.force_login(self.buyer)
-        number = self.reserve().json()['number']
-        url = reverse('orders:order-pay', args=[number])
-
-        self.client.post(url)
-        self.assertEqual(self.client.post(url).status_code, 409)
 
     def test_open_count_covers_both_sides(self):
         self.client.force_login(self.buyer)

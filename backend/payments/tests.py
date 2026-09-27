@@ -23,7 +23,7 @@ class PaymentIntentTests(TestCase):
         self.seller = make_user('seller')
         self.buyer = make_user('buyer')
         self.other = make_user('other')
-        self.category = Category.objects.create(name='Electronics')
+        self.category, _ = Category.objects.get_or_create(name='Electronics')
         self.product = Product.objects.create(
             seller=self.seller, category=self.category, title='Laptop',
             description='Working well', price=Decimal('500.00'), condition='good'
@@ -88,7 +88,7 @@ class StripeWebhookTests(TestCase):
     def setUp(self):
         self.seller = make_user('webhook_seller')
         self.buyer = make_user('webhook_buyer')
-        self.category = Category.objects.create(name='Furniture')
+        self.category, _ = Category.objects.get_or_create(name='Furniture')
         self.product = Product.objects.create(
             seller=self.seller, category=self.category, title='Desk',
             description='Nice desk', price=Decimal('100.00'), condition='good'
@@ -105,11 +105,17 @@ class StripeWebhookTests(TestCase):
             id = 'pi_test_123'
             metadata = {'order_number': order_number} if order_number is not None else {}
 
-        class MockEvent:
-            type = event_type
-            data = type('obj', (object,), {'object': MockPaymentIntent()})()
+        class MockData:
+            object = MockPaymentIntent()
             
-        return MockEvent()
+        class MockEvent:
+            pass
+            
+        event = MockEvent()
+        event.type = event_type
+        event.data = MockData()
+            
+        return event
 
     @patch('stripe.Webhook.construct_event')
     def test_webhook_invalid_payload(self, mock_construct):
