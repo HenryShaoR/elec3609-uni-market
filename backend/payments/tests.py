@@ -83,3 +83,114 @@ class PaymentIntentTests(TestCase):
         
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['detail'], 'Stripe is down')
+
+class StripeWebhookTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('webhook_seller')
+        self.buyer = make_user('webhook_buyer')
+        self.category = Category.objects.create(name='Furniture')
+        self.product = Product.objects.create(
+            seller=self.seller, category=self.category, title='Desk',
+            description='Nice desk', price=Decimal('100.00'), condition='good'
+        )
+        self.order = Order.place(self.buyer, self.product.id)
+        self.url = reverse('payments:webhook')
+        self.client = APIClient()
+
+    def make_event(self, event_type, order_number='default'):
+        if order_number == 'default':
+            order_number = self.order.number
+            
+        class MockPaymentIntent:
+            id = 'pi_test_123'
+            metadata = {'order_number': order_number} if order_number is not None else {}
+
+        class MockEvent:
+            type = event_type
+            data = type('obj', (object,), {'object': MockPaymentIntent()})()
+            
+        return MockEvent()
+
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_invalid_payload(self, mock_construct):
+        mock_construct.side_effect = ValueError('Invalid payload')
+        response = self.client.post(self.url, data={}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_invalid_signature(self, mock_construct):
+        mock_construct.side_effect = stripe.error.SignatureVerificationError('Invalid sig', 'sig', 'payload')
+        response = self.client.post(self.url, data={}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_unhandled_event(self, mock_construct):
+        mock_construct.return_value = self.make_event('payment_intent.created')
+        response = self.client.post(self.url, data={}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_success_mark_paid(self, mock_construct, mock_refund):
+        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        response = self.client.post(self.url, data={}, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PAID)
+        mock_refund.assert_not_called()
+
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_missing_order_number(self, mock_construct, mock_refund):
+        mock_construct.return_value = self.make_event('payment_intent.succeeded', order_number=None)
+        response = self.client.post(self.url, data={}, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_refund.assert_not_called()
+
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_order_does_not_exist(self, mock_construct, mock_refund):
+        mock_construct.return_value = self.make_event('payment_intent.succeeded', order_number='UM-INVALID')
+        response = self.client.post(self.url, data={}, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_refund.assert_called_once_with(payment_intent='pi_test_123')
+
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_order_already_expired(self, mock_construct, mock_refund):
+        self.order.status = Order.Status.EXPIRED
+        self.order.save()
+        
+        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        response = self.client.post(self.url, data={}, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_refund.assert_called_once_with(payment_intent='pi_test_123')
+
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_order_already_paid(self, mock_construct, mock_refund):
+        self.order.status = Order.Status.PAID
+        self.order.save()
+        
+        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        response = self.client.post(self.url, data={}, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_refund.assert_not_called()
+
+    @patch('orders.models.Order.mark_paid')
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_webhook_order_expires_during_mark_paid(self, mock_construct, mock_refund, mock_mark_paid):
+        from orders.models import ReservationError
+        mock_mark_paid.side_effect = ReservationError('Expired')
+        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        
+        response = self.client.post(self.url, data={}, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_refund.assert_called_once_with(payment_intent='pi_test_123')
