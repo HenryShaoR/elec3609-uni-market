@@ -365,7 +365,7 @@ export function ProductDetail() {
         </div>
       </div>
 
-      {confirmingDelete &&
+      {confirmingDelete && (
         <Modal
           title="Delete Listing"
           content="Are you sure you want to delete this listing? This action cannot be undone."
@@ -383,7 +383,7 @@ export function ProductDetail() {
             </>
           }
         />
-      }
+      )}
     </Shell>
   );
 }

@@ -233,49 +233,60 @@ export function OrderDetail() {
             <p className="text-sm leading-relaxed text-ink-soft">
               {buyer
                 ? `Pay ${counterpart.display_name || counterpart.username} ${formatMoney(
-                  order.total,
-                  true,
-                )} and mark the order as paid. If the timer runs out first, the listing goes back on the market automatically.`
+                    order.total,
+                    true,
+                  )} and mark the order as paid. If the timer runs out first, the listing goes back on the market automatically.`
                 : `${counterpart.display_name || counterpart.username} is paying for this item. Cancel if you no longer want to hold it for them.`}
             </p>
 
             <div className="flex flex-wrap gap-2 justify-between">
-              <Button
-                variant="danger"
-                onClick={() => setCancelling(true)}
-              >
+              <Button variant="danger" onClick={() => setCancelling(true)}>
                 Cancel reservation
               </Button>
 
-              {buyer &&
-                <Button onClick={() => { run(() => api.payOrder(order.number), "Could not make payment.") }} loading={busy}>
+              {buyer && (
+                <Button
+                  onClick={() => {
+                    run(
+                      () => api.payOrder(order.number),
+                      "Could not make payment.",
+                    );
+                  }}
+                  loading={busy}
+                >
                   Make Payment
                   <ArrowRight className="w-4 h-4" />
                 </Button>
-              }
+              )}
             </div>
           </section>
         )}
 
-        {cancelling &&
+        {cancelling && (
           <Modal
             title="Cancel Reservation"
             content="Are you sure you want to cancel this reservation? The item will be available in the market again."
             footer={
               <>
-                <Button
-                  variant="ghost"
-                  onClick={() => setCancelling(false)}
-                >
+                <Button variant="ghost" onClick={() => setCancelling(false)}>
                   Cancel
                 </Button>
-                <Button variant="danger" onClick={() => run(() => api.cancelOrder(order.number), "Could not cancel your order.")} loading={busy}>
+                <Button
+                  variant="danger"
+                  onClick={() =>
+                    run(
+                      () => api.cancelOrder(order.number),
+                      "Could not cancel your order.",
+                    )
+                  }
+                  loading={busy}
+                >
                   Confirm
                 </Button>
               </>
             }
           />
-        }
+        )}
       </main>
     </>
   );
