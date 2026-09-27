@@ -62,8 +62,8 @@ export function AdminLayout() {
     "transition-colors duration-200";
 
   return (
-    <div className="min-h-dvh bg-paper lg:flex">
-      <aside className="border-b border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0">
+    <div className="min-h-dvh bg-paper">
+      <aside className="border-b border-line bg-surface lg:fixed lg:inset-y-0 lg:left-0 lg:z-10 lg:flex lg:w-60 lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex items-center gap-2 px-5 py-4">
           <Logo />
           <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-brand-dark uppercase">
@@ -149,7 +149,7 @@ export function AdminLayout() {
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 lg:pl-60">
         <Outlet context={{ user }} />
       </div>
     </div>
