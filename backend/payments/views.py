@@ -7,12 +7,13 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from decimal import Decimal
 
 from orders.models import Order, ReservationError
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
 
-class CreatePaymentIntentView(APIView):
+class CreateCheckoutSessionView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, number):
@@ -31,13 +32,60 @@ class CreatePaymentIntentView(APIView):
             return Response({'detail': 'Order is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            intent = stripe.PaymentIntent.create(
-                amount=int(order.total * 100),
-                currency='aud',
-                payment_method_types=['card'],
-                metadata={'order_number': order.number},
-            )
-            return Response({'clientSecret': intent.client_secret})
+            line_items = [{
+                'price_data': {
+                    'currency': 'aud',
+                    'product_data': {
+                        'name': order.product.title,
+                    },
+                    'unit_amount': int(order.price * 100),
+                },
+                'quantity': 1,
+            }]
+            
+            if order.delivery_fee is not None:
+                line_items.append({
+                    'price_data': {
+                        'currency': 'aud',
+                        'product_data': {
+                            'name': 'Delivery Fee',
+                        },
+                        'unit_amount': int(order.delivery_fee * 100),
+                    },
+                    'quantity': 1,
+                })
+                
+            line_items.append({
+                'price_data': {
+                    'currency': 'aud',
+                    'product_data': {
+                        'name': 'Service Surcharge (5%)',
+                    },
+                    'unit_amount': int(order.total * 100 * Decimal('0.05')),
+                },
+                'quantity': 1,
+            })
+
+            session_kwargs = {
+                'payment_method_types': ['card'],
+                'line_items': line_items,
+                'mode': 'payment',
+                'success_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
+                'cancel_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
+                'customer_email': request.user.email,
+                'metadata': {'order_number': order.number},
+                'payment_intent_data': {
+                    'metadata': {'order_number': order.number},
+                },
+            }
+
+            if order.delivery_fee is not None:
+                session_kwargs['shipping_address_collection'] = {
+                    'allowed_countries': ['AU'],
+                }
+
+            session = stripe.checkout.Session.create(**session_kwargs)
+            return Response({'url': session.url})
         except Exception as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -60,22 +108,37 @@ class StripeWebhookView(APIView):
         except stripe.error.SignatureVerificationError:
             return HttpResponse(status=400)
 
-        if event.type == 'payment_intent.succeeded':
-            payment_intent = event.data.object
-            order_number = payment_intent.metadata.to_dict().get('order_number') if payment_intent.metadata else None
+        if event.type == 'checkout.session.completed':
+            session = event.data.object
+            session_dict = session.to_dict()
+            order_number = session_dict.get('metadata', {}).get('order_number')
+            payment_intent_id = session_dict.get('payment_intent')
             
             if order_number:
                 try:
                     order = Order.objects.get(number=order_number)
                     if order.status == 'pending':
                         try:
+                            # Save shipping address if present
+                            details = session_dict.get('shipping_details') or session_dict.get('customer_details') or {}
+                            if details.get('address'):
+                                addr = details['address']
+                                name = details.get('name') or ''
+                                lines = [name, addr.get('line1'), addr.get('line2'), f"{addr.get('city')}, {addr.get('state')} {addr.get('postal_code')}", addr.get('country')]
+                                order.shipping_address = '\n'.join([line for line in lines if line]).strip()
+                                order.save(update_fields=['shipping_address'])
+                                
                             order.mark_paid()
                         except ReservationError:
-                            stripe.Refund.create(payment_intent=payment_intent.id)
+                            # Refund the payment intent associated with the session
+                            if payment_intent_id:
+                                stripe.Refund.create(payment_intent=payment_intent_id)
                     elif order.status != 'paid':
-                        stripe.Refund.create(payment_intent=payment_intent.id)
+                        if payment_intent_id:
+                            stripe.Refund.create(payment_intent=payment_intent_id)
                 except Order.DoesNotExist:
-                    stripe.Refund.create(payment_intent=payment_intent.id)
+                    if payment_intent_id:
+                        stripe.Refund.create(payment_intent=payment_intent_id)
 
         return HttpResponse(status=200)
 

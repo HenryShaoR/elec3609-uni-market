@@ -19,7 +19,7 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'number', 'status', 'status_label', 'product', 'buyer', 'seller',
             'price', 'delivery_fee', 'total', 'created_at', 'expires_at', 'closed_at',
-            'seconds_remaining', 'role',
+            'seconds_remaining', 'role', 'shipping_address',
         ]
 
     def get_role(self, order):

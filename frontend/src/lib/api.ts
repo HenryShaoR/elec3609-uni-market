@@ -234,6 +234,7 @@ export interface Order {
   closed_at: string | null;
   seconds_remaining: number;
   role: OrderRole;
+  shipping_address: string | null;
 }
 
 export interface OrderCounts {
@@ -468,8 +469,8 @@ export const api = {
       }),
     }),
 
-  paymentIntent: (number: string) =>
-    request<{ clientSecret: string }>(`/api/payments/intent/${number}/`, {
+  checkoutSession: (number: string) =>
+    request<{ url: string }>(`/api/payments/checkout/${number}/`, {
       method: "POST",
     }),
 

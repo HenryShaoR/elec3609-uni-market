@@ -52,6 +52,7 @@ export function OrderDetail() {
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   useDocumentTitle(number ? `Order ${number}` : "Order");
 
@@ -159,6 +160,23 @@ export function OrderDetail() {
     }
   }
 
+  async function handlePay() {
+    setPaying(true);
+    try {
+      const { url } = await api.checkoutSession(order!.number);
+      window.location.href = url;
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not initiate payment.",
+        tone: "error",
+      });
+      setPaying(false);
+    }
+  }
+
   if (failure) {
     return (
       <>
@@ -234,10 +252,25 @@ export function OrderDetail() {
             {fee !== null && (
               <Row label="Delivery">{formatMoney(fee, true)}</Row>
             )}
+            {buyer && (
+              <Row label="Service Surcharge (5%)">
+                {formatMoney(Number(order.total) * 0.05, true)}
+              </Row>
+            )}
+            {order.shipping_address && (
+              <Row label="Shipping Address">
+                <span className="whitespace-pre-line">
+                  {order.shipping_address}
+                </span>
+              </Row>
+            )}
             <div className="mt-1 flex items-center justify-between border-t border-line pt-2">
               <dt className="font-medium text-ink">Total</dt>
               <dd className="text-lg font-semibold text-ink">
-                {formatMoney(order.total, true)}
+                {formatMoney(
+                  buyer ? Number(order.total) * 1.05 : order.total,
+                  true,
+                )}
               </dd>
             </div>
           </dl>
@@ -271,10 +304,10 @@ export function OrderDetail() {
           <section className="flex animate-rise flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
             <p className="text-sm leading-relaxed text-ink-soft">
               {buyer
-                ? `Pay ${counterpart.display_name || counterpart.username} ${formatMoney(
-                    order.total,
+                ? `Pay ${formatMoney(
+                    Number(order.total) * 1.05,
                     true,
-                  )} and mark the order as paid. If the timer runs out first, the listing goes back on the market automatically.`
+                  )} to secure your item. If the timer runs out, the listing goes back on the market automatically.`
                 : `${counterpart.display_name || counterpart.username} is paying for this item. Cancel if you no longer want to hold it for them.`}
             </p>
 
@@ -284,9 +317,15 @@ export function OrderDetail() {
               </Button>
 
               {buyer && (
-                <Button onClick={() => navigate(`/orders/${order.number}/pay`)}>
-                  Make Payment
-                  <ArrowRight className="w-4 h-4" />
+                <Button onClick={handlePay} disabled={paying}>
+                  {paying ? (
+                    "Redirecting..."
+                  ) : (
+                    <>
+                      Pay with Stripe
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </Button>
               )}
             </div>

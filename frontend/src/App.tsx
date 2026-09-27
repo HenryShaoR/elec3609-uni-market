@@ -13,7 +13,6 @@ import { UserProfile } from "./pages/UserProfile";
 import { EditListing } from "./pages/EditListing";
 import { Orders } from "./pages/Orders";
 import { OrderDetail } from "./pages/OrderDetail";
-import { OrderPayment } from "./pages/OrderPayment";
 import { ResetPassword } from "./pages/ResetPassword";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { Layout } from "./layouts/Layout.tsx";
@@ -43,7 +42,6 @@ export default function App() {
             <Route path="/users/:username" element={<UserProfile />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/orders/:number" element={<OrderDetail />} />
-            <Route path="/orders/:number/pay" element={<OrderPayment />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

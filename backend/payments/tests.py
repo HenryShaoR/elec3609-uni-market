@@ -18,7 +18,7 @@ def make_user(username):
     )
 
 
-class PaymentIntentTests(TestCase):
+class CheckoutSessionTests(TestCase):
     def setUp(self):
         self.seller = make_user('seller')
         self.buyer = make_user('buyer')
@@ -33,53 +33,80 @@ class PaymentIntentTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(user=self.buyer)
 
-    @patch('stripe.PaymentIntent.create')
-    def test_payment_intent_success(self, mock_create):
-        mock_create.return_value.client_secret = 'secret_test_123'
+    @patch('stripe.checkout.Session.create')
+    def test_checkout_session_success(self, mock_create):
+        mock_create.return_value.url = 'https://checkout.stripe.com/test'
         
-        url = reverse('payments:payment-intent', args=[self.order.number])
+        from django.conf import settings
+        url = reverse('payments:checkout', args=[self.order.number])
         response = self.client.post(url)
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['clientSecret'], 'secret_test_123')
+        self.assertEqual(response.data['url'], 'https://checkout.stripe.com/test')
         
-        # Verify stripe was called with correct amount (in cents)
         mock_create.assert_called_once_with(
-            amount=50000, 
-            currency='aud', 
             payment_method_types=['card'],
-            metadata={'order_number': self.order.number}
+            line_items=[
+                {
+                    'price_data': {
+                        'currency': 'aud',
+                        'product_data': {
+                            'name': self.order.product.title,
+                        },
+                        'unit_amount': 50000,
+                    },
+                    'quantity': 1,
+                },
+                {
+                    'price_data': {
+                        'currency': 'aud',
+                        'product_data': {
+                            'name': 'Service Surcharge (5%)',
+                        },
+                        'unit_amount': 2500,
+                    },
+                    'quantity': 1,
+                }
+            ],
+            mode='payment',
+            success_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
+            cancel_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
+            customer_email=self.buyer.email,
+            metadata={'order_number': self.order.number},
+            payment_intent_data={
+                'metadata': {'order_number': self.order.number},
+            },
         )
 
-    def test_payment_intent_not_buyer(self):
+    def test_checkout_session_not_buyer(self):
         self.client.force_authenticate(user=self.seller)
-        url = reverse('payments:payment-intent', args=[self.order.number])
+        url = reverse('payments:checkout', args=[self.order.number])
         response = self.client.post(url)
         
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(response.data['detail'], 'Only the buyer can initiate payment.')
 
-    def test_payment_intent_order_not_found(self):
-        url = reverse('payments:payment-intent', args=['UM-INVALID'])
+    def test_checkout_session_order_not_found(self):
+        url = reverse('payments:checkout', args=['UM-INVALID'])
         response = self.client.post(url)
         
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_payment_intent_not_pending(self):
+    def test_checkout_session_not_pending(self):
         self.order.status = Order.Status.PAID
         self.order.save()
         
-        url = reverse('payments:payment-intent', args=[self.order.number])
+        url = reverse('payments:checkout', args=[self.order.number])
         response = self.client.post(url)
         
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['detail'], 'Order is not pending.')
 
-    @patch('stripe.PaymentIntent.create')
-    def test_payment_intent_stripe_error(self, mock_create):
+    @patch('stripe.checkout.Session.create')
+    def test_checkout_session_stripe_error(self, mock_create):
         mock_create.side_effect = stripe.error.StripeError('Stripe is down')
         
-        url = reverse('payments:payment-intent', args=[self.order.number])
+        url = reverse('payments:checkout', args=[self.order.number])
         response = self.client.post(url)
         
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -108,12 +135,27 @@ class StripeWebhookTests(TestCase):
             def to_dict(self):
                 return self.data
                 
-        class MockPaymentIntent:
-            id = 'pi_test_123'
+        class MockSession:
+            id = 'cs_test_123'
+            payment_intent = 'pi_test_123'
             metadata = MockMetadata({'order_number': order_number} if order_number is not None else {})
-
+            
+            def get(self, key):
+                if key == 'payment_intent':
+                    return self.payment_intent
+                elif key == 'shipping_details':
+                    return None
+                return None
+                
+            def to_dict(self):
+                return {
+                    'metadata': {'order_number': order_number} if order_number is not None else {},
+                    'payment_intent': self.payment_intent,
+                    'shipping_details': None
+                }
+                
         class MockData:
-            object = MockPaymentIntent()
+            object = MockSession()
             
         class MockEvent:
             pass
@@ -145,7 +187,7 @@ class StripeWebhookTests(TestCase):
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
     def test_webhook_success_mark_paid(self, mock_construct, mock_refund):
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -156,7 +198,7 @@ class StripeWebhookTests(TestCase):
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
     def test_webhook_missing_order_number(self, mock_construct, mock_refund):
-        mock_construct.return_value = self.make_event('payment_intent.succeeded', order_number=None)
+        mock_construct.return_value = self.make_event('checkout.session.completed', order_number=None)
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -165,7 +207,7 @@ class StripeWebhookTests(TestCase):
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
     def test_webhook_order_does_not_exist(self, mock_construct, mock_refund):
-        mock_construct.return_value = self.make_event('payment_intent.succeeded', order_number='UM-INVALID')
+        mock_construct.return_value = self.make_event('checkout.session.completed', order_number='UM-INVALID')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -177,7 +219,7 @@ class StripeWebhookTests(TestCase):
         self.order.status = Order.Status.EXPIRED
         self.order.save()
         
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -189,7 +231,7 @@ class StripeWebhookTests(TestCase):
         self.order.status = Order.Status.PAID
         self.order.save()
         
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -201,7 +243,7 @@ class StripeWebhookTests(TestCase):
     def test_webhook_order_expires_during_mark_paid(self, mock_construct, mock_refund, mock_mark_paid):
         from orders.models import ReservationError
         mock_mark_paid.side_effect = ReservationError('Expired')
-        mock_construct.return_value = self.make_event('payment_intent.succeeded')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
         
         response = self.client.post(self.url, data={}, format='json')
         
