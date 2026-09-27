@@ -106,15 +106,18 @@ export function OrderDetail() {
       .catch(() => undefined);
   }
 
-  async function run(work: () => Promise<Order>, fallback: string) {
+  async function cancelOrder() {
     setBusy(true);
     try {
-      setOrder(await work());
+      setOrder(await api.cancelOrder(order.number));
       syncCount();
       setCancelling(false);
     } catch (error) {
       addToast({
-        message: error instanceof ApiError ? error.message : fallback,
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not cancel your order.",
         tone: "error",
       });
       if (number)
@@ -252,15 +255,7 @@ export function OrderDetail() {
               </Button>
 
               {buyer && (
-                <Button
-                  onClick={() => {
-                    run(
-                      () => api.payOrder(order.number),
-                      "Could not make payment.",
-                    );
-                  }}
-                  loading={busy}
-                >
+                <Button onClick={() => navigate(`/orders/${order.number}/pay`)}>
                   Make Payment
                   <ArrowRight className="w-4 h-4" />
                 </Button>
@@ -278,16 +273,7 @@ export function OrderDetail() {
                 <Button variant="ghost" onClick={() => setCancelling(false)}>
                   Cancel
                 </Button>
-                <Button
-                  variant="danger"
-                  onClick={() =>
-                    run(
-                      () => api.cancelOrder(order.number),
-                      "Could not cancel your order.",
-                    )
-                  }
-                  loading={busy}
-                >
+                <Button variant="danger" onClick={cancelOrder} loading={busy}>
                   Confirm
                 </Button>
               </>

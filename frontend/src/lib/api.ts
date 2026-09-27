@@ -449,6 +449,11 @@ export const api = {
       body: JSON.stringify({ product_id: productId }),
     }),
 
+  paymentIntent: (number: string) =>
+    request<{ clientSecret: string }>(`/api/payments/intent/${number}/`, {
+      method: "POST",
+    }),
+
   payOrder: (number: string) =>
     request<Order>(`/api/orders/${number}/pay/`, { method: "POST" }),
 
