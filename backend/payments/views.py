@@ -33,7 +33,7 @@ class CreatePaymentIntentView(APIView):
         try:
             intent = stripe.PaymentIntent.create(
                 amount=int(order.total * 100),
-                currency='usd',
+                currency='aud',
                 metadata={'order_number': order.number},
             )
             return Response({'clientSecret': intent.client_secret})
@@ -143,7 +143,7 @@ class PayoutView(APIView):
         try:
             transfer = stripe.Transfer.create(
                 amount=int(user.balance * 100),
-                currency='usd',
+                currency='aud',
                 destination=user.stripe_account_id,
                 description='Payout from UniTrade'
             )

@@ -46,7 +46,7 @@ class PaymentIntentTests(TestCase):
         # Verify stripe was called with correct amount (in cents)
         mock_create.assert_called_once_with(
             amount=50000, 
-            currency='usd', 
+            currency='aud', 
             metadata={'order_number': self.order.number}
         )
 
@@ -286,7 +286,7 @@ class PayoutTests(TestCase):
         
         mock_transfer.assert_called_once_with(
             amount=15000,
-            currency='usd',
+            currency='aud',
             destination='acct_pay',
             description='Payout from UniTrade'
         )
