@@ -258,6 +258,9 @@ class ProfileView(APIView):
         if 'display_name' in payload.validated_data:
             user.display_name = payload.validated_data['display_name']
             user.save(update_fields=['display_name'])
+        if 'stripe_account_id' in payload.validated_data:
+            user.stripe_account_id = payload.validated_data['stripe_account_id']
+            user.save(update_fields=['stripe_account_id'])
         return Response(self.payload(user))
 
     @staticmethod

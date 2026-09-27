@@ -70,6 +70,43 @@ export function Profile() {
     }
   }
 
+  async function connectStripe() {
+    setBusy(true);
+    try {
+      const { url } = await api.connectStripe();
+      window.location.href = url;
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not connect to Stripe.",
+        tone: "error",
+      });
+      setBusy(false);
+    }
+  }
+  async function disconnectStripe() {
+    setBusy(true);
+    try {
+      await api.disconnectStripe();
+      if (me) {
+        const nextUser = { ...me, stripe_account_id: "" };
+        setUser(nextUser);
+        if (profile) setProfile({ ...profile, user: nextUser });
+      }
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not disconnect Stripe.",
+        tone: "error",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
   const me = profile?.user ?? user;
 
   return (
@@ -192,6 +229,24 @@ export function Profile() {
                       </Button>
                     </div>
                   </div>
+                </dd>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <dt className="shrink-0 text-ink-soft">Stripe Account ID</dt>
+                <dd className="flex min-w-0 flex-1 items-center justify-end gap-4">
+                  <span className="truncate font-medium text-ink">
+                    {me.stripe_account_id || "Not connected"}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    onClick={
+                      me.stripe_account_id ? disconnectStripe : connectStripe
+                    }
+                    loading={busy}
+                  >
+                    {me.stripe_account_id ? "Disconnect" : "Connect"}
+                  </Button>
                 </dd>
               </div>
 

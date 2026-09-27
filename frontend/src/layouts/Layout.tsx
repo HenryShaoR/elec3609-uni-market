@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import {
   Bell,
+  CreditCard,
   Heart,
   LogOut,
   MoreVertical,
@@ -153,6 +154,16 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
             <div className="flex items-center gap-2">
               <UserCircle className="size-4" />
               <span>Profile</span>
+            </div>
+          </Link>
+          <Link
+            to="/balance"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-green-400 cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <CreditCard className="size-4" />
+              <span>${user.balance || "0.00"}</span>
             </div>
           </Link>
           <button

@@ -31,6 +31,7 @@ import {
   formatDate,
   formatMoney,
 } from "../lib/product";
+import { Modal } from "../components/Modal";
 
 export function ProductDetail() {
   const { id } = useParams();
@@ -50,6 +51,7 @@ export function ProductDetail() {
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [savingToggle, setSavingToggle] = useState(false);
+  const [deliverySelection, setDeliverySelection] = useState(false);
 
   useDocumentTitle(product?.title ?? null);
 
@@ -259,9 +261,9 @@ export function ProductDetail() {
                 {STATUS_LABELS[product.status] ?? product.status}
               </span>
             </div>
-            {product.delivery_fee !== null && (
+            {product.delivery_fee !== null && (deliverySelection || owner) && (
               <p className="text-sm">
-                + Delivery Fees {formatMoney(product.delivery_fee, true)}
+                {`+ Delivery Fees ${formatMoney(product.delivery_fee, true)}`}
               </p>
             )}
           </div>
@@ -278,11 +280,39 @@ export function ProductDetail() {
             </Row>
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
-              <span className="text-right">
-                {product.allows_pickup && <>Face-to-face</>}
-                {product.allows_pickup && product.allows_delivery && <br />}
-                {product.allows_delivery && <>Delivery</>}
-              </span>
+              {!owner &&
+              !guest &&
+              product.allows_pickup &&
+              product.allows_delivery ? (
+                <div className="flex flex-col gap-2 mt-0.5">
+                  <label className="flex items-center justify-end gap-2 cursor-pointer">
+                    <span>Face-to-face</span>
+                    <input
+                      type="radio"
+                      name="trade_method"
+                      checked={!deliverySelection}
+                      onChange={() => setDeliverySelection(false)}
+                      className="accent-brand cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center justify-end gap-2 cursor-pointer">
+                    <span>Delivery</span>
+                    <input
+                      type="radio"
+                      name="trade_method"
+                      checked={deliverySelection}
+                      onChange={() => setDeliverySelection(true)}
+                      className="accent-brand cursor-pointer"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <span className="text-right">
+                  {product.allows_pickup && <>Face-to-face</>}
+                  {product.allows_pickup && product.allows_delivery && <br />}
+                  {product.allows_delivery && <>Delivery</>}
+                </span>
+              )}
             </Row>
           </dl>
 
@@ -353,6 +383,11 @@ export function ProductDetail() {
               product={product}
               guest={guest}
               user={user}
+              isDelivery={
+                product.allows_delivery && !product.allows_pickup
+                  ? true
+                  : deliverySelection
+              }
               onStale={() =>
                 api
                   .product(product.id)
@@ -365,14 +400,11 @@ export function ProductDetail() {
       </div>
 
       {confirmingDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/5 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl bg-paper p-6 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)]">
-            <h3 className="text-lg font-semibold text-ink">Delete Listing</h3>
-            <p className="mt-2 text-sm text-ink-soft">
-              Are you sure you want to delete this listing? This action cannot
-              be undone.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
+        <Modal
+          title="Delete Listing"
+          content="Are you sure you want to delete this listing? This action cannot be undone."
+          footer={
+            <>
               <Button
                 variant="ghost"
                 onClick={() => setConfirmingDelete(false)}
@@ -382,9 +414,9 @@ export function ProductDetail() {
               <Button variant="danger" onClick={remove} loading={busy}>
                 Confirm delete
               </Button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
     </Shell>
   );
@@ -394,11 +426,13 @@ function BuyerActions({
   product,
   guest,
   user,
+  isDelivery,
   onStale,
 }: {
   product: Product;
   guest: boolean;
   user: User | null;
+  isDelivery: boolean;
   onStale: () => void;
 }) {
   const navigate = useNavigate();
@@ -413,10 +447,10 @@ function BuyerActions({
   const canTrade = user !== null && user.can_trade;
   const holding = product.my_order;
 
-  async function reserve() {
+  async function reserve(isDelivery?: boolean) {
     setBusy(true);
     try {
-      const order = await api.reserveProduct(product.id);
+      const order = await api.reserveProduct(product.id, isDelivery);
       refreshBadges();
       navigate(`/orders/${order.number}`, { state: { justCreated: true } });
     } catch (error) {
@@ -462,7 +496,7 @@ function BuyerActions({
               full
               loading={busy}
               disabled={!available || !canTrade}
-              onClick={reserve}
+              onClick={() => reserve(isDelivery)}
               title={
                 !available
                   ? "This listing is not available right now."

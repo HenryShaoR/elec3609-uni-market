@@ -95,6 +95,8 @@ export interface User {
   username: string;
   email: string;
   display_name: string;
+  stripe_account_id: string;
+  balance: string;
   can_trade: boolean;
 }
 
@@ -305,6 +307,14 @@ export interface PasswordPolicy {
   rules: { code: string; label: string }[];
 }
 
+export interface Transaction {
+  id: number;
+  amount: string;
+  type: "earning" | "withdrawal";
+  description: string;
+  created_at: string;
+}
+
 export const api = {
   register: (payload: RegisterPayload) =>
     request<RegisterResponse>("/api/auth/register/", {
@@ -347,7 +357,10 @@ export const api = {
   profile: (signal?: AbortSignal) =>
     request<Profile>("/api/auth/profile/", { signal }),
 
-  updateProfile: (patch: { display_name: string }) =>
+  updateProfile: (patch: {
+    display_name?: string;
+    stripe_account_id?: string;
+  }) =>
     request<Profile>("/api/auth/profile/", {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -443,14 +456,33 @@ export const api = {
   order: (number: string, signal?: AbortSignal) =>
     request<Order>(`/api/orders/${number}/`, { signal }),
 
-  reserveProduct: (productId: number) =>
+  completeOrder: (number: string) =>
+    request<Order>(`/api/orders/${number}/complete/`, { method: "POST" }),
+
+  reserveProduct: (productId: number, isDelivery?: boolean) =>
     request<Order>("/api/orders/", {
       method: "POST",
-      body: JSON.stringify({ product_id: productId }),
+      body: JSON.stringify({
+        product_id: productId,
+        is_delivery: isDelivery ?? null,
+      }),
     }),
 
-  payOrder: (number: string) =>
-    request<Order>(`/api/orders/${number}/pay/`, { method: "POST" }),
+  paymentIntent: (number: string) =>
+    request<{ clientSecret: string }>(`/api/payments/intent/${number}/`, {
+      method: "POST",
+    }),
+
+  connectStripe: () =>
+    request<{ url: string }>("/api/payments/connect/", { method: "POST" }),
+
+  disconnectStripe: () =>
+    request<null>("/api/payments/connect/", { method: "DELETE" }),
+
+  transactions: () => request<Transaction[]>("/api/payments/transactions/"),
+
+  payout: () =>
+    request<{ detail: string }>("/api/payments/payout/", { method: "POST" }),
 
   cancelOrder: (number: string) =>
     request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),

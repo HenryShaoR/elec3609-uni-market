@@ -1,0 +1,161 @@
+import stripe
+from django.conf import settings
+from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated, AllowAny
+
+from orders.models import Order, ReservationError
+
+stripe.api_key = settings.STRIPE_SECRET_KEY
+
+class CreatePaymentIntentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, number):
+        try:
+            order = Order.objects.get(number=number)
+        except Order.DoesNotExist:
+            return Response({'detail': 'Order not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if order.buyer_id != request.user.id:
+            return Response(
+                {'detail': 'Only the buyer can initiate payment.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+            
+        if order.status != 'pending':
+            return Response({'detail': 'Order is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            intent = stripe.PaymentIntent.create(
+                amount=int(order.total * 100),
+                currency='aud',
+                payment_method_types=['card'],
+                metadata={'order_number': order.number},
+            )
+            return Response({'clientSecret': intent.client_secret})
+        except Exception as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+@method_decorator(csrf_exempt, name='dispatch')
+class StripeWebhookView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        payload = request.body
+        sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
+        endpoint_secret = settings.STRIPE_WEBHOOK_SECRET
+
+        try:
+            event = stripe.Webhook.construct_event(
+                payload, sig_header, endpoint_secret
+            )
+        except ValueError:
+            return HttpResponse(status=400)
+        except stripe.error.SignatureVerificationError:
+            return HttpResponse(status=400)
+
+        if event.type == 'payment_intent.succeeded':
+            payment_intent = event.data.object
+            order_number = payment_intent.metadata.to_dict().get('order_number') if payment_intent.metadata else None
+            
+            if order_number:
+                try:
+                    order = Order.objects.get(number=order_number)
+                    if order.status == 'pending':
+                        try:
+                            order.mark_paid()
+                        except ReservationError:
+                            stripe.Refund.create(payment_intent=payment_intent.id)
+                    elif order.status != 'paid':
+                        stripe.Refund.create(payment_intent=payment_intent.id)
+                except Order.DoesNotExist:
+                    stripe.Refund.create(payment_intent=payment_intent.id)
+
+        return HttpResponse(status=200)
+
+class StripeConnectView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        
+        if not user.stripe_account_id:
+            try:
+                account = stripe.Account.create(
+                    type="express",
+                    email=user.email,
+                    business_type="individual",
+                    capabilities={"transfers": {"requested": True}},
+                )
+                user.stripe_account_id = account.id
+                user.save(update_fields=['stripe_account_id'])
+            except Exception as e:
+                return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            account_link = stripe.AccountLink.create(
+                account=user.stripe_account_id,
+                refresh_url=f"{settings.FRONTEND_URL}/profile",
+                return_url=f"{settings.FRONTEND_URL}/profile",
+                type="account_onboarding",
+            )
+            return Response({'url': account_link.url})
+        except Exception as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    def delete(self, request):
+        user = request.user
+        if user.stripe_account_id:
+            try:
+                stripe.Account.delete(user.stripe_account_id)
+            except Exception:
+                pass
+            user.stripe_account_id = ''
+            user.save(update_fields=['stripe_account_id'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+from .models import Transaction
+from .serializers import TransactionSerializer
+
+class TransactionListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        transactions = Transaction.objects.filter(user=request.user)
+        serializer = TransactionSerializer(transactions, many=True)
+        return Response(serializer.data)
+
+class PayoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        if not user.stripe_account_id:
+            return Response({'detail': 'No Stripe account connected.'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if user.balance <= 0:
+            return Response({'detail': 'No balance to transfer.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        try:
+            transfer = stripe.Transfer.create(
+                amount=int(user.balance * 100),
+                currency='aud',
+                destination=user.stripe_account_id,
+                description='Payout from UniTrade'
+            )
+            Transaction.objects.create(
+                user=user,
+                amount=-user.balance,
+                type=Transaction.TransactionType.WITHDRAWAL,
+                description='Transferred to Stripe Account'
+            )
+            user.balance = 0
+            user.save(update_fields=['balance'])
+            return Response({'detail': 'Transfer successful.'})
+        except Exception as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)

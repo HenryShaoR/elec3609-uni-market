@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     'accounts',
     'catalog',
     'orders',
+    'payments',
     'storage',
 ]
 
@@ -254,3 +255,7 @@ REST_FRAMEWORK = {
 
 CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[FRONTEND_URL])
 CORS_ALLOW_CREDENTIALS = True
+
+# Stripe
+STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY', default='')
+STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='')

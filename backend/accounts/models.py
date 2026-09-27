@@ -20,6 +20,8 @@ def generate_code():
 class User(AbstractUser):
     email = models.EmailField('educational email', unique=True)
     display_name = models.CharField(max_length=60, blank=True)
+    stripe_account_id = models.CharField(max_length=100, blank=True)
+    balance = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
     REQUIRED_FIELDS = ['email']
 

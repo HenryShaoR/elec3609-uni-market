@@ -45,7 +45,11 @@ class OrderViewSet(
         payload = ReservationSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         try:
-            order = Order.place(request.user, payload.validated_data['product_id'])
+            order = Order.place(
+                request.user, 
+                payload.validated_data['product_id'],
+                is_delivery=payload.validated_data.get('is_delivery')
+            )
         except ReservationError as failure:
             return Response(
                 {'detail': str(failure), 'reason': failure.reason},
@@ -55,24 +59,19 @@ class OrderViewSet(
         return Response(body, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
-    def pay(self, request, number=None):
+    def cancel(self, request, number=None):
         order = self.get_object()
-        if order.buyer_id != request.user.id:
-            return Response(
-                {'detail': 'Only the buyer can pay for this order.'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
         try:
-            order.mark_paid()
+            order.cancel(request.user)
         except ReservationError as failure:
             return Response({'detail': str(failure)}, status=status.HTTP_409_CONFLICT)
         return Response(self.get_serializer(order).data)
 
     @action(detail=True, methods=['post'])
-    def cancel(self, request, number=None):
+    def complete(self, request, number=None):
         order = self.get_object()
         try:
-            order.cancel(request.user)
+            order.complete(request.user)
         except ReservationError as failure:
             return Response({'detail': str(failure)}, status=status.HTTP_409_CONFLICT)
         return Response(self.get_serializer(order).data)

@@ -21,9 +21,12 @@ import {
   useCountdown,
 } from "../lib/orders";
 import { formatDateTime, formatMoney } from "../lib/product";
+import { Modal } from "../components/Modal";
+import { ArrowRight } from "lucide-react";
 
 const CLOSED_NOTES: Record<string, string> = {
-  paid: "Payment is recorded and the listing is marked sold. Arrange the handover directly.",
+  paid: "Payment is secured. Arrange the handover directly.",
+  completed: "Order is completed and funds have been released.",
   cancelled:
     "This reservation was cancelled, so the listing went back on the market.",
   expired: "The payment window closed, so the listing went back on the market.",
@@ -46,8 +49,9 @@ export function OrderDetail() {
   }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<"pay" | "cancel" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [completing, setCompleting] = useState(false);
 
   useDocumentTitle(number ? `Order ${number}` : "Order");
 
@@ -104,18 +108,47 @@ export function OrderDetail() {
       .catch(() => undefined);
   }
 
-  async function run(work: () => Promise<Order>, fallback: string) {
+  async function cancelOrder() {
     setBusy(true);
     try {
-      setOrder(await work());
-      setConfirming(null);
+      setOrder(await api.cancelOrder(order!.number));
       syncCount();
+      setCancelling(false);
     } catch (error) {
       addToast({
-        message: error instanceof ApiError ? error.message : fallback,
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not cancel your order.",
         tone: "error",
       });
-      setConfirming(null);
+      if (number)
+        api
+          .order(number)
+          .then(setOrder)
+          .catch(() => undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeOrderAction() {
+    setBusy(true);
+    try {
+      setOrder(await api.completeOrder(order!.number));
+      setCompleting(false);
+      addToast({
+        message: "Order completed successfully.",
+        tone: "success",
+      });
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not complete your order.",
+        tone: "error",
+      });
       if (number)
         api
           .order(number)
@@ -245,61 +278,73 @@ export function OrderDetail() {
                 : `${counterpart.display_name || counterpart.username} is paying for this item. Cancel if you no longer want to hold it for them.`}
             </p>
 
-            <div className="flex flex-wrap gap-2">
-              {buyer &&
-                (confirming === "pay" ? (
-                  <>
-                    <Button variant="ghost" onClick={() => setConfirming(null)}>
-                      Not yet
-                    </Button>
-                    <Button
-                      loading={busy}
-                      onClick={() =>
-                        run(
-                          () => api.payOrder(order.number),
-                          "Could not record the payment.",
-                        )
-                      }
-                    >
-                      Confirm payment
-                    </Button>
-                  </>
-                ) : (
-                  <Button onClick={() => setConfirming("pay")}>
-                    Mark as paid
-                  </Button>
-                ))}
+            <div className="flex flex-wrap gap-2 justify-between">
+              <Button variant="danger" onClick={() => setCancelling(true)}>
+                Cancel reservation
+              </Button>
 
-              {confirming === "cancel" ? (
-                <>
-                  <Button variant="ghost" onClick={() => setConfirming(null)}>
-                    Keep it
-                  </Button>
-                  <Button
-                    variant="danger"
-                    loading={busy}
-                    onClick={() =>
-                      run(
-                        () => api.cancelOrder(order.number),
-                        "Could not cancel the order.",
-                      )
-                    }
-                  >
-                    Confirm cancel
-                  </Button>
-                </>
-              ) : (
-                confirming === null && (
-                  <Button
-                    variant="danger"
-                    onClick={() => setConfirming("cancel")}
-                  >
-                    Cancel reservation
-                  </Button>
-                )
+              {buyer && (
+                <Button onClick={() => navigate(`/orders/${order.number}/pay`)}>
+                  Make Payment
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
               )}
             </div>
           </section>
+        )}
+
+        {order.status === "paid" && buyer && (
+          <section className="flex animate-rise flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
+            <p className="text-sm leading-relaxed text-ink-soft">
+              After you have received the item from the seller, confirm that it
+              is in good condition to complete the order and release the funds
+              to the seller.
+            </p>
+
+            <div className="flex flex-wrap gap-2 justify-end">
+              <Button onClick={() => setCompleting(true)}>
+                Confirm received
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {cancelling && (
+          <Modal
+            title="Cancel Reservation"
+            content="Are you sure you want to cancel this reservation? The item will be available in the market again."
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setCancelling(false)}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onClick={cancelOrder} loading={busy}>
+                  Confirm
+                </Button>
+              </>
+            }
+          />
+        )}
+
+        {completing && (
+          <Modal
+            title="Confirm Received"
+            content="Are you sure you want to complete this order? The funds will be released to the seller, and this action cannot be undone."
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setCompleting(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={completeOrderAction}
+                  loading={busy}
+                >
+                  Confirm
+                </Button>
+              </>
+            }
+          />
         )}
       </main>
     </>
