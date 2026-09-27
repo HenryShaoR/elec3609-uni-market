@@ -109,7 +109,7 @@ export function OrderDetail() {
   async function cancelOrder() {
     setBusy(true);
     try {
-      setOrder(await api.cancelOrder(order.number));
+      setOrder(await api.cancelOrder(order!.number));
       syncCount();
       setCancelling(false);
     } catch (error) {

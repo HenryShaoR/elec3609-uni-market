@@ -62,7 +62,10 @@ export function OrderPayment() {
       )}
 
       {clientSecret && (
-        <Elements stripe={stripePromise} options={{ clientSecret, appearance: { theme: "night" } }}>
+        <Elements
+          stripe={stripePromise}
+          options={{ clientSecret, appearance: { theme: "night" } }}
+        >
           <ElementsConsumer>
             {({ stripe, elements }) => (
               <form
