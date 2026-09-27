@@ -115,3 +115,44 @@ class StripeConnectView(APIView):
             user.stripe_account_id = ''
             user.save(update_fields=['stripe_account_id'])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+from .models import Transaction
+from .serializers import TransactionSerializer
+
+class TransactionListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        transactions = Transaction.objects.filter(user=request.user)
+        serializer = TransactionSerializer(transactions, many=True)
+        return Response(serializer.data)
+
+class PayoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        if not user.stripe_account_id:
+            return Response({'detail': 'No Stripe account connected.'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if user.balance <= 0:
+            return Response({'detail': 'No balance to transfer.'}, status=status.HTTP_400_BAD_REQUEST)
+            
+        try:
+            transfer = stripe.Transfer.create(
+                amount=int(user.balance * 100),
+                currency='usd',
+                destination=user.stripe_account_id,
+                description='Payout from UniTrade'
+            )
+            Transaction.objects.create(
+                user=user,
+                amount=-user.balance,
+                type=Transaction.TransactionType.WITHDRAWAL,
+                description='Transferred to Stripe Account'
+            )
+            user.balance = 0
+            user.save(update_fields=['balance'])
+            return Response({'detail': 'Transfer successful.'})
+        except Exception as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)

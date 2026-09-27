@@ -307,6 +307,14 @@ export interface PasswordPolicy {
   rules: { code: string; label: string }[];
 }
 
+export interface Transaction {
+  id: number;
+  amount: string;
+  type: "payment" | "earning" | "withdrawal";
+  description: string;
+  created_at: string;
+}
+
 export const api = {
   register: (payload: RegisterPayload) =>
     request<RegisterResponse>("/api/auth/register/", {
@@ -461,6 +469,12 @@ export const api = {
 
   disconnectStripe: () =>
     request<null>("/api/payments/connect/", { method: "DELETE" }),
+
+  transactions: () =>
+    request<Transaction[]>("/api/payments/transactions/"),
+
+  payout: () =>
+    request<{ detail: string }>("/api/payments/payout/", { method: "POST" }),
 
   cancelOrder: (number: string) =>
     request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),

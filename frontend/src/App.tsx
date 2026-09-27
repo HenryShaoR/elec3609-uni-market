@@ -8,6 +8,7 @@ import { Register } from "./pages/Register";
 import { Saved } from "./pages/Saved";
 import { Notifications } from "./pages/Notifications";
 import { Profile } from "./pages/Profile";
+import { Balance } from "./pages/Balance";
 import { UserProfile } from "./pages/UserProfile";
 import { EditListing } from "./pages/EditListing";
 import { Orders } from "./pages/Orders";
@@ -38,6 +39,7 @@ export default function App() {
             <Route path="/saved" element={<Saved />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/balance" element={<Balance />} />
             <Route path="/users/:username" element={<UserProfile />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/orders/:number" element={<OrderDetail />} />
