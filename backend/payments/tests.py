@@ -206,3 +206,125 @@ class StripeWebhookTests(TestCase):
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         mock_refund.assert_called_once_with(payment_intent='pi_test_123')
+
+class StripeConnectTests(TestCase):
+    def setUp(self):
+        self.user = make_user('connect_user')
+        self.url = reverse('payments:connect')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    @patch('stripe.AccountLink.create')
+    @patch('stripe.Account.create')
+    def test_connect_stripe_new_account(self, mock_acct_create, mock_link_create):
+        mock_acct_create.return_value.id = 'acct_123'
+        mock_link_create.return_value.url = 'https://connect.stripe.com/setup/s/123'
+
+        response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['url'], 'https://connect.stripe.com/setup/s/123')
+        
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.stripe_account_id, 'acct_123')
+        
+        mock_acct_create.assert_called_once_with(type='standard', email=self.user.email)
+        mock_link_create.assert_called_once()
+
+    @patch('stripe.AccountLink.create')
+    def test_connect_stripe_existing_account(self, mock_link_create):
+        self.user.stripe_account_id = 'acct_456'
+        self.user.save()
+        
+        mock_link_create.return_value.url = 'https://connect.stripe.com/setup/s/456'
+
+        response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['url'], 'https://connect.stripe.com/setup/s/456')
+        
+        mock_link_create.assert_called_once()
+
+    @patch('stripe.Account.delete')
+    def test_disconnect_stripe(self, mock_acct_delete):
+        self.user.stripe_account_id = 'acct_789'
+        self.user.save()
+
+        response = self.client.delete(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.stripe_account_id, '')
+        mock_acct_delete.assert_called_once_with('acct_789')
+
+
+class PayoutTests(TestCase):
+    def setUp(self):
+        self.user = make_user('payout_user')
+        self.user.stripe_account_id = 'acct_pay'
+        self.user.balance = Decimal('150.00')
+        self.user.save()
+        
+        self.url = reverse('payments:payout')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    @patch('stripe.Transfer.create')
+    def test_payout_success(self, mock_transfer):
+        response = self.client.post(self.url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['detail'], 'Transfer successful.')
+        
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.balance, Decimal('0.00'))
+        
+        mock_transfer.assert_called_once_with(
+            amount=15000,
+            currency='usd',
+            destination='acct_pay',
+            description='Payout from UniTrade'
+        )
+
+    def test_payout_no_stripe_account(self):
+        self.user.stripe_account_id = ''
+        self.user.save()
+        
+        response = self.client.post(self.url)
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['detail'], 'No Stripe account connected.')
+
+    def test_payout_no_balance(self):
+        self.user.balance = Decimal('0.00')
+        self.user.save()
+        
+        response = self.client.post(self.url)
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['detail'], 'No balance to transfer.')
+
+
+class TransactionTests(TestCase):
+    def setUp(self):
+        self.user = make_user('tx_user')
+        self.url = reverse('payments:transactions')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_list_transactions(self):
+        from .models import Transaction
+        Transaction.objects.create(
+            user=self.user,
+            amount=Decimal('50.00'),
+            type=Transaction.TransactionType.EARNING,
+            description='Test earning'
+        )
+        
+        response = self.client.get(self.url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['amount'], '50.00')
+        self.assertEqual(response.data[0]['type'], 'earning')
+        self.assertEqual(response.data[0]['description'], 'Test earning')
