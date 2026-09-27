@@ -12,6 +12,7 @@ import { Button } from "../components/Button";
 import { ApiError, api } from "../lib/api";
 import type { Order, User } from "../lib/api";
 import { useBadges } from "../lib/badges";
+import { useToast } from "../contexts/ToastContext";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
 import {
   ORDER_BADGE,
@@ -35,6 +36,7 @@ export function OrderDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const { setOrders } = useBadges();
+  const { addToast } = useToast();
 
   const justCreated = Boolean(
     (location.state as { justCreated?: boolean } | null)?.justCreated,
@@ -46,7 +48,6 @@ export function OrderDetail() {
   }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
@@ -88,6 +89,16 @@ export function OrderDetail() {
       .catch(() => undefined);
   }, [pending, remaining, number]);
 
+  useEffect(() => {
+    if (justCreated && pending && order) {
+      addToast({
+        message: `Reserved. ${order.product.title} is held for you.`,
+        tone: "success",
+      });
+      navigate(".", { replace: true, state: {} });
+    }
+  }, [justCreated, pending, order, navigate, addToast]);
+
   function syncCount() {
     api
       .openOrderCount()
@@ -97,12 +108,15 @@ export function OrderDetail() {
 
   async function run(work: () => Promise<Order>, fallback: string) {
     setBusy(true);
-    setProblem(null);
     try {
       setOrder(await work());
       syncCount();
+      setCancelling(false);
     } catch (error) {
-      setProblem(error instanceof ApiError ? error.message : fallback);
+      addToast({
+        message: error instanceof ApiError ? error.message : fallback,
+        tone: "error",
+      });
       if (number)
         api
           .order(number)
@@ -148,13 +162,6 @@ export function OrderDetail() {
     <>
       <main className="mx-auto flex max-w-2xl flex-col gap-4 px-5 py-8 sm:px-8">
         <BackLink />
-
-        {justCreated && pending && (
-          <Alert tone="success">
-            Reserved. {order.product.title} is held for you.
-          </Alert>
-        )}
-        {problem && <Alert tone="error">{problem}</Alert>}
 
         <section className="flex animate-rise flex-col gap-4 rounded-2xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
