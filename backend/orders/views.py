@@ -55,20 +55,6 @@ class OrderViewSet(
         return Response(body, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
-    def pay(self, request, number=None):
-        order = self.get_object()
-        if order.buyer_id != request.user.id:
-            return Response(
-                {'detail': 'Only the buyer can pay for this order.'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        try:
-            order.mark_paid()
-        except ReservationError as failure:
-            return Response({'detail': str(failure)}, status=status.HTTP_409_CONFLICT)
-        return Response(self.get_serializer(order).data)
-
-    @action(detail=True, methods=['post'])
     def cancel(self, request, number=None):
         order = self.get_object()
         try:

@@ -454,9 +454,6 @@ export const api = {
       method: "POST",
     }),
 
-  payOrder: (number: string) =>
-    request<Order>(`/api/orders/${number}/pay/`, { method: "POST" }),
-
   cancelOrder: (number: string) =>
     request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),
 
