@@ -87,8 +87,10 @@ class StripeConnectView(APIView):
         if not user.stripe_account_id:
             try:
                 account = stripe.Account.create(
-                    type="standard",
+                    type="express",
                     email=user.email,
+                    business_type="individual",
+                    capabilities={"transfers": {"requested": True}},
                 )
                 user.stripe_account_id = account.id
                 user.save(update_fields=['stripe_account_id'])

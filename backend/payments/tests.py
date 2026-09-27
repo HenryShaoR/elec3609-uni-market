@@ -228,7 +228,12 @@ class StripeConnectTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.stripe_account_id, 'acct_123')
         
-        mock_acct_create.assert_called_once_with(type='standard', email=self.user.email)
+        mock_acct_create.assert_called_once_with(
+            type='express', 
+            email=self.user.email,
+            business_type="individual",
+            capabilities={"transfers": {"requested": True}},
+        )
         mock_link_create.assert_called_once()
 
     @patch('stripe.AccountLink.create')
