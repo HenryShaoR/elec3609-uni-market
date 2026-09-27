@@ -18,7 +18,7 @@ import { CategoryChip } from "../components/CategoryChip";
 import { ConditionMeter } from "../components/ConditionMeter";
 import { ProductGallery } from "../components/ProductGallery";
 import { RatingSummary } from "../components/RatingSummary";
-import { Toast } from "../components/Toast";
+import { useToast } from "../contexts/ToastContext";
 import { useBadges } from "../lib/badges";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
 import { joinedLabel } from "../lib/profile";
@@ -406,8 +406,7 @@ function BuyerActions({
   const back = loginPath(window.location.pathname);
 
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [capped, setCapped] = useState<string | null>(null);
+  const { addToast } = useToast();
 
   const status = product.status;
   const available = status === "available";
@@ -416,7 +415,6 @@ function BuyerActions({
 
   async function reserve() {
     setBusy(true);
-    setProblem(null);
     try {
       const order = await api.reserveProduct(product.id);
       refreshBadges();
@@ -426,13 +424,20 @@ function BuyerActions({
         error instanceof ApiError &&
         error.fields.reason?.[0] === "limit_reached";
       if (limitReached) {
-        setCapped(error.message);
+        addToast({
+          message: error.message,
+          tone: "error",
+          actionLabel: "View orders",
+          actionTo: "/orders",
+        });
       } else {
-        setProblem(
-          error instanceof ApiError
-            ? error.message
-            : "Could not reserve this listing.",
-        );
+        addToast({
+          message:
+            error instanceof ApiError
+              ? error.message
+              : "Could not reserve this listing.",
+          tone: "error",
+        });
         onStale();
       }
       setBusy(false);
@@ -441,15 +446,6 @@ function BuyerActions({
 
   return (
     <section className="flex flex-col gap-3">
-      {capped && (
-        <Toast
-          message={capped}
-          actionLabel="View orders"
-          actionTo="/orders"
-          onClose={() => setCapped(null)}
-        />
-      )}
-
       {!guest && (
         <div className="grid grid-cols-2 gap-2">
           <Action guest={guest} to={back}>
@@ -481,8 +477,6 @@ function BuyerActions({
           )}
         </div>
       )}
-
-      {problem && <Alert tone="error">{problem}</Alert>}
 
       {status === "reserved" &&
         (holding ? (
