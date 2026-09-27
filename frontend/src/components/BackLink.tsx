@@ -11,7 +11,7 @@ export function BackLink({ fallback = "/products" }: { fallback?: string }) {
         window.history.length > 1 ? navigate(-1) : navigate(fallback)
       }
       className="-ml-1 inline-flex w-fit items-center gap-1.5 rounded-lg px-1 py-0.5 text-sm
-        text-ink-soft transition-colors duration-200 hover:text-ink"
+        text-ink-soft transition-colors duration-200 hover:text-ink cursor-pointer"
     >
       <ArrowLeft className="size-4" strokeWidth={2} aria-hidden />
       Back
