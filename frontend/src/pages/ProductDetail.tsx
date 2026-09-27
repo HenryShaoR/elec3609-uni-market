@@ -51,6 +51,7 @@ export function ProductDetail() {
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [savingToggle, setSavingToggle] = useState(false);
+  const [deliverySelection, setDeliverySelection] = useState(false);
 
   useDocumentTitle(product?.title ?? null);
 
@@ -260,9 +261,9 @@ export function ProductDetail() {
                 {STATUS_LABELS[product.status] ?? product.status}
               </span>
             </div>
-            {product.delivery_fee !== null && (
+            {product.delivery_fee !== null && deliverySelection && (
               <p className="text-sm">
-                + Delivery Fees {formatMoney(product.delivery_fee, true)}
+                {`+ Delivery Fees ${formatMoney(product.delivery_fee, true)}`}
               </p>
             )}
           </div>
@@ -279,11 +280,36 @@ export function ProductDetail() {
             </Row>
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
-              <span className="text-right">
-                {product.allows_pickup && <>Face-to-face</>}
-                {product.allows_pickup && product.allows_delivery && <br />}
-                {product.allows_delivery && <>Delivery</>}
-              </span>
+              {!owner && !guest && product.allows_pickup && product.allows_delivery ? (
+                <div className="flex flex-col gap-2 mt-0.5">
+                  <label className="flex items-center justify-end gap-2 cursor-pointer">
+                    <span>Face-to-face</span>
+                    <input
+                      type="radio"
+                      name="trade_method"
+                      checked={!deliverySelection}
+                      onChange={() => setDeliverySelection(false)}
+                      className="accent-brand cursor-pointer"
+                    />
+                  </label>
+                  <label className="flex items-center justify-end gap-2 cursor-pointer">
+                    <span>Delivery</span>
+                    <input
+                      type="radio"
+                      name="trade_method"
+                      checked={deliverySelection}
+                      onChange={() => setDeliverySelection(true)}
+                      className="accent-brand cursor-pointer"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <span className="text-right">
+                  {product.allows_pickup && <>Face-to-face</>}
+                  {product.allows_pickup && product.allows_delivery && <br />}
+                  {product.allows_delivery && <>Delivery</>}
+                </span>
+              )}
             </Row>
           </dl>
 
@@ -354,6 +380,7 @@ export function ProductDetail() {
               product={product}
               guest={guest}
               user={user}
+              isDelivery={product.allows_delivery && !product.allows_pickup ? true : deliverySelection}
               onStale={() =>
                 api
                   .product(product.id)
@@ -392,11 +419,13 @@ function BuyerActions({
   product,
   guest,
   user,
+  isDelivery,
   onStale,
 }: {
   product: Product;
   guest: boolean;
   user: User | null;
+  isDelivery: boolean;
   onStale: () => void;
 }) {
   const navigate = useNavigate();
@@ -411,10 +440,10 @@ function BuyerActions({
   const canTrade = user !== null && user.can_trade;
   const holding = product.my_order;
 
-  async function reserve() {
+  async function reserve(isDelivery?: boolean) {
     setBusy(true);
     try {
-      const order = await api.reserveProduct(product.id);
+      const order = await api.reserveProduct(product.id, isDelivery);
       refreshBadges();
       navigate(`/orders/${order.number}`, { state: { justCreated: true } });
     } catch (error) {
@@ -460,7 +489,7 @@ function BuyerActions({
               full
               loading={busy}
               disabled={!available || !canTrade}
-              onClick={reserve}
+              onClick={() => reserve(isDelivery)}
               title={
                 !available
                   ? "This listing is not available right now."

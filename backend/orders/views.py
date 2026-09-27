@@ -45,7 +45,11 @@ class OrderViewSet(
         payload = ReservationSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         try:
-            order = Order.place(request.user, payload.validated_data['product_id'])
+            order = Order.place(
+                request.user, 
+                payload.validated_data['product_id'],
+                is_delivery=payload.validated_data.get('is_delivery')
+            )
         except ReservationError as failure:
             return Response(
                 {'detail': str(failure), 'reason': failure.reason},

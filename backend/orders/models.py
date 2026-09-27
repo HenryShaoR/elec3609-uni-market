@@ -142,7 +142,7 @@ class Order(models.Model):
         return max(0, int((self.expires_at - timezone.now()).total_seconds()))
 
     @classmethod
-    def place(cls, buyer, product_id):
+    def place(cls, buyer, product_id, is_delivery=None):
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=buyer.id)
             cls.objects.filter(
@@ -176,13 +176,28 @@ class Order(models.Model):
             ).exists():
                 raise ReservationError('This listing is already reserved.')
 
+            if is_delivery is None:
+                if product.allows_delivery and not product.allows_pickup:
+                    is_delivery = True
+                elif product.allows_pickup and not product.allows_delivery:
+                    is_delivery = False
+                elif product.allows_delivery and product.allows_pickup:
+                    raise ReservationError('You must specify pickup or delivery.')
+                else:
+                    is_delivery = False
+
+            if is_delivery and not product.allows_delivery:
+                raise ReservationError('This listing does not offer delivery.')
+            if not is_delivery and not product.allows_pickup:
+                raise ReservationError('This listing does not offer face-to-face pickup.')
+
             ttl = timedelta(minutes=settings.ORDER_RESERVATION_TTL_MINUTES)
             order = cls.objects.create(
                 product=product,
                 buyer=buyer,
                 seller_id=product.seller_id,
                 price=product.price,
-                delivery_fee=None,
+                delivery_fee=product.delivery_fee if is_delivery else None,
                 expires_at=timezone.now() + ttl,
             )
             product.status = Product.Status.RESERVED

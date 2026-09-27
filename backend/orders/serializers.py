@@ -30,3 +30,4 @@ class OrderSerializer(serializers.ModelSerializer):
 
 class ReservationSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
+    is_delivery = serializers.BooleanField(required=False, allow_null=True, default=None)

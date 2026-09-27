@@ -453,10 +453,10 @@ export const api = {
   order: (number: string, signal?: AbortSignal) =>
     request<Order>(`/api/orders/${number}/`, { signal }),
 
-  reserveProduct: (productId: number) =>
+  reserveProduct: (productId: number, isDelivery?: boolean) =>
     request<Order>("/api/orders/", {
       method: "POST",
-      body: JSON.stringify({ product_id: productId }),
+      body: JSON.stringify({ product_id: productId, is_delivery: isDelivery ?? null }),
     }),
 
   paymentIntent: (number: string) =>
