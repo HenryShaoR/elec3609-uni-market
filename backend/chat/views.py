@@ -1,4 +1,5 @@
 from rest_framework import generics, permissions, status
+from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from django.db.models import Q
@@ -96,3 +97,20 @@ class MessageListView(generics.ListCreateAPIView):
             
         # Update conversation updated_at and read counts
         conversation.save()
+
+class UnreadCountView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        conversations = Conversation.objects.filter(Q(buyer=user) | Q(product__seller=user))
+        
+        unread = 0
+        for conv in conversations:
+            total = conv.messages.count()
+            if user == conv.buyer:
+                unread += max(0, total - conv.buyer_read_count)
+            else:
+                unread += max(0, total - conv.seller_read_count)
+                
+        return Response({'count': unread})

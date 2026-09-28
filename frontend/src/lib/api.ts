@@ -544,6 +544,8 @@ export const api = {
     }),
   messages: (conversationId: number) =>
     request<Message[]>(`/api/messages/${conversationId}/messages/`),
+  unreadMessagesCount: () =>
+    request<{ count: number }>("/api/messages/unread-count/"),
   sendMessage: (conversationId: number, text: string) =>
     request<Message>(`/api/messages/${conversationId}/messages/`, {
       method: "POST",

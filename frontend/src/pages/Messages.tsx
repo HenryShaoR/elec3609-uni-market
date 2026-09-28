@@ -9,6 +9,7 @@ import {
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
 import { api, type Conversation, type Message, type User } from "../lib/api";
+import { useBadges } from "../lib/badges";
 
 const API_URL = import.meta.env.VITE_API_TARGET ?? "http://localhost:8000";
 const WS_URL = API_URL.replace(/^http/, "ws");
@@ -20,6 +21,7 @@ function formatTime(isoString: string) {
 
 export function Messages() {
   const { user } = useOutletContext<{ user: User | null }>();
+  const { refresh: refreshBadges } = useBadges();
   const [searchParams] = useSearchParams();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -47,11 +49,16 @@ export function Messages() {
         .then((data) => {
           setMessages(data);
           // Clear unread count when conversation is opened and messages are fetched
-          setConversations((prev) =>
-            prev.map((c) =>
+          setConversations((prev) => {
+            const conv = prev.find((c) => c.id === activeConvId);
+            if (conv && conv.unread_count > 0) {
+              // Since we're zeroing it, we should update the global badge
+              refreshBadges();
+            }
+            return prev.map((c) =>
               c.id === activeConvId ? { ...c, unread_count: 0 } : c,
-            ),
-          );
+            );
+          });
         })
         .catch(console.error);
 
@@ -72,10 +79,16 @@ export function Messages() {
                     ...c,
                     last_message: data.message.text,
                     updated_at: data.message.created_at,
-                    unread_count:
-                      c.id === activeConvId || data.message.sender === user?.id
-                        ? c.unread_count // already marked read or sent by us
-                        : c.unread_count + 1,
+                    unread_count: (() => {
+                      if (
+                        c.id === activeConvId ||
+                        data.message.sender === user?.id
+                      ) {
+                        return c.unread_count;
+                      }
+                      refreshBadges();
+                      return c.unread_count + 1;
+                    })(),
                   }
                 : c,
             ),
@@ -90,7 +103,7 @@ export function Messages() {
         ws.current = null;
       };
     }
-  }, [activeConvId, user?.id]);
+  }, [activeConvId, user?.id, refreshBadges]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });

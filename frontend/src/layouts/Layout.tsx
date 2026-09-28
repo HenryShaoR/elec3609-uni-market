@@ -79,10 +79,10 @@ export function Layout() {
 function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const { saved, unread, orders } = useBadges();
+  const { saved, unread, orders, messages } = useBadges();
   const total = useMemo(() => {
-    return saved + unread + orders;
-  }, [saved, unread, orders]);
+    return saved + unread + orders + messages;
+  }, [saved, unread, orders, messages]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,11 +116,11 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
               <MessageCircleMore className="size-4" />
               <span>Messages</span>
             </div>
-            {/* {messages > 0 && (
+            {messages > 0 && (
               <span className="rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {messages > 99 ? "99+" : messages}
               </span>
-            )} */}
+            )}
           </Link>
           <Link
             to="/orders"
