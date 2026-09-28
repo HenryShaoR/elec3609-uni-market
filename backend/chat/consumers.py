@@ -55,6 +55,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             return
 
         message_text = data.get('message')
+        message_type = data.get('message_type', 'text')
         conversation_id = data.get('conversation_id')
 
         if not message_text or not conversation_id:
@@ -65,7 +66,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             return
 
         # Save message to database
-        saved_message = await self.save_message(conversation_id, self.user, message_text)
+        saved_message = await self.save_message(conversation_id, self.user, message_text, message_type)
         
         # Serialize the message
         serialized_msg = await self.serialize_message(saved_message)
@@ -126,12 +127,13 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             return False, None
 
     @database_sync_to_async
-    def save_message(self, conversation_id, user, text):
+    def save_message(self, conversation_id, user, text, msg_type):
         conversation = Conversation.objects.get(id=conversation_id)
         msg = Message.objects.create(
             conversation=conversation,
             sender=user,
-            text=text
+            text=text,
+            type=msg_type
         )
         total_messages = conversation.messages.count()
         if user == conversation.buyer:

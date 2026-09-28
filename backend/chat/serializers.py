@@ -20,8 +20,15 @@ class ConversationProductSerializer(serializers.ModelSerializer):
 class MessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Message
-        fields = ['id', 'sender', 'text', 'created_at']
+        fields = ['id', 'sender', 'type', 'text', 'created_at']
         read_only_fields = ['id', 'sender', 'created_at']
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        if instance.type == Message.Type.IMAGE and instance.text:
+            from catalog.serializers import get_s3_url
+            ret['text'] = get_s3_url(instance.text)
+        return ret
 
 class ConversationSerializer(serializers.ModelSerializer):
     product = ConversationProductSerializer(read_only=True)

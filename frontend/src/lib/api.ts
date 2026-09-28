@@ -311,6 +311,7 @@ export interface Conversation {
 export interface Message {
   id: number;
   sender: number;
+  type: "text" | "image";
   text: string;
   created_at: string;
 }

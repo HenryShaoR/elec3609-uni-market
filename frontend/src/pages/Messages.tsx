@@ -1,5 +1,10 @@
 import { useEffect, useState, useRef } from "react";
-import { Link, useSearchParams, useOutletContext, useNavigate } from "react-router-dom";
+import {
+  Link,
+  useSearchParams,
+  useOutletContext,
+  useNavigate,
+} from "react-router-dom";
 import {
   Send,
   Image as ImageIcon,
@@ -31,6 +36,7 @@ export function Messages() {
   });
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { subscribe, send } = useSocket();
   const navigate = useNavigate();
 
@@ -116,19 +122,19 @@ export function Messages() {
             prev.map((c) =>
               c.id === data.conversation_id
                 ? {
-                  ...c,
-                  last_message: data.message.text,
-                  updated_at: data.message.created_at,
-                  unread_count: (() => {
-                    if (
-                      c.id === activeConvId ||
-                      data.message.sender === user?.id
-                    ) {
-                      return c.unread_count;
-                    }
-                    return c.unread_count + 1;
-                  })(),
-                }
+                    ...c,
+                    last_message: data.message.text,
+                    updated_at: data.message.created_at,
+                    unread_count: (() => {
+                      if (
+                        c.id === activeConvId ||
+                        data.message.sender === user?.id
+                      ) {
+                        return c.unread_count;
+                      }
+                      return c.unread_count + 1;
+                    })(),
+                  }
                 : c,
             ),
           );
@@ -147,13 +153,41 @@ export function Messages() {
 
   const handleSend = () => {
     if (!input.trim() || !activeConvId) return;
-    send({ message: input.trim(), conversation_id: activeConvId });
+    send({
+      message: input.trim(),
+      conversation_id: activeConvId,
+      message_type: "text",
+    });
     setInput("");
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeConvId) return;
+
+    try {
+      const { url, key } = await api.getPresignedUrl(file.name, file.type);
+      await fetch(url, {
+        method: "PUT",
+        headers: {
+          "Content-Type": file.type,
+        },
+        body: file,
+      });
+
+      send({
+        message: key,
+        conversation_id: activeConvId,
+        message_type: "image",
+      });
+    } catch (err) {
+      console.error("Failed to upload image", err);
+    }
+  };
+
   useEffect(() => {
-    console.log(conversations)
-  }, [conversations])
+    console.log(conversations);
+  }, [conversations]);
 
   const getOtherUser = (conv: Conversation) => {
     return conv.buyer.id === user?.id ? conv.seller : conv.buyer;
@@ -175,13 +209,19 @@ export function Messages() {
               <Link
                 key={conv.id}
                 to={`/messages?c=${conv.id}`}
-                className={`flex gap-3 m-4 p-4 rounded-lg items-center transition-colors duration-200 hover:bg-surface ${activeConvId === conv.id ? "bg-surface" : ""
-                  }`}
+                className={`flex gap-3 m-4 p-4 rounded-lg items-center transition-colors duration-200 hover:bg-surface ${
+                  activeConvId === conv.id ? "bg-surface" : ""
+                }`}
               >
-                {conv.product.cover_url ?
-                  <img src={conv.product.cover_url} className="w-14 h-14 rounded-lg" alt={conv.product.title} />
-                  : <Avatar name={otherUser.display_name} size="lg" />
-                }
+                {conv.product.cover_url ? (
+                  <img
+                    src={conv.product.cover_url}
+                    className="w-14 h-14 rounded-lg"
+                    alt={conv.product.title}
+                  />
+                ) : (
+                  <Avatar name={otherUser.display_name} size="lg" />
+                )}
                 <div className="flex-1 min-w-0 w-full">
                   <span className="font-medium text-ink truncate block">
                     {otherUser.display_name}
@@ -221,7 +261,8 @@ export function Messages() {
             <div className="flex items-center justify-between border-b border-line px-6 py-4">
               <Link
                 to={`/users/${getOtherUser(activeConv).username}`}
-                className="flex items-center gap-3">
+                className="flex items-center gap-3"
+              >
                 <Avatar
                   name={getOtherUser(activeConv).display_name}
                   size="md"
@@ -238,7 +279,11 @@ export function Messages() {
               <Link to={`/products/${activeConv.product.id}`}>
                 <div className="flex items-center gap-3">
                   {activeConv.product.cover_url && (
-                    <img src={activeConv.product.cover_url} className="w-10 h-10 rounded-lg" alt={activeConv.product.title} />
+                    <img
+                      src={activeConv.product.cover_url}
+                      className="w-10 h-10 rounded-lg"
+                      alt={activeConv.product.title}
+                    />
                   )}
                   <div>
                     <div className="font-medium text-ink">
@@ -285,12 +330,25 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${isMe
-                          ? "bg-brand text-white rounded-br-sm"
-                          : "bg-paper text-ink border border-line rounded-bl-sm"
-                          }`}
+                        className={`max-w-[70%] rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                          isMe
+                            ? msg.type === "image"
+                              ? "rounded-br-sm"
+                              : "bg-brand text-white rounded-br-sm"
+                            : msg.type === "image"
+                              ? "rounded-bl-sm border border-line"
+                              : "bg-paper text-ink border border-line rounded-bl-sm"
+                        }`}
                       >
-                        {msg.text}
+                        {msg.type === "image" ? (
+                          <img
+                            src={msg.text}
+                            alt="Image message"
+                            className="max-w-full h-auto"
+                          />
+                        ) : (
+                          msg.text
+                        )}
                       </div>
                       <div className="flex items-center gap-2 mt-1">
                         <span className="text-[10px] text-ink-faint">
@@ -309,12 +367,19 @@ export function Messages() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Input Area */}
             <div className="p-4 bg-paper border-t border-line flex gap-2">
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                ref={fileInputRef}
+                onChange={handleImageUpload}
+              />
               <button
                 type="button"
+                onClick={() => fileInputRef.current?.click()}
                 className="p-2 text-ink-soft hover:text-ink transition-colors"
-                title="Send image (Coming later)"
+                title="Send image"
               >
                 <ImageIcon className="size-5" />
               </button>
@@ -350,6 +415,6 @@ export function Messages() {
           </div>
         )}
       </div>
-    </div >
+    </div>
   );
 }

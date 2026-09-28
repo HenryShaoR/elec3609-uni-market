@@ -70,9 +70,7 @@ export function SocketProvider({
   }, [active, refresh]);
 
   return (
-    <SocketContext.Provider
-      value={{ subscribe, send, readyState }}
-    >
+    <SocketContext.Provider value={{ subscribe, send, readyState }}>
       {children}
     </SocketContext.Provider>
   );
