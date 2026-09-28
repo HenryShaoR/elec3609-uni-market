@@ -12,8 +12,9 @@ class ConversationProductSerializer(serializers.ModelSerializer):
 
     def get_cover_url(self, obj):
         first_image = obj.images.first()
-        if first_image and first_image.file:
-            return first_image.file.url
+        if first_image and first_image.image:
+            from catalog.serializers import get_s3_url
+            return get_s3_url(first_image.image)
         return None
 
 class MessageSerializer(serializers.ModelSerializer):
