@@ -5,6 +5,7 @@ import {
   CreditCard,
   Heart,
   LogOut,
+  MessageCircleMore,
   MoreVertical,
   Plus,
   ReceiptText,
@@ -100,6 +101,21 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
 
       {open && (
         <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]">
+          <Link
+            to="/messages"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-blue-300 cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <MessageCircleMore className="size-4" />
+              <span>Messages</span>
+            </div>
+            {/* {messages > 0 && (
+              <span className="rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {messages > 99 ? "99+" : messages}
+              </span>
+            )} */}
+          </Link>
           <Link
             to="/orders"
             onClick={() => setOpen(false)}
