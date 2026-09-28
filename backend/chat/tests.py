@@ -93,3 +93,66 @@ class StartConversationEndpointTests(TestCase):
         self.assertEqual(response2.status_code, status.HTTP_200_OK)
         self.assertEqual(Conversation.objects.count(), 1)
         self.assertEqual(response1.data['id'], response2.data['id'])
+
+class UnreadCountEndpointTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('seller')
+        self.buyer = make_user('buyer')
+        self.cat = category('Electronics')
+        
+        self.product = Product.objects.create(
+            seller=self.seller, 
+            category=self.cat, 
+            title='Phone',
+            description='Like new', 
+            price=Decimal('500.00'), 
+            condition='like_new',
+            allows_pickup=True, 
+            allows_delivery=False, 
+            status='available'
+        )
+        
+        self.conv = Conversation.objects.create(product=self.product, buyer=self.buyer)
+        self.client = APIClient()
+        self.url = reverse('unread-count')
+        self.message_url = reverse('message-list', kwargs={'pk': self.conv.id})
+
+    def test_unread_count_initially_zero(self):
+        self.client.force_authenticate(user=self.buyer)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 0)
+
+    def test_unread_count_after_message(self):
+        self.client.force_authenticate(user=self.seller)
+        # Seller sends a message
+        self.client.post(self.message_url, {'text': 'Hello buyer!'})
+        
+        # Buyer's unread count should be 1
+        self.client.force_authenticate(user=self.buyer)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 1)
+        
+        # Seller's unread count should be 0 (they sent it)
+        self.client.force_authenticate(user=self.seller)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 0)
+
+    def test_read_receipt_on_fetch_messages(self):
+        self.client.force_authenticate(user=self.seller)
+        self.client.post(self.message_url, {'text': 'Hello buyer!'})
+        
+        self.client.force_authenticate(user=self.buyer)
+        # Buyer fetches messages (auto-reads)
+        response = self.client.get(self.message_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Buyer's unread count should be 0 now
+        response = self.client.get(self.url)
+        self.assertEqual(response.data['count'], 0)
+        
+        # Buyer's read_count in db should be 1
+        self.conv.refresh_from_db()
+        self.assertEqual(self.conv.buyer_read_count, 1)

@@ -20,6 +20,7 @@ class MessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Message
         fields = ['id', 'sender', 'text', 'created_at']
+        read_only_fields = ['id', 'sender', 'created_at']
 
 class ConversationSerializer(serializers.ModelSerializer):
     product = ConversationProductSerializer(read_only=True)

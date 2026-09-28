@@ -92,12 +92,20 @@ export function Messages() {
             return prev;
           });
         }
-        
+
         if (data.type === "chat_message" && data.message) {
-          if (data.conversation_id === activeConvId && data.message.sender !== user?.id) {
+          if (
+            data.conversation_id === activeConvId &&
+            data.message.sender !== user?.id
+          ) {
             // we are viewing this conversation, mark it as read immediately
             if (socket.readyState === WebSocket.OPEN) {
-              socket.send(JSON.stringify({ type: "mark_read", conversation_id: activeConvId }));
+              socket.send(
+                JSON.stringify({
+                  type: "mark_read",
+                  conversation_id: activeConvId,
+                }),
+              );
             }
           }
 
@@ -257,8 +265,7 @@ export function Messages() {
                   index === myReadCount &&
                   myReadCount > 0 &&
                   myReadCount < initialCount;
-                const isOtherLastRead =
-                  index === otherReadCount - 1 && isMe;
+                const isOtherLastRead = index === otherReadCount - 1 && isMe;
 
                 return (
                   <div key={msg.id} className="flex flex-col">
