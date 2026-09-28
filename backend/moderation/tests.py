@@ -290,7 +290,10 @@ class AdminReportTests(AdminSetup):
         second_report.refresh_from_db()
         self.assertEqual(self.report.status, 'upheld')
         self.assertEqual(second_report.status, 'upheld')
-        self.assertEqual(second_report.resolution_note, 'Taken down.')
+        self.assertEqual(
+            second_report.resolution_note,
+            f'Taken down. (Batch-resolved: listing was taken down via ticket #{self.report.pk})'
+        )
         self.assertIsNotNone(second_report.resolved_at)
 
     def test_dismissing_one_report_does_not_close_other_open_reports_for_the_product(self):
@@ -312,6 +315,50 @@ class AdminReportTests(AdminSetup):
         second_report.refresh_from_db()
         self.assertEqual(self.report.status, 'dismissed')
         self.assertEqual(second_report.status, 'open')
+
+    def test_batch_resolution_note_when_base_note_is_empty(self):
+        other_reporter = make_user('other_reporter_empty_note')
+        second_report = Report.objects.create(
+            reporter=other_reporter,
+            product=self.product,
+            reason=Report.Reason.SCAM,
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'take_down': True},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        second_report.refresh_from_db()
+        self.assertEqual(second_report.status, 'upheld')
+        self.assertEqual(
+            second_report.resolution_note,
+            f'(Batch-resolved: listing was taken down via ticket #{self.report.pk})'
+        )
+
+    def test_cannot_resolve_ticket_if_already_closed_by_batch_resolution(self):
+        other_reporter = make_user('other_reporter_conflict')
+        second_report = Report.objects.create(
+            reporter=other_reporter,
+            product=self.product,
+            reason=Report.Reason.PROHIBITED,
+        )
+        self.client.force_login(self.admin)
+        # Admin resolves first report with take_down, which closes second_report
+        self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'take_down': True},
+            content_type='application/json',
+        )
+        # Trying to resolve second_report now returns 409 Conflict
+        second_url = reverse('moderation:admin-report-resolve', args=[second_report.id])
+        response = self.client.post(
+            second_url,
+            {'status': 'dismissed', 'take_down': False},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 409)
 
     def test_upholding_can_suspend_the_seller(self):
         self.client.force_login(self.admin)

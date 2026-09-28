@@ -102,50 +102,78 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     @action(detail=True, methods=['post'])
     def resolve(self, request, pk=None):
-        report = self.get_object()
         payload = ResolveReportSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
 
-        if not report.is_open:
-            return Response(
-                {'detail': 'This report has already been closed.'},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        product = report.product
-        seller = product.seller if product else None
-
-        if data['take_down'] and product is None:
-            return Response(
-                {'detail': 'There is no listing left to take down.'},
-                status=status.HTTP_409_CONFLICT,
-            )
-        if data['suspend_seller']:
-            if seller is None:
-                return Response(
-                    {'detail': 'There is no seller left to suspend.'},
-                    status=status.HTTP_409_CONFLICT,
-                )
-            if seller.is_staff:
-                return Response(
-                    {'detail': 'Administrators cannot be suspended here.'},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
         with transaction.atomic():
+            target = (
+                Report.objects.filter(pk=pk)
+                .values('id', 'product_id')
+                .first()
+            )
+            if not target:
+                return Response(
+                    {'detail': 'Not found.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            # Lock the product row first (if present) to serialize all concurrent reviews on the same listing
+            product_id = target['product_id']
+            if product_id:
+                Product.all_objects.select_for_update().filter(pk=product_id).first()
+
+            # Lock the target report row
+            report = (
+                Report.objects.select_for_update()
+                .select_related('reporter', 'product', 'product__seller')
+                .filter(pk=pk)
+                .first()
+            )
+
+            if not report.is_open:
+                return Response(
+                    {'detail': 'This report has already been closed.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            product = report.product
+            seller = product.seller if product else None
+
+            if data['take_down'] and product is None:
+                return Response(
+                    {'detail': 'There is no listing left to take down.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if data['suspend_seller']:
+                if seller is None:
+                    return Response(
+                        {'detail': 'There is no seller left to suspend.'},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                if seller.is_staff:
+                    return Response(
+                        {'detail': 'Administrators cannot be suspended here.'},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
             if data['take_down'] and not product.is_deleted:
                 product.take_down()
             if data['suspend_seller']:
                 seller.is_active = False
                 seller.save(update_fields=['is_active'])
+
             report.resolve(data['status'], data.get('note', ''))
+
             if product and data['status'] == Report.Status.UPHELD:
+                base_note = (data.get('note') or '').strip()
+                suffix = f'(Batch-resolved: listing was taken down via ticket #{report.pk})'
+                batch_note = f'{base_note} {suffix}'.strip()[:500]
                 Report.objects.filter(
                     product=product, status__in=Report.OPEN_STATUSES
                 ).exclude(pk=report.pk).update(
                     status=Report.Status.UPHELD,
-                    resolution_note=data.get('note', ''),
+                    resolution_note=batch_note,
                     resolved_at=timezone.now(),
                 )
 
