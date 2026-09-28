@@ -262,6 +262,7 @@ export function ProductDetail() {
               </span>
             </div>
             {product.allows_delivery &&
+              product.delivery_fee !== null &&
               (!product.allows_pickup || deliverySelection || owner) && (
                 <p className="text-sm">
                   {`+ Delivery Fees ${formatMoney(product.delivery_fee, true)}`}
@@ -282,9 +283,9 @@ export function ProductDetail() {
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
               {!owner &&
-                !guest &&
-                product.allows_pickup &&
-                product.allows_delivery ? (
+              !guest &&
+              product.allows_pickup &&
+              product.allows_delivery ? (
                 <div className="flex flex-col gap-2 mt-0.5">
                   <label className="flex items-center justify-end gap-2 cursor-pointer">
                     <span>Face-to-face</span>
@@ -481,7 +482,7 @@ function BuyerActions({
 
   return (
     <section className="flex flex-col gap-3">
-      {!guest && (
+      {!guest && user && (
         <div className="grid grid-cols-2 gap-2">
           <Button
             full

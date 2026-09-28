@@ -1,3 +1,95 @@
 from django.test import TestCase
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APIClient
+from decimal import Decimal
 
-# Create your tests here.
+from accounts.models import User
+from catalog.models import Category, Product
+from .models import Conversation
+
+def make_user(username):
+    user = User.objects.create_user(
+        username=username, email=f'{username}@sydney.edu.au', password='Market!2026'
+    )
+    return user
+
+def category(name):
+    return Category.objects.get_or_create(name=name)[0]
+
+class StartConversationEndpointTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('seller')
+        self.buyer1 = make_user('buyer1')
+        self.buyer2 = make_user('buyer2')
+        self.cat = category('Textbooks')
+        
+        self.product = Product.objects.create(
+            seller=self.seller, 
+            category=self.cat, 
+            title='Book',
+            description='Clean copy', 
+            price=Decimal('20.00'), 
+            condition='good',
+            allows_pickup=True, 
+            allows_delivery=False, 
+            status='available'
+        )
+        
+        self.client = APIClient()
+        self.url = reverse('conversation-list')
+
+    def test_start_conversation_as_buyer(self):
+        self.client.force_authenticate(user=self.buyer1)
+        response = self.client.post(self.url, {'product_id': self.product.id, 'buyer_id': self.buyer1.id})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Conversation.objects.count(), 1)
+        conv = Conversation.objects.first()
+        self.assertEqual(conv.buyer, self.buyer1)
+        self.assertEqual(conv.product, self.product)
+
+    def test_start_conversation_as_seller_with_buyer_id(self):
+        self.client.force_authenticate(user=self.seller)
+        response = self.client.post(self.url, {'product_id': self.product.id, 'buyer_id': self.buyer1.id})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Conversation.objects.count(), 1)
+        conv = Conversation.objects.first()
+        self.assertEqual(conv.buyer, self.buyer1)
+        self.assertEqual(conv.product, self.product)
+
+    def test_start_conversation_as_seller_missing_buyer_id(self):
+        self.client.force_authenticate(user=self.seller)
+        response = self.client.post(self.url, {'product_id': self.product.id})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Conversation.objects.count(), 0)
+
+    def test_start_conversation_with_self(self):
+        self.client.force_authenticate(user=self.seller)
+        response = self.client.post(self.url, {'product_id': self.product.id, 'buyer_id': self.seller.id})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('cannot start a conversation with yourself', response.data['error'])
+
+    def test_start_conversation_unauthorized_buyer_id(self):
+        # buyer1 trying to start conversation posing as buyer2
+        self.client.force_authenticate(user=self.buyer1)
+        response = self.client.post(self.url, {'product_id': self.product.id, 'buyer_id': self.buyer2.id})
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(Conversation.objects.count(), 0)
+
+    def test_start_conversation_missing_product_id(self):
+        self.client.force_authenticate(user=self.buyer1)
+        response = self.client.post(self.url, {})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('product_id is required', response.data['error'])
+
+    def test_get_existing_conversation_returns_200(self):
+        self.client.force_authenticate(user=self.buyer1)
+        # Create
+        response1 = self.client.post(self.url, {'product_id': self.product.id, 'buyer_id': self.buyer1.id})
+        self.assertEqual(response1.status_code, status.HTTP_201_CREATED)
+        
+        # Get existing
+        response2 = self.client.post(self.url, {'product_id': self.product.id, 'buyer_id': self.buyer1.id})
+        self.assertEqual(response2.status_code, status.HTTP_200_OK)
+        self.assertEqual(Conversation.objects.count(), 1)
+        self.assertEqual(response1.data['id'], response2.data['id'])
