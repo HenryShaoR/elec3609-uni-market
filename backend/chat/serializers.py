@@ -30,7 +30,7 @@ class ConversationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Conversation
-        fields = ['id', 'product', 'buyer', 'seller', 'last_message', 'unread_count', 'updated_at', 'created_at']
+        fields = ['id', 'product', 'buyer', 'seller', 'last_message', 'unread_count', 'buyer_read_count', 'seller_read_count', 'updated_at', 'created_at']
 
     def get_last_message(self, obj):
         last_msg = obj.messages.order_by('-created_at').first()

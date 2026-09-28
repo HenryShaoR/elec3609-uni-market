@@ -302,6 +302,8 @@ export interface Conversation {
   seller: User;
   last_message: string | null;
   unread_count: number;
+  buyer_read_count: number;
+  seller_read_count: number;
   updated_at: string;
   created_at: string;
 }

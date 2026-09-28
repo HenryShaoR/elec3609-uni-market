@@ -26,6 +26,11 @@ export function Messages() {
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [readBoundaries, setReadBoundaries] = useState({
+    myReadCount: -1,
+    otherReadCount: -1,
+    initialCount: -1,
+  });
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const ws = useRef<WebSocket | null>(null);
@@ -51,9 +56,22 @@ export function Messages() {
           // Clear unread count when conversation is opened and messages are fetched
           setConversations((prev) => {
             const conv = prev.find((c) => c.id === activeConvId);
-            if (conv && conv.unread_count > 0) {
-              // Since we're zeroing it, we should update the global badge
-              refreshBadges();
+            if (conv) {
+              const isBuyer = conv.buyer.id === user?.id;
+              setReadBoundaries({
+                myReadCount: isBuyer
+                  ? conv.buyer_read_count
+                  : conv.seller_read_count,
+                otherReadCount: isBuyer
+                  ? conv.seller_read_count
+                  : conv.buyer_read_count,
+                initialCount: data.length,
+              });
+
+              if (conv.unread_count > 0) {
+                // Since we're zeroing it, we should update the global badge
+                refreshBadges();
+              }
             }
             return prev.map((c) =>
               c.id === activeConvId ? { ...c, unread_count: 0 } : c,
@@ -215,25 +233,51 @@ export function Messages() {
 
             {/* Messages Area */}
             <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
-              {messages.map((msg) => {
+              {messages.map((msg, index) => {
                 const isMe = msg.sender === user?.id;
+                const { myReadCount, otherReadCount, initialCount } =
+                  readBoundaries;
+                const isNewMessageBoundary =
+                  index === myReadCount &&
+                  myReadCount > 0 &&
+                  myReadCount < initialCount;
+                const isOtherLastRead =
+                  index === otherReadCount - 1 && index < initialCount && isMe;
+
                 return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
-                  >
+                  <div key={msg.id} className="flex flex-col">
+                    {isNewMessageBoundary && (
+                      <div className="flex items-center my-4 opacity-80">
+                        <div className="flex-1 border-t border-brand/30"></div>
+                        <span className="px-3 text-[10px] font-bold text-brand uppercase tracking-wider">
+                          New Messages
+                        </span>
+                        <div className="flex-1 border-t border-brand/30"></div>
+                      </div>
+                    )}
                     <div
-                      className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${
-                        isMe
-                          ? "bg-brand text-white rounded-br-sm"
-                          : "bg-paper text-ink border border-line rounded-bl-sm"
-                      }`}
+                      className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
-                      {msg.text}
+                      <div
+                        className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${
+                          isMe
+                            ? "bg-brand text-white rounded-br-sm"
+                            : "bg-paper text-ink border border-line rounded-bl-sm"
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-[10px] text-ink-faint">
+                          {formatTime(msg.created_at)}
+                        </span>
+                        {isOtherLastRead && (
+                          <span className="text-[10px] text-brand font-medium">
+                            Read
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <span className="text-[10px] text-ink-faint mt-1">
-                      {formatTime(msg.created_at)}
-                    </span>
                   </div>
                 );
               })}
