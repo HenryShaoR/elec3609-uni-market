@@ -3,10 +3,11 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 from decimal import Decimal
+from unittest.mock import patch
 
 from accounts.models import User
 from catalog.models import Category, Product
-from .models import Conversation
+from .models import Conversation, Message
 
 def make_user(username):
     user = User.objects.create_user(
@@ -156,3 +157,30 @@ class UnreadCountEndpointTests(TestCase):
         # Buyer's read_count in db should be 1
         self.conv.refresh_from_db()
         self.assertEqual(self.conv.buyer_read_count, 1)
+
+    @patch('catalog.serializers.get_s3_url')
+    def test_send_and_retrieve_image_message(self, mock_get_s3_url):
+        mock_get_s3_url.return_value = 'https://fake-s3-url.com/presigned-image-key'
+        
+        self.client.force_authenticate(user=self.buyer)
+        response = self.client.post(self.message_url, {
+            'type': 'image',
+            'text': 'uploads/test-image.jpg'
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['type'], 'image')
+        # The serializer should have converted the text field to a presigned URL
+        self.assertEqual(response.data['text'], 'https://fake-s3-url.com/presigned-image-key')
+        
+        # Verify the database has the raw key
+        msg = Message.objects.get(id=response.data['id'])
+        self.assertEqual(msg.type, 'image')
+        self.assertEqual(msg.text, 'uploads/test-image.jpg')
+        
+        # Verify fetching messages also returns the presigned URL
+        self.client.force_authenticate(user=self.seller)
+        response = self.client.get(self.message_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['type'], 'image')
+        self.assertEqual(response.data[0]['text'], 'https://fake-s3-url.com/presigned-image-key')
