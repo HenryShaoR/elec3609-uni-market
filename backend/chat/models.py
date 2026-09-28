@@ -4,6 +4,8 @@ from django.conf import settings
 class Conversation(models.Model):
     product = models.ForeignKey('catalog.Product', on_delete=models.CASCADE, related_name='conversations')
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='buyer_conversations')
+    buyer_read_count = models.IntegerField(default=0)
+    seller_read_count = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

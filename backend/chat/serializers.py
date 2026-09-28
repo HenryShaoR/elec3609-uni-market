@@ -39,5 +39,12 @@ class ConversationSerializer(serializers.ModelSerializer):
         return None
 
     def get_unread_count(self, obj):
-        # We don't have read receipts implemented yet, just return 0
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return 0
+        total = obj.messages.count()
+        if request.user == obj.buyer:
+            return max(0, total - obj.buyer_read_count)
+        elif request.user == obj.product.seller:
+            return max(0, total - obj.seller_read_count)
         return 0

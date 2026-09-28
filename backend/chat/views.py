@@ -67,8 +67,20 @@ class MessageListView(generics.ListCreateAPIView):
         conversation_id = self.kwargs['pk']
         user = self.request.user
         # Verify the user is part of the conversation
-        get_object_or_404(Conversation.objects.filter(Q(buyer=user) | Q(product__seller=user)), id=conversation_id)
-        return Message.objects.filter(conversation_id=conversation_id)
+        conversation = get_object_or_404(Conversation.objects.filter(Q(buyer=user) | Q(product__seller=user)), id=conversation_id)
+        
+        messages = Message.objects.filter(conversation=conversation)
+        total_messages = messages.count()
+        
+        # Auto-mark as read
+        if user == conversation.buyer and conversation.buyer_read_count < total_messages:
+            conversation.buyer_read_count = total_messages
+            conversation.save(update_fields=['buyer_read_count'])
+        elif user == conversation.product.seller and conversation.seller_read_count < total_messages:
+            conversation.seller_read_count = total_messages
+            conversation.save(update_fields=['seller_read_count'])
+            
+        return messages
 
     def perform_create(self, serializer):
         conversation_id = self.kwargs['pk']
@@ -76,5 +88,11 @@ class MessageListView(generics.ListCreateAPIView):
         conversation = get_object_or_404(Conversation.objects.filter(Q(buyer=user) | Q(product__seller=user)), id=conversation_id)
         serializer.save(sender=user, conversation=conversation)
         
-        # Update conversation updated_at
+        total_messages = conversation.messages.count()
+        if user == conversation.buyer:
+            conversation.buyer_read_count = total_messages
+        elif user == conversation.product.seller:
+            conversation.seller_read_count = total_messages
+            
+        # Update conversation updated_at and read counts
         conversation.save()

@@ -42,7 +42,18 @@ export function Messages() {
 
   useEffect(() => {
     if (activeConvId) {
-      api.messages(activeConvId).then(setMessages).catch(console.error);
+      api
+        .messages(activeConvId)
+        .then((data) => {
+          setMessages(data);
+          // Clear unread count when conversation is opened and messages are fetched
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === activeConvId ? { ...c, unread_count: 0 } : c,
+            ),
+          );
+        })
+        .catch(console.error);
 
       const socket = new WebSocket(`${WS_URL}/ws/notifications/`);
 
@@ -61,6 +72,10 @@ export function Messages() {
                     ...c,
                     last_message: data.message.text,
                     updated_at: data.message.created_at,
+                    unread_count:
+                      c.id === activeConvId || data.message.sender === user?.id
+                        ? c.unread_count // already marked read or sent by us
+                        : c.unread_count + 1,
                   }
                 : c,
             ),
@@ -75,7 +90,7 @@ export function Messages() {
         ws.current = null;
       };
     }
-  }, [activeConvId]);
+  }, [activeConvId, user?.id]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });

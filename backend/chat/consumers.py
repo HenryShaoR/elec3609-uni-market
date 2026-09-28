@@ -101,7 +101,13 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             sender=user,
             text=text
         )
-        conversation.save()  # update updated_at
+        total_messages = conversation.messages.count()
+        if user == conversation.buyer:
+            conversation.buyer_read_count = total_messages
+        elif user == conversation.product.seller:
+            conversation.seller_read_count = total_messages
+            
+        conversation.save()  # update updated_at and read_count
         return msg
 
     @database_sync_to_async
