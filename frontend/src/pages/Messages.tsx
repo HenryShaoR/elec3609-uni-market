@@ -29,6 +29,7 @@ export function Messages() {
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [pendingMessages, setPendingMessages] = useState<Message[]>([]);
   const [readBoundaries, setReadBoundaries] = useState({
     myReadCount: -1,
     otherReadCount: -1,
@@ -118,6 +119,17 @@ export function Messages() {
             if (prev.some((m) => m.id === data.message.id)) return prev;
             return [...prev, data.message];
           });
+          if (data.message.sender === user?.id) {
+            setPendingMessages((prev) => {
+              const index = prev.findIndex((p) => p.type === data.message.type);
+              if (index !== -1) {
+                const next = [...prev];
+                next.splice(index, 1);
+                return next;
+              }
+              return prev;
+            });
+          }
           setConversations((prev) =>
             prev.map((c) =>
               c.id === data.conversation_id
@@ -153,8 +165,19 @@ export function Messages() {
 
   const handleSend = () => {
     if (!input.trim() || !activeConvId) return;
+    const text = input.trim();
+    setPendingMessages((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        sender: user!.id,
+        type: "text",
+        text,
+        created_at: new Date().toISOString(),
+      },
+    ]);
     send({
-      message: input.trim(),
+      message: text,
       conversation_id: activeConvId,
       message_type: "text",
     });
@@ -164,6 +187,18 @@ export function Messages() {
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !activeConvId) return;
+
+    const objectUrl = URL.createObjectURL(file);
+    setPendingMessages((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        sender: user!.id,
+        type: "image",
+        text: objectUrl,
+        created_at: new Date().toISOString(),
+      },
+    ]);
 
     try {
       const { url, key } = await api.getPresignedUrl(file.name, file.type);
@@ -360,6 +395,35 @@ export function Messages() {
                   </div>
                 );
               })}
+              {pendingMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className="flex flex-col items-end opacity-60"
+                >
+                  <div
+                    className={`max-w-[70%] rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                      msg.type === "image"
+                        ? "rounded-br-sm"
+                        : "bg-brand text-white rounded-br-sm"
+                    }`}
+                  >
+                    {msg.type === "image" ? (
+                      <img
+                        src={msg.text}
+                        alt="Image uploading"
+                        className="max-w-full h-auto grayscale-[30%]"
+                      />
+                    ) : (
+                      msg.text
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-[10px] text-ink-faint">
+                      Sending...
+                    </span>
+                  </div>
+                </div>
+              ))}
               <div ref={messagesEndRef} />
             </div>
 
