@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 export function ImageContainer({
-  src: originalSrc,
+  src,
   alt,
   className = "size-16",
 }: {
@@ -9,16 +9,18 @@ export function ImageContainer({
   alt?: string | null | undefined;
   className?: string | null | undefined;
 }) {
-  const [src, setSrc] = useState(originalSrc);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const canDisplay = !!src && src !== failedSrc;
+
   return (
     <div
       className={`shrink-0 bg-linear-to-br from-line to-surface ${className}`}
     >
-      {src && (
+      {canDisplay && (
         <img
           src={src}
           alt={alt || ""}
-          onError={() => setSrc(null)}
+          onError={() => setFailedSrc(src)}
           className={`object-cover ${className}`}
         />
       )}
