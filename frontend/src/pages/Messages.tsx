@@ -285,7 +285,7 @@ export function Messages() {
       </div>
 
       {/* Chat Area */}
-      <div className="flex-1 flex flex-col bg-surface">
+      <div className="flex-1 min-w-0 overflow-hidden flex flex-col bg-surface">
         {activeConv ? (
           <>
             {/* Chat Header */}
@@ -335,7 +335,7 @@ export function Messages() {
             </div>
 
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
+            <div className="flex-1 min-w-0 overflow-y-auto p-6 flex flex-col gap-4">
               {messages.map((msg, index) => {
                 const isMe = msg.sender === user?.id;
                 const { myReadCount, otherReadCount, initialCount } =
@@ -361,7 +361,7 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                        className={`max-w-[70%] break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
                           isMe
                             ? msg.type === "image"
                               ? "rounded-br-sm"
@@ -401,7 +401,7 @@ export function Messages() {
                   className="flex flex-col items-end opacity-60"
                 >
                   <div
-                    className={`max-w-[70%] rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                    className={`max-w-[70%] break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
                       msg.type === "image"
                         ? "rounded-br-sm"
                         : "bg-brand text-white rounded-br-sm"
