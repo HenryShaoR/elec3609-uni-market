@@ -40,7 +40,7 @@ export function Messages() {
   });
   const [input, setInput] = useState("");
   const [warningDismissed, setWarningDismissed] = useState(
-    () => localStorage.getItem("chat_warning_dismissed") === "true",
+    () => sessionStorage.getItem("chat_warning_dismissed") === "true",
   );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -423,7 +423,7 @@ export function Messages() {
                 platform.
                 <button
                   onClick={() => {
-                    localStorage.setItem("chat_warning_dismissed", "true");
+                    sessionStorage.setItem("chat_warning_dismissed", "true");
                     setWarningDismissed(true);
                   }}
                   className="ml-auto p-1.5 rounded-lg hover:bg-surface hover:text-ink transition-colors cursor-pointer shrink-0"
