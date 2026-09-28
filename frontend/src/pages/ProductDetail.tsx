@@ -261,11 +261,12 @@ export function ProductDetail() {
                 {STATUS_LABELS[product.status] ?? product.status}
               </span>
             </div>
-            {product.allows_delivery && (!product.allows_pickup || deliverySelection || owner) && (
-              <p className="text-sm">
-                {`+ Delivery Fees ${formatMoney(product.delivery_fee, true)}`}
-              </p>
-            )}
+            {product.allows_delivery &&
+              (!product.allows_pickup || deliverySelection || owner) && (
+                <p className="text-sm">
+                  {`+ Delivery Fees ${formatMoney(product.delivery_fee, true)}`}
+                </p>
+              )}
           </div>
 
           <dl className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface text-sm">
@@ -281,9 +282,9 @@ export function ProductDetail() {
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
               {!owner &&
-                !guest &&
-                product.allows_pickup &&
-                product.allows_delivery ? (
+              !guest &&
+              product.allows_pickup &&
+              product.allows_delivery ? (
                 <div className="flex flex-col gap-2 mt-0.5">
                   <label className="flex items-center justify-end gap-2 cursor-pointer">
                     <span>Face-to-face</span>

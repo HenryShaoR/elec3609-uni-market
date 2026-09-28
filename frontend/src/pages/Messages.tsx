@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Send, Image as ImageIcon, CircleAlert, ShieldAlert } from "lucide-react";
+import {
+  Send,
+  Image as ImageIcon,
+  CircleAlert,
+  ShieldAlert,
+} from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
 
@@ -39,25 +44,62 @@ const CONVERSATIONS = [
     lastMessage: "Thanks! I'll pick it up tomorrow.",
     timestamp: "2023-10-24T15:30:00Z",
     unread: 0,
-  }
+  },
 ];
 
-const MESSAGES: Record<string, any[]> = {
+interface Message {
+  id: string;
+  senderId: string;
+  text: string;
+  timestamp: string;
+}
+
+const MESSAGES: Record<string, Message[]> = {
   conv_1: [
-    { id: "msg_1", senderId: "m.okafor", text: "Hi, is this ThinkPad still available?", timestamp: "2023-10-25T09:50:00Z" },
-    { id: "msg_2", senderId: "me", text: "Yes it is! Are you interested?", timestamp: "2023-10-25T09:55:00Z" },
-    { id: "msg_3", senderId: "m.okafor", text: "Is this still available?", timestamp: "2023-10-25T10:00:00Z" },
+    {
+      id: "msg_1",
+      senderId: "m.okafor",
+      text: "Hi, is this ThinkPad still available?",
+      timestamp: "2023-10-25T09:50:00Z",
+    },
+    {
+      id: "msg_2",
+      senderId: "me",
+      text: "Yes it is! Are you interested?",
+      timestamp: "2023-10-25T09:55:00Z",
+    },
+    {
+      id: "msg_3",
+      senderId: "m.okafor",
+      text: "Is this still available?",
+      timestamp: "2023-10-25T10:00:00Z",
+    },
   ],
   conv_2: [
-    { id: "msg_4", senderId: "me", text: "I can drop the price to $800.", timestamp: "2023-10-24T15:00:00Z" },
-    { id: "msg_5", senderId: "l.zhang", text: "Deal.", timestamp: "2023-10-24T15:10:00Z" },
-    { id: "msg_6", senderId: "l.zhang", text: "Thanks! I'll pick it up tomorrow.", timestamp: "2023-10-24T15:30:00Z" },
+    {
+      id: "msg_4",
+      senderId: "me",
+      text: "I can drop the price to $800.",
+      timestamp: "2023-10-24T15:00:00Z",
+    },
+    {
+      id: "msg_5",
+      senderId: "l.zhang",
+      text: "Deal.",
+      timestamp: "2023-10-24T15:10:00Z",
+    },
+    {
+      id: "msg_6",
+      senderId: "l.zhang",
+      text: "Thanks! I'll pick it up tomorrow.",
+      timestamp: "2023-10-24T15:30:00Z",
+    },
   ],
 };
 
 function formatTime(isoString: string) {
   const date = new Date(isoString);
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export function Messages() {
@@ -73,15 +115,18 @@ export function Messages() {
       {/* Sidebar */}
       <div className="w-1/3 max-w-sm min-w-[280px] border-r border-line bg-paper flex flex-col">
         <div className="px-5 py-4 border-b border-line">
-          <h1 className="text-xl font-semibold tracking-tight text-ink">Messages</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-ink">
+            Messages
+          </h1>
         </div>
         <div className="overflow-y-auto flex-1">
           {CONVERSATIONS.map((conv) => (
             <Link
               key={conv.id}
               to={`/messages?c=${conv.id}`}
-              className={`flex gap-3 p-4 transition-colors duration-200 border-b border-line hover:bg-surface ${activeConvId === conv.id ? "bg-surface" : ""
-                }`}
+              className={`flex gap-3 p-4 transition-colors duration-200 border-b border-line hover:bg-surface ${
+                activeConvId === conv.id ? "bg-surface" : ""
+              }`}
             >
               <Avatar name={conv.user.display_name} size="lg" />
               <div className="flex-1 min-w-0">
@@ -96,7 +141,9 @@ export function Messages() {
                 <div className="text-xs text-ink-soft truncate mb-1">
                   {conv.product.title}
                 </div>
-                <div className={`text-sm truncate ${conv.unread ? "font-medium text-ink" : "text-ink-soft"}`}>
+                <div
+                  className={`text-sm truncate ${conv.unread ? "font-medium text-ink" : "text-ink-soft"}`}
+                >
                   {conv.lastMessage}
                 </div>
               </div>
@@ -119,8 +166,12 @@ export function Messages() {
               <div className="flex items-center gap-3">
                 <Avatar name={activeConv.user.display_name} size="md" />
                 <div>
-                  <div className="font-medium text-ink">{activeConv.user.display_name}</div>
-                  <div className="text-xs text-ink-soft">@{activeConv.user.username}</div>
+                  <div className="font-medium text-ink">
+                    {activeConv.user.display_name}
+                  </div>
+                  <div className="text-xs text-ink-soft">
+                    @{activeConv.user.username}
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -135,7 +186,8 @@ export function Messages() {
 
             <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex items-center justify-center gap-2">
               <ShieldAlert className="size-4" />
-              Never pay outside UniMarket. Keep all communication on the platform.
+              Never pay outside UniMarket. Keep all communication on the
+              platform.
             </div>
 
             {/* Messages Area */}
@@ -143,12 +195,16 @@ export function Messages() {
               {messages.map((msg) => {
                 const isMe = msg.senderId === "me";
                 return (
-                  <div key={msg.id} className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
+                  >
                     <div
-                      className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${isMe
-                        ? "bg-brand text-white rounded-br-sm"
-                        : "bg-paper text-ink border border-line rounded-bl-sm"
-                        }`}
+                      className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${
+                        isMe
+                          ? "bg-brand text-white rounded-br-sm"
+                          : "bg-paper text-ink border border-line rounded-bl-sm"
+                      }`}
                     >
                       {msg.text}
                     </div>
@@ -162,7 +218,11 @@ export function Messages() {
 
             {/* Input Area */}
             <div className="p-4 bg-paper border-t border-line flex gap-2">
-              <button type="button" className="p-2 text-ink-soft hover:text-ink transition-colors" title="Send image (Coming later)">
+              <button
+                type="button"
+                className="p-2 text-ink-soft hover:text-ink transition-colors"
+                title="Send image (Coming later)"
+              >
                 <ImageIcon className="size-5" />
               </button>
               <input
