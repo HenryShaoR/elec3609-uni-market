@@ -282,9 +282,9 @@ export function ProductDetail() {
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
               {!owner &&
-              !guest &&
-              product.allows_pickup &&
-              product.allows_delivery ? (
+                !guest &&
+                product.allows_pickup &&
+                product.allows_delivery ? (
                 <div className="flex flex-col gap-2 mt-0.5">
                   <label className="flex items-center justify-end gap-2 cursor-pointer">
                     <span>Face-to-face</span>
@@ -440,6 +440,7 @@ function BuyerActions({
   const { refresh: refreshBadges } = useBadges();
 
   const [busy, setBusy] = useState(false);
+  const [contacting, setContacting] = useState(false);
   const { addToast } = useToast();
 
   const status = product.status;
@@ -482,11 +483,31 @@ function BuyerActions({
     <section className="flex flex-col gap-3">
       {!guest && (
         <div className="grid grid-cols-2 gap-2">
-          <Link to="/messages">
-            <Button full variant="ghost" className="whitespace-nowrap">
-              Contact seller
-            </Button>
-          </Link>
+          <Button
+            full
+            variant="ghost"
+            loading={contacting}
+            disabled={!canTrade}
+            onClick={async () => {
+              setContacting(true);
+              try {
+                const conv = await api.startConversation(product.id, user.id);
+                navigate(`/messages?c=${conv.id}`);
+              } catch (error) {
+                addToast({
+                  message:
+                    error instanceof ApiError
+                      ? error.message
+                      : "Could not start conversation.",
+                  tone: "error",
+                });
+                setContacting(false);
+              }
+            }}
+            className="whitespace-nowrap"
+          >
+            Contact seller
+          </Button>
           {holding ? (
             <Link to={`/orders/${holding.number}`}>
               <Button full className="whitespace-nowrap">

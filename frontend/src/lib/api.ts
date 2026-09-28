@@ -290,6 +290,29 @@ export interface ProductFilters {
   page?: string;
 }
 
+export interface Conversation {
+  id: number;
+  product: {
+    id: number;
+    title: string;
+    price: string;
+    cover_url: string | null;
+  };
+  buyer: User;
+  seller: User;
+  last_message: string | null;
+  unread_count: number;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface Message {
+  id: number;
+  sender: number;
+  text: string;
+  created_at: string;
+}
+
 export interface CatalogMeta {
   price_ceiling: number;
   conditions: { value: string; label: string }[];
@@ -510,4 +533,20 @@ export const api = {
   },
 
   passwordPolicy: () => request<PasswordPolicy>("/api/auth/password-policy/"),
+
+  // Chat
+  conversations: () => request<Conversation[]>("/api/messages/"),
+  conversation: (id: number) => request<Conversation>(`/api/messages/${id}/`),
+  startConversation: (productId: number, buyerId: number) =>
+    request<Conversation>("/api/messages/", {
+      method: "POST",
+      body: JSON.stringify({ product_id: productId, buyer_id: buyerId }),
+    }),
+  messages: (conversationId: number) =>
+    request<Message[]>(`/api/messages/${conversationId}/messages/`),
+  sendMessage: (conversationId: number, text: string) =>
+    request<Message>(`/api/messages/${conversationId}/messages/`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
 };
