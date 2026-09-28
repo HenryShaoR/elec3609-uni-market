@@ -5,6 +5,7 @@ import { Logo } from "../components/Logo";
 import { api } from "../lib/api";
 import type { User } from "../lib/api";
 import { ArrowRight, MessageCircleMore, RefreshCw, Tag } from "lucide-react";
+import { ImageContainer } from "../components/ImageContainer.tsx";
 
 const STEPS = [
   {
@@ -91,7 +92,7 @@ export function Landing() {
         <section className="relative overflow-hidden">
           <div
             aria-hidden
-            className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2
+            className="pointer-events-none absolute -top-40 left-1/2 size-144 -translate-x-1/2
               animate-pop rounded-full bg-brand/12 blur-3xl [animation-duration:1.4s]"
           />
           <div className="relative mx-auto grid max-w-6xl gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1fr] lg:items-center lg:py-24">
@@ -300,7 +301,7 @@ function Card({
         transition-[transform,box-shadow] duration-300 ease-soft
         hover:-translate-y-1 hover:shadow-[0_26px_56px_-34px_rgb(0_0_0/0.55)]"
     >
-      <div className="aspect-[4/3] rounded-xl bg-linear-to-br from-line/70 to-paper" />
+      <ImageContainer className="rounded-xl w-full aspect-4/3" />
       <div className="mt-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium tracking-tight text-ink">

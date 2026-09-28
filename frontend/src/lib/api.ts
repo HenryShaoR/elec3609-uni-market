@@ -95,6 +95,8 @@ export interface User {
   username: string;
   email: string;
   display_name: string;
+  stripe_account_id: string;
+  balance: string;
   can_trade: boolean;
   is_staff: boolean;
 }
@@ -154,7 +156,9 @@ export interface ProductSummary {
 export interface ProductImage {
   id: number;
   image: string;
+  url: string;
   position: number;
+  file?: File;
 }
 
 export interface Product {
@@ -231,6 +235,7 @@ export interface Order {
   closed_at: string | null;
   seconds_remaining: number;
   role: OrderRole;
+  shipping_address: string | null;
 }
 
 export interface OrderCounts {
@@ -378,6 +383,32 @@ export interface ProductFilters {
   page?: string;
 }
 
+export interface Conversation {
+  id: number;
+  product: {
+    id: number;
+    title: string;
+    price: string;
+    cover_url: string | null;
+  };
+  buyer: User;
+  seller: User;
+  last_message: string | null;
+  unread_count: number;
+  buyer_read_count: number;
+  seller_read_count: number;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface Message {
+  id: number;
+  sender: number;
+  type: "text" | "image";
+  text: string;
+  created_at: string;
+}
+
 export interface CatalogMeta {
   price_ceiling: number;
   conditions: { value: string; label: string }[];
@@ -394,6 +425,14 @@ export interface AvailabilityResponse {
 export interface PasswordPolicy {
   min_length: number;
   rules: { code: string; label: string }[];
+}
+
+export interface Transaction {
+  id: number;
+  amount: string;
+  type: "earning" | "withdrawal";
+  description: string;
+  created_at: string;
 }
 
 export const api = {
@@ -438,7 +477,10 @@ export const api = {
   profile: (signal?: AbortSignal) =>
     request<Profile>("/api/auth/profile/", { signal }),
 
-  updateProfile: (patch: { display_name: string }) =>
+  updateProfile: (patch: {
+    display_name?: string;
+    stripe_account_id?: string;
+  }) =>
     request<Profile>("/api/auth/profile/", {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -451,6 +493,18 @@ export const api = {
     request<{ detail: string }>("/api/auth/password-reset/confirm/", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  getPresignedUrl: (filename: string, contentType: string) =>
+    request<{ url: string; key: string }>("/api/storage/presigned-url/", {
+      method: "POST",
+      body: JSON.stringify({ filename, content_type: contentType }),
+    }),
+
+  deleteImage: (key: string) =>
+    request<void>("/api/storage/delete/", {
+      method: "POST",
+      body: JSON.stringify({ key }),
     }),
 
   products: (filters: ProductFilters, signal?: AbortSignal) => {
@@ -522,14 +576,33 @@ export const api = {
   order: (number: string, signal?: AbortSignal) =>
     request<Order>(`/api/orders/${number}/`, { signal }),
 
-  reserveProduct: (productId: number) =>
+  completeOrder: (number: string) =>
+    request<Order>(`/api/orders/${number}/complete/`, { method: "POST" }),
+
+  reserveProduct: (productId: number, isDelivery?: boolean) =>
     request<Order>("/api/orders/", {
       method: "POST",
-      body: JSON.stringify({ product_id: productId }),
+      body: JSON.stringify({
+        product_id: productId,
+        is_delivery: isDelivery ?? null,
+      }),
     }),
 
-  payOrder: (number: string) =>
-    request<Order>(`/api/orders/${number}/pay/`, { method: "POST" }),
+  checkoutSession: (number: string) =>
+    request<{ url: string }>(`/api/payments/checkout/${number}/`, {
+      method: "POST",
+    }),
+
+  connectStripe: () =>
+    request<{ url: string }>("/api/payments/connect/", { method: "POST" }),
+
+  disconnectStripe: () =>
+    request<null>("/api/payments/connect/", { method: "DELETE" }),
+
+  transactions: () => request<Transaction[]>("/api/payments/transactions/"),
+
+  payout: () =>
+    request<{ detail: string }>("/api/payments/payout/", { method: "POST" }),
 
   cancelOrder: (number: string) =>
     request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),
@@ -614,4 +687,22 @@ export const api = {
   },
 
   passwordPolicy: () => request<PasswordPolicy>("/api/auth/password-policy/"),
+
+  // Chat
+  conversations: () => request<Conversation[]>("/api/messages/"),
+  conversation: (id: number) => request<Conversation>(`/api/messages/${id}/`),
+  startConversation: (productId: number, buyerId: number) =>
+    request<Conversation>("/api/messages/", {
+      method: "POST",
+      body: JSON.stringify({ product_id: productId, buyer_id: buyerId }),
+    }),
+  messages: (conversationId: number) =>
+    request<Message[]>(`/api/messages/${conversationId}/messages/`),
+  unreadMessagesCount: () =>
+    request<{ count: number }>("/api/messages/unread-count/"),
+  sendMessage: (conversationId: number, text: string) =>
+    request<Message>(`/api/messages/${conversationId}/messages/`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
 };

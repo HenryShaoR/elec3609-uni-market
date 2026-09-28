@@ -48,7 +48,7 @@ export function AuthLayout() {
       </aside>
 
       <main className="flex items-start justify-center px-5 py-10 sm:px-8 lg:items-center lg:py-12 lg:overflow-y-auto lg:h-full">
-        <div className="w-full max-w-[460px] animate-rise">
+        <div className="w-full max-w-115 animate-rise">
           <Outlet />
         </div>
       </main>

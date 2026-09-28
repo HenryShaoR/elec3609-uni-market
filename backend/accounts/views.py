@@ -16,6 +16,7 @@ from catalog.models import Product
 
 from .emails import send_password_reset_code, send_verification_code
 from .models import Notification, Rating, User, generate_code, generate_token
+from core.websockets import send_badge_update
 from . import throttling
 from .serializers import (
     LoginSerializer,
@@ -258,6 +259,9 @@ class ProfileView(APIView):
         if 'display_name' in payload.validated_data:
             user.display_name = payload.validated_data['display_name']
             user.save(update_fields=['display_name'])
+        if 'stripe_account_id' in payload.validated_data:
+            user.stripe_account_id = payload.validated_data['stripe_account_id']
+            user.save(update_fields=['stripe_account_id'])
         return Response(self.payload(user))
 
     @staticmethod
@@ -317,6 +321,7 @@ class NotificationListView(APIView):
         Notification.objects.filter(user=request.user, read_at__isnull=True).update(
             read_at=timezone.now()
         )
+        send_badge_update(request.user.id)
         return Response({'detail': 'All notifications marked as read.'})
 
 
@@ -334,6 +339,7 @@ class NotificationReadView(APIView):
                 {'detail': 'No such notification.'}, status=status.HTTP_404_NOT_FOUND
             )
         notification.mark_read()
+        send_badge_update(request.user.id)
         return Response(NotificationSerializer(notification).data)
 
 

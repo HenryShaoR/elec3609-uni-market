@@ -5,7 +5,6 @@ import {
   useOutletContext,
   useSearchParams,
 } from "react-router-dom";
-import { Plus } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { BackLink } from "../components/BackLink";
 import { ApiError, api } from "../lib/api";
@@ -19,6 +18,7 @@ import {
   useCountdown,
 } from "../lib/orders";
 import { formatMoney } from "../lib/product";
+import { ImageContainer } from "../components/ImageContainer.tsx";
 
 const TABS: { key: OrderRole; label: string; empty: string }[] = [
   {
@@ -126,7 +126,7 @@ export function Orders() {
               type="button"
               aria-selected={tab === entry.key}
               onClick={() => setTab(entry.key)}
-              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium
+              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium cursor-pointer
                 transition-[background-color,color,box-shadow] duration-200 ease-soft ${
                   tab === entry.key
                     ? "bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
@@ -139,8 +139,6 @@ export function Orders() {
         </div>
 
         {problem && <Alert tone="error">{problem}</Alert>}
-
-        {tab === "seller" && <NewListingEntry />}
 
         {loading ? (
           <ul className="flex flex-col gap-3">
@@ -178,15 +176,11 @@ function OrderRow({ order }: { order: Order }) {
           hover:-translate-y-px hover:border-line-strong
           hover:shadow-[0_8px_24px_-16px_rgb(0_0_0/0.4)]"
       >
-        {order.product.cover ? (
-          <img
-            src={order.product.cover}
-            alt=""
-            className="size-16 shrink-0 rounded-xl object-cover"
-          />
-        ) : (
-          <div className="size-16 shrink-0 rounded-xl bg-gradient-to-br from-line to-surface" />
-        )}
+        <ImageContainer
+          src={order.product.cover}
+          alt={order.product.title}
+          className="size-16 shrink-0 rounded-xl object-cover"
+        />
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-sm font-medium text-ink">
@@ -214,39 +208,5 @@ function OrderRow({ order }: { order: Order }) {
         </div>
       </Link>
     </li>
-  );
-}
-
-function NewListingEntry() {
-  return (
-    <button
-      type="button"
-      disabled
-      title="Coming later"
-      className="flex animate-settle flex-wrap items-center gap-3 rounded-2xl border border-dashed
-        border-line-strong bg-paper px-4 py-4 text-left disabled:cursor-not-allowed"
-    >
-      <span
-        aria-hidden
-        className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed
-          border-line-strong text-ink-faint"
-      >
-        <Plus className="size-5" strokeWidth={1.8} />
-      </span>
-
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm font-medium text-ink">List an item</span>
-        <span className="text-xs leading-relaxed text-ink-soft">
-          Put something up for sale and manage it from here.
-        </span>
-      </span>
-
-      <span
-        className="ml-auto shrink-0 rounded-md bg-ink-faint px-1.5 py-0.5 text-[10px]
-          font-semibold tracking-wide text-surface uppercase"
-      >
-        Coming later
-      </span>
-    </button>
   );
 }

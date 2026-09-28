@@ -1,0 +1,104 @@
+from django.test import TransactionTestCase
+from channels.testing import WebsocketCommunicator
+from decimal import Decimal
+
+from accounts.models import User
+from catalog.models import Category, Product
+from .models import Conversation
+from .consumers import NotificationConsumer
+
+def make_user(username):
+    user = User.objects.create_user(
+        username=username, email=f'{username}@sydney.edu.au', password='Market!2026'
+    )
+    return user
+
+def category(name):
+    return Category.objects.get_or_create(name=name)[0]
+
+class NotificationConsumerTests(TransactionTestCase):
+    def setUp(self):
+        self.seller = make_user('ws_seller')
+        self.buyer = make_user('ws_buyer')
+        self.other_user = make_user('ws_other')
+        self.cat = category('WS_Cat')
+        self.product = Product.objects.create(
+            seller=self.seller, 
+            category=self.cat, 
+            title='WS Book',
+            description='clean', 
+            price=Decimal('20.00'), 
+            condition='good',
+            allows_pickup=True, 
+            allows_delivery=False, 
+            status='available'
+        )
+        self.conversation = Conversation.objects.create(
+            product=self.product,
+            buyer=self.buyer
+        )
+
+    async def test_unauthenticated_connection_rejected(self):
+        from django.contrib.auth.models import AnonymousUser
+        communicator = WebsocketCommunicator(NotificationConsumer.as_asgi(), "/ws/notifications/")
+        communicator.scope['user'] = AnonymousUser()
+        connected, _ = await communicator.connect()
+        self.assertFalse(connected)
+
+    async def test_authenticated_connection_accepted(self):
+        communicator = WebsocketCommunicator(NotificationConsumer.as_asgi(), "/ws/notifications/")
+        communicator.scope['user'] = self.buyer
+        connected, _ = await communicator.connect()
+        self.assertTrue(connected)
+        await communicator.disconnect()
+
+    async def test_receive_and_broadcast_message(self):
+        # Buyer connects
+        buyer_comm = WebsocketCommunicator(NotificationConsumer.as_asgi(), "/ws/notifications/")
+        buyer_comm.scope['user'] = self.buyer
+        connected, _ = await buyer_comm.connect()
+        self.assertTrue(connected)
+
+        # Seller connects
+        seller_comm = WebsocketCommunicator(NotificationConsumer.as_asgi(), "/ws/notifications/")
+        seller_comm.scope['user'] = self.seller
+        connected, _ = await seller_comm.connect()
+        self.assertTrue(connected)
+
+        # Buyer sends message
+        payload = {
+            "message": "Hello from buyer",
+            "conversation_id": self.conversation.id
+        }
+        await buyer_comm.send_json_to(payload)
+
+        # Seller receives message
+        response = await seller_comm.receive_json_from()
+        self.assertEqual(response['type'], 'chat_message')
+        self.assertEqual(response['conversation_id'], self.conversation.id)
+        self.assertEqual(response['message']['text'], "Hello from buyer")
+        self.assertEqual(response['message']['sender'], self.buyer.id)
+
+        # Buyer also receives echo back
+        buyer_resp = await buyer_comm.receive_json_from()
+        self.assertEqual(buyer_resp['message']['text'], "Hello from buyer")
+
+        await buyer_comm.disconnect()
+        await seller_comm.disconnect()
+
+    async def test_cannot_send_message_to_unauthorized_conversation(self):
+        comm = WebsocketCommunicator(NotificationConsumer.as_asgi(), "/ws/notifications/")
+        comm.scope['user'] = self.other_user
+        connected, _ = await comm.connect()
+        self.assertTrue(connected)
+
+        # Other user tries to send to a conversation they are not in
+        payload = {
+            "message": "Hacker msg",
+            "conversation_id": self.conversation.id
+        }
+        await comm.send_json_to(payload)
+
+        # Should not echo back or save
+        self.assertTrue(await comm.receive_nothing())
+        await comm.disconnect()

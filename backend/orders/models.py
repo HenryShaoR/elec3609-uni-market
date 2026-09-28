@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from accounts.models import Notification
 from catalog.models import Product
+from core.websockets import send_badge_update
 
 NUMBER_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 NUMBER_LENGTH = 8
@@ -61,6 +62,9 @@ class OrderQuerySet(models.QuerySet):
                 for order in stale
                 for user_id in (order.buyer_id, order.seller_id)
             ])
+            for order in stale:
+                send_badge_update(order.buyer_id, order.seller_id)
+                
         return len(stale)
 
 
@@ -68,6 +72,7 @@ class Order(models.Model):
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pending payment'
         PAID = 'paid', 'Paid'
+        COMPLETED = 'completed', 'Completed'
         CANCELLED = 'cancelled', 'Cancelled'
         EXPIRED = 'expired', 'Expired'
 
@@ -88,6 +93,7 @@ class Order(models.Model):
     delivery_fee = models.DecimalField(
         max_digits=7, decimal_places=2, null=True, blank=True
     )
+    shipping_address = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True, blank=True)
@@ -142,7 +148,7 @@ class Order(models.Model):
         return max(0, int((self.expires_at - timezone.now()).total_seconds()))
 
     @classmethod
-    def place(cls, buyer, product_id):
+    def place(cls, buyer, product_id, is_delivery=None):
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=buyer.id)
             cls.objects.filter(
@@ -178,13 +184,28 @@ class Order(models.Model):
             ).exists():
                 raise ReservationError('This listing is already reserved.')
 
+            if is_delivery is None:
+                if product.allows_delivery and not product.allows_pickup:
+                    is_delivery = True
+                elif product.allows_pickup and not product.allows_delivery:
+                    is_delivery = False
+                elif product.allows_delivery and product.allows_pickup:
+                    raise ReservationError('You must specify pickup or delivery.')
+                else:
+                    is_delivery = False
+
+            if is_delivery and not product.allows_delivery:
+                raise ReservationError('This listing does not offer delivery.')
+            if not is_delivery and not product.allows_pickup:
+                raise ReservationError('This listing does not offer face-to-face pickup.')
+
             ttl = timedelta(minutes=settings.ORDER_RESERVATION_TTL_MINUTES)
             order = cls.objects.create(
                 product=product,
                 buyer=buyer,
                 seller_id=product.seller_id,
                 price=product.price,
-                delivery_fee=None,
+                delivery_fee=product.delivery_fee if is_delivery else None,
                 expires_at=timezone.now() + ttl,
             )
             product.status = Product.Status.RESERVED
@@ -222,6 +243,7 @@ class Order(models.Model):
                 body=f'Order {self.number} is settled. Arrange handover with the buyer.',
                 product=product,
             )
+            send_badge_update(self.buyer_id, self.seller_id)
         return self
 
     def cancel(self, by):
@@ -246,4 +268,41 @@ class Order(models.Model):
                 body=f'The {side} cancelled it, so the listing is available again.',
                 product_id=self.product_id,
             )
+            send_badge_update(self.buyer_id, self.seller_id)
+        return self
+
+    def complete(self, user):
+        if self.status != self.Status.PAID:
+            raise ReservationError('This order is not paid yet.')
+        if self.buyer_id != user.id:
+            raise ReservationError('Only the buyer can complete the order.')
+
+        from payments.models import Transaction
+
+        with transaction.atomic():
+            Order.objects.select_for_update().get(pk=self.pk)
+            seller = get_user_model().objects.select_for_update().get(pk=self.seller_id)
+            
+            self.status = self.Status.COMPLETED
+            self.closed_at = timezone.now()
+            self.save(update_fields=['status', 'closed_at'])
+
+            seller.balance += self.total
+            seller.save(update_fields=['balance'])
+
+            Transaction.objects.create(
+                user=seller,
+                amount=self.total,
+                type=Transaction.TransactionType.EARNING,
+                description=f'Sale of {self.product.title}'
+            )
+            
+            Notification.objects.create(
+                user_id=seller.id,
+                kind=Notification.Kind.ORDER_PLACED,
+                title='Order completed',
+                body=f'Order {self.number} has been completed. {self.total} has been added to your balance.',
+                product=self.product,
+            )
+            
         return self

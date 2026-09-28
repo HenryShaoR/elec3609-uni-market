@@ -22,12 +22,12 @@ export function ConditionMeter({
       <span
         role="img"
         aria-label={`Condition: ${label}`}
-        className="inline-flex items-center gap-[2px]"
+        className="inline-flex items-center gap-0.5"
       >
         {[1, 2, 3, 4].map((step) => (
           <span
             key={step}
-            className={`h-2.5 w-[3px] rounded-[1px] ${
+            className={`h-2.5 w-2.5 rounded-full ${
               step <= level ? "bg-ink-soft" : "bg-line-strong"
             }`}
           />

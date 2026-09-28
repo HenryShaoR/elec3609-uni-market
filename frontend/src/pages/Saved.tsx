@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import { Check } from "lucide-react";
+import { Check, Trash } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { BackLink } from "../components/BackLink";
 import { Button } from "../components/Button";
@@ -17,6 +17,8 @@ import {
   STATUS_STYLES,
   formatMoney,
 } from "../lib/product";
+import * as React from "react";
+import { ImageContainer } from "../components/ImageContainer.tsx";
 
 export function Saved() {
   const navigate = useNavigate();
@@ -33,7 +35,6 @@ export function Saved() {
   const [problem, setProblem] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [chosen, setChosen] = useState<Set<number>>(new Set());
-  const [pendingRow, setPendingRow] = useState<number | null>(null);
   const [confirmingBulk, setConfirmingBulk] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -84,7 +85,6 @@ export function Saved() {
       refresh();
     } finally {
       setBusy(false);
-      setPendingRow(null);
     }
   }
 
@@ -209,7 +209,7 @@ export function Saved() {
                         disabled={chosen.size === 0}
                         onClick={() => setConfirmingBulk(true)}
                       >
-                        Remove
+                        <Trash className="size-5" />
                       </Button>
                     </>
                   )}
@@ -252,7 +252,8 @@ export function Saved() {
               const delay = `${delayMs}ms`;
               return (
                 <li key={entry.id} className="flex items-stretch">
-                  <div
+                  <Link
+                    to={`/products/${product.id}`}
                     className={`flex flex-1 flex-wrap items-center gap-4 rounded-2xl border
                       bg-surface p-3 transition-[border-color,box-shadow] duration-300 ease-soft ${
                         picked
@@ -260,21 +261,13 @@ export function Saved() {
                           : "border-line hover:border-line-strong"
                       }`}
                   >
-                    <Link
-                      to={`/products/${product.id}`}
-                      className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl
-                      bg-linear-to-br from-line/70 to-paper"
-                    >
-                      {product.cover && (
-                        <img
-                          src={product.cover}
-                          alt=""
-                          className="size-full object-cover"
-                        />
-                      )}
-                    </Link>
+                    <ImageContainer
+                      src={product.cover}
+                      alt={product.title}
+                      className="size-full aspect-4/3 w-24 rounded-xl"
+                    />
 
-                    <div className="min-w-[10rem] flex-1">
+                    <div className="min-w-40 flex-1">
                       <Link
                         to={`/products/${product.id}`}
                         className="text-sm font-medium tracking-tight text-ink
@@ -306,9 +299,9 @@ export function Saved() {
                     </span>
 
                     <div
-                      className={`wipe-left relative h-[3.25rem] shrink-0 overflow-hidden
+                      className={`wipe-left relative h-13 shrink-0 overflow-hidden
                         transition-[width] duration-400 ease-soft ${
-                          selecting ? "w-0" : "w-[11.75rem]"
+                          selecting ? "w-0" : "w-18"
                         }`}
                       style={{ transitionDelay: delay }}
                     >
@@ -325,38 +318,20 @@ export function Saved() {
                             : `${delayMs + 200}ms`,
                         }}
                       >
-                        {pendingRow === product.id ? (
-                          <>
-                            <Button
-                              variant="ghost"
-                              onClick={() => setPendingRow(null)}
-                            >
-                              Cancel
-                            </Button>
-                            <Button
-                              variant="danger"
-                              loading={busy}
-                              onClick={() => removeOne(product.id)}
-                            >
-                              Confirm
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Link to={`/products/${product.id}`}>
-                              <Button variant="ghost">View</Button>
-                            </Link>
-                            <Button
-                              variant="danger"
-                              onClick={() => setPendingRow(product.id)}
-                            >
-                              Remove
-                            </Button>
-                          </>
-                        )}
+                        <Button
+                          variant="danger"
+                          onClick={(
+                            event: React.MouseEvent<HTMLButtonElement>,
+                          ) => {
+                            event.preventDefault();
+                            removeOne(product.id).then();
+                          }}
+                        >
+                          <Trash className="size-4" />
+                        </Button>
                       </div>
                     </div>
-                  </div>
+                  </Link>
 
                   <button
                     type="button"

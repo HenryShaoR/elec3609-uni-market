@@ -195,9 +195,9 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            'id', 'username', 'email', 'display_name', 'can_trade', 'is_staff',
+            'id', 'username', 'email', 'display_name', 'stripe_account_id', 'balance', 'can_trade', 'is_staff',
         ]
-        read_only_fields = fields
+        read_only_fields = ['id', 'username', 'email', 'balance', 'can_trade', 'is_staff']
 
 
 class RaterSerializer(serializers.Serializer):
@@ -214,7 +214,8 @@ class ReviewSerializer(serializers.ModelSerializer):
 
 
 class ProfileUpdateSerializer(serializers.Serializer):
-    display_name = serializers.CharField(max_length=60, allow_blank=True)
+    display_name = serializers.CharField(max_length=60, allow_blank=True, required=False)
+    stripe_account_id = serializers.CharField(max_length=100, allow_blank=True, required=False)
 
     def validate_display_name(self, value):
         return value.strip()

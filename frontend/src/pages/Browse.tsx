@@ -5,7 +5,7 @@ import { BackToTop } from "../components/BackToTop";
 import { Button } from "../components/Button";
 import { CategoryFilter } from "../components/CategoryFilter";
 import { PriceRange } from "../components/PriceRange";
-import { ProductCard } from "../components/ProductCard";
+import ProductCard from "../components/ProductCard";
 import { Select } from "../components/Select";
 import { ApiError, api } from "../lib/api";
 import { Pagination } from "../components/Pagination";

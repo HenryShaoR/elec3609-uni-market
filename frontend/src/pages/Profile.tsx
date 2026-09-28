@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import { Alert } from "../components/Alert";
 import { Avatar } from "../components/Avatar";
 import { BackLink } from "../components/BackLink";
 import { Button } from "../components/Button";
@@ -9,6 +8,7 @@ import { ApiError, api } from "../lib/api";
 import type { Profile as ProfileData, User } from "../lib/api";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
 import { memberFor } from "../lib/profile";
+import { useToast } from "../contexts/ToastContext";
 
 export function Profile() {
   const navigate = useNavigate();
@@ -21,9 +21,9 @@ export function Profile() {
   useDocumentTitle("Your profile");
 
   const [profile, setProfile] = useState<ProfileData | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const { addToast } = useToast();
   const [busy, setBusy] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
 
@@ -45,30 +45,68 @@ export function Profile() {
       .catch((error) => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status !== 403)
-          setProblem(error.message);
+          addToast({ message: error.message, tone: "error" });
       });
     return () => controller.abort();
-  }, []);
+  }, [addToast]);
 
   async function saveName() {
     setBusy(true);
-    setProblem(null);
     try {
       const next = await api.updateProfile({ display_name: draft.trim() });
       setProfile(next);
       setUser(next.user);
       setEditing(false);
     } catch (error) {
-      setProblem(
-        error instanceof ApiError
-          ? error.message
-          : "Could not save your display name.",
-      );
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not save your display name.",
+        tone: "error",
+      });
     } finally {
       setBusy(false);
     }
   }
 
+  async function connectStripe() {
+    setBusy(true);
+    try {
+      const { url } = await api.connectStripe();
+      window.location.href = url;
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not connect to Stripe.",
+        tone: "error",
+      });
+      setBusy(false);
+    }
+  }
+  async function disconnectStripe() {
+    setBusy(true);
+    try {
+      await api.disconnectStripe();
+      if (me) {
+        const nextUser = { ...me, stripe_account_id: "" };
+        setUser(nextUser);
+        if (profile) setProfile({ ...profile, user: nextUser });
+      }
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not disconnect Stripe.",
+        tone: "error",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
   const me = profile?.user ?? user;
 
   return (
@@ -81,12 +119,10 @@ export function Profile() {
           </h1>
           {me !== null && (
             <Link to="/orders?tab=products">
-              <Button variant="ghost">View my products</Button>
+              <Button variant="ghost">My Products</Button>
             </Link>
           )}
         </div>
-
-        {problem && <Alert tone="error">{problem}</Alert>}
 
         {profile === null || me === null ? (
           <>
@@ -130,7 +166,7 @@ export function Profile() {
 
                   <div
                     className={`relative h-9 shrink-0 overflow-hidden transition-[width] duration-250 ease-swift ${
-                      editing ? "w-[10rem] sm:w-[14rem]" : "w-0"
+                      editing ? "w-40 sm:w-56" : "w-0"
                     }`}
                   >
                     <input
@@ -141,13 +177,13 @@ export function Profile() {
                       placeholder={me.username}
                       aria-label="Display name"
                       tabIndex={editing ? 0 : -1}
-                      className="absolute inset-y-0 right-0 w-[10rem] rounded-lg border border-line bg-paper px-2.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none sm:w-[14rem]"
+                      className="absolute inset-y-0 right-0 w-40 rounded-lg border border-line bg-paper px-2.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none sm:w-56"
                     />
                   </div>
 
                   <div
-                    className={`relative h-[2.625rem] shrink-0 transition-[width] duration-250 ease-swift ${
-                      editing ? "w-[9.5rem]" : "w-[3.75rem]"
+                    className={`relative h-10.5 shrink-0 transition-[width] duration-250 ease-swift ${
+                      editing ? "w-38" : "w-15"
                     }`}
                   >
                     <div
@@ -193,6 +229,24 @@ export function Profile() {
                       </Button>
                     </div>
                   </div>
+                </dd>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <dt className="shrink-0 text-ink-soft">Stripe Account ID</dt>
+                <dd className="flex min-w-0 flex-1 items-center justify-end gap-4">
+                  <span className="truncate font-medium text-ink">
+                    {me.stripe_account_id || "Not connected"}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    onClick={
+                      me.stripe_account_id ? disconnectStripe : connectStripe
+                    }
+                    loading={busy}
+                  >
+                    {me.stripe_account_id ? "Disconnect" : "Connect"}
+                  </Button>
                 </dd>
               </div>
 

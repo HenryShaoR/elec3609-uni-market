@@ -9,6 +9,7 @@ import { Checkbox } from "../components/Checkbox";
 import { Alert } from "../components/Alert";
 import { ProductGallery } from "../components/ProductGallery";
 import { useDocumentTitle } from "../lib/navigation";
+import { compressImage } from "../lib/image";
 
 export function EditListing() {
   const { id } = useParams();
@@ -28,6 +29,7 @@ export function EditListing() {
   const [allowsDelivery, setAllowsDelivery] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState("");
   const [images, setImages] = useState<ProductImage[]>([]);
+  const [originalImages, setOriginalImages] = useState<ProductImage[]>([]);
 
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(false);
@@ -53,6 +55,7 @@ export function EditListing() {
         setAllowsDelivery(product.allows_delivery);
         setDeliveryFee(product.delivery_fee || "");
         setImages(product.images);
+        setOriginalImages(product.images);
       });
     }
   }, [id]);
@@ -75,11 +78,59 @@ export function EditListing() {
     };
 
     try {
+      const imagesToUpload = images.filter((img) => img.file);
+      const unchangedImages = images.filter((img) => !img.file);
+      const removedImages = originalImages.filter(
+        (orig) => !images.find((img) => img.id === orig.id),
+      );
+
+      console.log("Uploading:", imagesToUpload);
+      console.log("Unchanged:", unchangedImages);
+      console.log("Removed:", removedImages);
+
+      const processedImages = await Promise.all(
+        images.map(async (img, index) => {
+          if (img.file) {
+            const compressed = await compressImage(img.file);
+            const { url, key } = await api.getPresignedUrl(
+              compressed.name,
+              compressed.type,
+            );
+
+            const uploadRes = await fetch(url, {
+              method: "PUT",
+              body: compressed,
+              headers: { "Content-Type": compressed.type },
+            });
+
+            if (!uploadRes.ok) {
+              throw new Error(
+                `Failed to upload to S3: ${uploadRes.statusText}`,
+              );
+            }
+
+            return { image: key, position: index };
+          }
+          return { image: img.image, position: index };
+        }),
+      );
+
+      await Promise.all(
+        removedImages.map((img) =>
+          api.deleteImage(img.image).catch(console.error),
+        ),
+      );
+
+      const finalPayload = {
+        ...payload,
+        images: processedImages as ProductImage[],
+      };
+
       if (isEditing) {
-        await api.updateProduct(id!, payload);
+        await api.updateProduct(id!, finalPayload);
         navigate(`/products/${id}`);
       } else {
-        const product = await api.createProduct(payload);
+        const product = await api.createProduct(finalPayload);
         navigate(`/products/${product.id}`);
       }
     } catch (err) {
@@ -119,8 +170,10 @@ export function EditListing() {
             onAdd={(files) => {
               const newImages: Array<ProductImage> = files.map((file, i) => ({
                 id: Math.max(0, ...images.map((img) => img.id)) + i + 1,
-                image: URL.createObjectURL(file),
+                image: "",
+                url: URL.createObjectURL(file),
                 position: images.length + i,
+                file,
               }));
               setImages((prev) => [...prev, ...newImages].slice(0, 5));
             }}
@@ -155,7 +208,7 @@ export function EditListing() {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Condition, edition, faults, pickup area..."
-              className={`min-h-[100px] w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-[border-color,box-shadow] duration-200 ease-soft ${errors.description ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]" : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"}`}
+              className={`min-h-25 w-full rounded-xl border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-[border-color,box-shadow] duration-200 ease-soft ${errors.description ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]" : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"}`}
             />
             {errors.description && (
               <ul className="mt-1 flex flex-col gap-0.5 text-xs text-flag">

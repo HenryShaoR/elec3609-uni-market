@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { Trash, Plus, UploadCloud } from "lucide-react";
 import type { ProductImage } from "../lib/api";
+import { ImageContainer } from "./ImageContainer.tsx";
 
 export function ProductGallery({
   images,
@@ -34,7 +35,7 @@ export function ProductGallery({
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
-        className="flex aspect-[4/3] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-surface transition-colors hover:border-brand hover:bg-brand-tint/30 text-ink-soft"
+        className="flex aspect-4/3 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-surface transition-colors hover:border-brand hover:bg-brand-tint/30 text-ink-soft"
       >
         <UploadCloud className="size-8" />
         <span className="text-sm font-medium">
@@ -57,18 +58,16 @@ export function ProductGallery({
   return (
     <div className="flex flex-col gap-3">
       <div
-        className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-linear-to-br from-line/70 to-paper"
+        className="group relative aspect-4/3 overflow-hidden rounded-2xl border border-line"
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
-        {current && (
-          <img
-            key={current.id}
-            src={current.image}
-            alt={title}
-            className="size-full animate-rise object-cover [animation-duration:0.35s]"
-          />
-        )}
+        <ImageContainer
+          src={current?.url}
+          alt={title}
+          className="aspect-4/3 rounded-2xl size-full animate-rise object-cover [animation-duration:0.35s]"
+        />
+
         {editable && current && onRemove && (
           <button
             type="button"
@@ -76,7 +75,7 @@ export function ProductGallery({
               onRemove(currentActive);
               setActive(Math.max(0, currentActive - 1));
             }}
-            className="absolute right-3 top-3 rounded-full bg-surface/80 p-2 text-ink shadow backdrop-blur transition-transform hover:scale-110 hover:text-flag opacity-0 group-hover:opacity-100"
+            className="absolute right-3 top-3 rounded-full bg-surface/80 p-2 text-ink shadow backdrop-blur transition-transform hover:scale-110 hover:text-flag opacity-0 group-hover:opacity-100 cursor-pointer"
           >
             <Trash className="size-4" />
           </button>
@@ -93,15 +92,15 @@ export function ProductGallery({
               aria-label={`Image ${index + 1} of ${images.length}`}
               aria-current={index === currentActive}
               className={`size-16 overflow-hidden rounded-xl border transition-[border-color,transform,box-shadow]
-                duration-200 ease-soft hover:-translate-y-0.5 ${
+                duration-200 ease-soft hover:-translate-y-0.5 cursor-pointer ${
                   index === currentActive
                     ? "border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]"
                     : "border-line hover:border-line-strong"
                 }`}
             >
-              <img
-                src={image.image}
-                alt=""
+              <ImageContainer
+                src={image.url}
+                alt={title}
                 className="size-full object-cover"
               />
             </button>
@@ -110,7 +109,7 @@ export function ProductGallery({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="flex size-16 items-center justify-center rounded-xl border border-dashed border-line text-ink-soft hover:border-brand hover:text-brand"
+              className="flex size-16 items-center justify-center rounded-xl border border-dashed border-line text-ink-soft hover:border-brand hover:text-brand cursor-pointer"
             >
               <Plus className="size-6" />
             </button>

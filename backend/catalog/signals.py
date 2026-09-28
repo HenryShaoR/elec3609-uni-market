@@ -2,6 +2,7 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 from accounts.models import Notification
+from core.websockets import send_badge_update
 
 from .models import Product, SavedProduct
 
@@ -58,3 +59,4 @@ def notify_savers_on_status_change(sender, instance, created, **kwargs):
         )
         for user_id in watchers
     ])
+    send_badge_update(*watchers)
