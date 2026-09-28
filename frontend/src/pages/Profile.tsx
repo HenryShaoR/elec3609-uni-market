@@ -119,7 +119,7 @@ export function Profile() {
           </h1>
           {me !== null && (
             <Link to="/orders?tab=products">
-              <Button variant="ghost">View my products</Button>
+              <Button variant="ghost">My Products</Button>
             </Link>
           )}
         </div>

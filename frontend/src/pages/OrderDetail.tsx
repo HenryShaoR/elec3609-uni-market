@@ -355,7 +355,7 @@ export function OrderDetail() {
         {pending && (
           <section className="flex flex-wrap gap-2 justify-between">
             <Button variant="danger" onClick={() => setCancelling(true)}>
-              Cancel reservation
+              Cancel Reservation
             </Button>
 
             {buyer && (
@@ -388,7 +388,7 @@ export function OrderDetail() {
             footer={
               <>
                 <Button variant="ghost" onClick={() => setCancelling(false)}>
-                  Cancel
+                  Keep it
                 </Button>
                 <Button variant="danger" onClick={cancelOrder} loading={busy}>
                   Confirm

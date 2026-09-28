@@ -116,7 +116,7 @@ export function Pagination({
               type="button"
               aria-label={`Page ${slot}`}
               onClick={() => onChange(slot as number)}
-              className="size-9 rounded-lg border border-line bg-surface text-sm tabular-nums text-ink-soft transition-colors duration-200 hover:border-line-strong hover:text-ink"
+              className="size-9 rounded-lg border border-line bg-surface text-sm tabular-nums text-ink-soft transition-colors duration-200 hover:border-line-strong hover:text-ink cursor-pointer"
             >
               {slot}
             </button>

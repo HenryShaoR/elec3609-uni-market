@@ -9,7 +9,7 @@ import {
   ArrowRight,
   ChevronRight,
   CircleAlert,
-  Heart,
+  Heart, MessageCircleMore,
   Trash,
 } from "lucide-react";
 import { Alert } from "../components/Alert";
@@ -505,9 +505,10 @@ function BuyerActions({
                 setContacting(false);
               }
             }}
-            className="whitespace-nowrap"
+            className="whitespace-nowrap items-center"
           >
-            Contact seller
+            <MessageCircleMore className="size-5" />
+            Contact
           </Button>
           {holding ? (
             <Link to={`/orders/${holding.number}`}>
@@ -528,9 +529,10 @@ function BuyerActions({
                     ? undefined
                     : "Verify your student email first."
               }
-              className="whitespace-nowrap"
+              className="whitespace-nowrap items-center"
             >
-              Reserve &amp; pay
+              Reserve
+              <ArrowRight className="size-5" />
             </Button>
           )}
         </div>
