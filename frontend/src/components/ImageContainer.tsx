@@ -9,7 +9,7 @@ export function ImageContainer({
   alt?: string | null | undefined;
   className?: string | null | undefined;
 }) {
-  const [src, setSrc] = useState<string | null | undefined>(originalSrc);
+  const [src, setSrc] = useState(originalSrc);
   return (
     <div
       className={`shrink-0 bg-linear-to-br from-line to-surface ${className}`}

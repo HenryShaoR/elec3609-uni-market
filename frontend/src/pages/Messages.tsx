@@ -20,7 +20,7 @@ import { Button } from "../components/Button";
 import { api, type Conversation, type Message, type User } from "../lib/api";
 import { useBadges } from "../lib/badges";
 import { useSocket } from "../lib/socket";
-import {ImageContainer} from "../components/ImageContainer.tsx";
+import { ImageContainer } from "../components/ImageContainer.tsx";
 
 function formatTime(isoString: string) {
   const date = new Date(isoString);

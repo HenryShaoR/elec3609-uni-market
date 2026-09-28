@@ -9,7 +9,8 @@ import {
   ArrowRight,
   ChevronRight,
   CircleAlert,
-  Heart, MessageCircleMore,
+  Heart,
+  MessageCircleMore,
   Trash,
 } from "lucide-react";
 import { Alert } from "../components/Alert";
