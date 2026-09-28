@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -80,6 +80,9 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const { saved, unread, orders } = useBadges();
+  const total = useMemo(() => {
+    return saved + unread + orders;
+  }, [saved, unread, orders]);
 
   useEffect(() => {
     if (!open) return;
@@ -98,6 +101,9 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
         </span>
         <MoreVertical className="size-4" />
       </Button>
+      {total > 0 && (
+        <div className="absolute -right-1 -top-1 z-20 w-4 h-4 origin-top-right rounded-full border border-line bg-brand p-1" />
+      )}
 
       {open && (
         <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]">
