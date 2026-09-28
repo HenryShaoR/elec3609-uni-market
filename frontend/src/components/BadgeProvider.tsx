@@ -13,6 +13,7 @@ export function BadgeProvider({
   const [saved, setSaved] = useState(0);
   const [unread, setUnread] = useState(0);
   const [orders, setOrders] = useState(0);
+  const [messages, setMessages] = useState(0);
 
   const refresh = useCallback(() => {
     if (!active) return;
@@ -28,6 +29,10 @@ export function BadgeProvider({
       .openOrderCount()
       .then((body) => setOrders(body.count))
       .catch(() => setOrders(0));
+    api
+      .unreadMessagesCount()
+      .then((body) => setMessages(body.count))
+      .catch(() => setMessages(0));
   }, [active]);
 
   useEffect(() => {
@@ -40,10 +45,12 @@ export function BadgeProvider({
         saved,
         unread,
         orders,
+        messages,
         refresh,
         setSaved,
         setUnread,
         setOrders,
+        setMessages,
       }}
     >
       {children}

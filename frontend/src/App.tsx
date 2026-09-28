@@ -14,6 +14,7 @@ import { EditListing } from "./pages/EditListing";
 import { Orders } from "./pages/Orders";
 import { OrderDetail } from "./pages/OrderDetail";
 import { ResetPassword } from "./pages/ResetPassword";
+import { Messages } from "./pages/Messages";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { Layout } from "./layouts/Layout.tsx";
 import { ToastProvider } from "./contexts/ToastContext";
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="/users/:username" element={<UserProfile />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/orders/:number" element={<OrderDetail />} />
+            <Route path="/messages" element={<Messages />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

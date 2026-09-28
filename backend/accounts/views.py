@@ -16,6 +16,7 @@ from catalog.models import Product
 
 from .emails import send_password_reset_code, send_verification_code
 from .models import Notification, Rating, User, generate_code, generate_token
+from core.websockets import send_badge_update
 from . import throttling
 from .serializers import (
     LoginSerializer,
@@ -320,6 +321,7 @@ class NotificationListView(APIView):
         Notification.objects.filter(user=request.user, read_at__isnull=True).update(
             read_at=timezone.now()
         )
+        send_badge_update(request.user.id)
         return Response({'detail': 'All notifications marked as read.'})
 
 
@@ -337,6 +339,7 @@ class NotificationReadView(APIView):
                 {'detail': 'No such notification.'}, status=status.HTTP_404_NOT_FOUND
             )
         notification.mark_read()
+        send_badge_update(request.user.id)
         return Response(NotificationSerializer(notification).data)
 
 

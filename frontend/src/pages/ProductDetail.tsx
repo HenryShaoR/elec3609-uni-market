@@ -20,7 +20,7 @@ import { ProductGallery } from "../components/ProductGallery";
 import { RatingSummary } from "../components/RatingSummary";
 import { useToast } from "../contexts/ToastContext";
 import { useBadges } from "../lib/badges";
-import { loginPath, useDocumentTitle } from "../lib/navigation";
+import { useDocumentTitle } from "../lib/navigation";
 import { joinedLabel } from "../lib/profile";
 import { ApiError, api } from "../lib/api";
 import type { Product, User } from "../lib/api";
@@ -261,11 +261,13 @@ export function ProductDetail() {
                 {STATUS_LABELS[product.status] ?? product.status}
               </span>
             </div>
-            {product.allows_delivery && (!product.allows_pickup || deliverySelection || owner) && (
-              <p className="text-sm">
-                {`+ Delivery Fees ${formatMoney(product.delivery_fee, true)}`}
-              </p>
-            )}
+            {product.allows_delivery &&
+              product.delivery_fee !== null &&
+              (!product.allows_pickup || deliverySelection || owner) && (
+                <p className="text-sm">
+                  {`+ Delivery Fees ${formatMoney(product.delivery_fee, true)}`}
+                </p>
+              )}
           </div>
 
           <dl className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface text-sm">
@@ -281,9 +283,9 @@ export function ProductDetail() {
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
               {!owner &&
-                !guest &&
-                product.allows_pickup &&
-                product.allows_delivery ? (
+              !guest &&
+              product.allows_pickup &&
+              product.allows_delivery ? (
                 <div className="flex flex-col gap-2 mt-0.5">
                   <label className="flex items-center justify-end gap-2 cursor-pointer">
                     <span>Face-to-face</span>
@@ -437,9 +439,9 @@ function BuyerActions({
 }) {
   const navigate = useNavigate();
   const { refresh: refreshBadges } = useBadges();
-  const back = loginPath(window.location.pathname);
 
   const [busy, setBusy] = useState(false);
+  const [contacting, setContacting] = useState(false);
   const { addToast } = useToast();
 
   const status = product.status;
@@ -480,11 +482,33 @@ function BuyerActions({
 
   return (
     <section className="flex flex-col gap-3">
-      {!guest && (
+      {!guest && user && (
         <div className="grid grid-cols-2 gap-2">
-          <Action guest={guest} to={back}>
+          <Button
+            full
+            variant="ghost"
+            loading={contacting}
+            disabled={!canTrade}
+            onClick={async () => {
+              setContacting(true);
+              try {
+                const conv = await api.startConversation(product.id, user.id);
+                navigate(`/messages?c=${conv.id}`);
+              } catch (error) {
+                addToast({
+                  message:
+                    error instanceof ApiError
+                      ? error.message
+                      : "Could not start conversation.",
+                  tone: "error",
+                });
+                setContacting(false);
+              }
+            }}
+            className="whitespace-nowrap"
+          >
             Contact seller
-          </Action>
+          </Button>
           {holding ? (
             <Link to={`/orders/${holding.number}`}>
               <Button full className="whitespace-nowrap">
@@ -590,47 +614,6 @@ function IconAction({
     >
       {glyph}
     </button>
-  );
-}
-
-function Action({
-  children,
-  guest,
-  to = "/login",
-  primary = false,
-  className = "",
-}: {
-  children: React.ReactNode;
-  guest: boolean;
-  to?: string;
-  primary?: boolean;
-  className?: string;
-}) {
-  if (guest) {
-    return (
-      <Link to={to} className={className}>
-        <Button
-          full
-          variant={primary ? "primary" : "ghost"}
-          className="whitespace-nowrap"
-        >
-          {children}
-        </Button>
-      </Link>
-    );
-  }
-  return (
-    <div className={className}>
-      <Button
-        full
-        disabled
-        variant={primary ? "primary" : "ghost"}
-        title="Coming later"
-        className="whitespace-nowrap"
-      >
-        {children}
-      </Button>
-    </div>
   );
 }
 

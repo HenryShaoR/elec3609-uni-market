@@ -22,7 +22,11 @@ import {
 } from "../lib/orders";
 import { formatDateTime, formatMoney } from "../lib/product";
 import { Modal } from "../components/Modal";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, MessageCircleMore } from "lucide-react";
+import { ImagePlaceholder } from "../components/ImagePlaceholder.tsx";
+import { CategoryChip } from "../components/CategoryChip.tsx";
+import { Avatar } from "../components/Avatar.tsx";
+import * as React from "react";
 
 const CLOSED_NOTES: Record<string, string> = {
   paid: "Payment is secured. Arrange the handover directly.",
@@ -177,6 +181,28 @@ export function OrderDetail() {
     }
   }
 
+  const [contactBusy, setContactBusy] = useState(false);
+
+  async function contactOtherParty(event: React.MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    setContactBusy(true);
+    try {
+      const conv = await api.startConversation(
+        order!.product.id,
+        order!.buyer.id,
+      );
+      navigate(`/messages?c=${conv.id}`);
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError ? error.message : "Could not open chat.",
+        tone: "error",
+      });
+    } finally {
+      setContactBusy(false);
+    }
+  }
+
   if (failure) {
     return (
       <>
@@ -205,7 +231,6 @@ export function OrderDetail() {
   }
 
   const buyer = order.role === "buyer";
-  const counterpart = buyer ? order.seller : order.buyer;
   const fee = order.delivery_fee === null ? null : Number(order.delivery_fee);
 
   return (
@@ -245,9 +270,6 @@ export function OrderDetail() {
 
           <dl className="flex flex-col gap-2 text-sm">
             <Row label="Placed">{formatDateTime(order.created_at)}</Row>
-            <Row label={buyer ? "Seller" : "Buyer"}>
-              {counterpart.display_name || counterpart.username}
-            </Row>
             <Row label="Item price">{formatMoney(order.price, true)}</Row>
             {fee !== null && (
               <Row label="Delivery">{formatMoney(fee, true)}</Row>
@@ -276,75 +298,86 @@ export function OrderDetail() {
           </dl>
         </section>
 
-        <Link
-          to={`/products/${order.product.id}`}
-          className="flex animate-rise items-center gap-4 rounded-2xl border border-line bg-surface
-            p-3 transition-[border-color,box-shadow,transform] duration-300 ease-soft
-            hover:-translate-y-px hover:border-line-strong
-            hover:shadow-[0_8px_24px_-16px_rgb(0_0_0/0.4)]"
-        >
-          {order.product.cover ? (
-            <img
-              src={order.product.cover}
-              alt=""
-              className="size-16 shrink-0 rounded-xl object-cover"
+        <div className="rounded-2xl border border-line bg-surface">
+          <Link
+            to={`/products/${order.product.id}`}
+            className="flex animate-rise items-center gap-4 p-3 hover:scale-[1.01] transition-transform duration-300"
+          >
+            {order.product.cover ? (
+              <img
+                src={order.product.cover}
+                alt={order.product.title}
+                className="size-16 shrink-0 rounded-xl object-cover"
+              />
+            ) : (
+              <ImagePlaceholder className="size-16" />
+            )}
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-md font-medium text-ink">
+                {order.product.title}
+              </span>
+              <CategoryChip
+                slug={order.product.category.slug}
+                name={order.product.category.name}
+              />
+            </div>
+          </Link>
+          <div className="border-b border-line" />
+          <Link
+            to={`/users/${order.seller.username}`}
+            className="flex animate-rise items-center gap-4 p-3 w-full hover:scale-[1.01] transition-transform duration-300"
+          >
+            <Avatar
+              name={
+                order.product.seller.display_name ||
+                order.product.seller.username
+              }
             />
-          ) : (
-            <div className="size-16 shrink-0 rounded-xl bg-gradient-to-br from-line to-surface" />
-          )}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-sm font-medium text-ink">
-              {order.product.title}
-            </span>
-            <span className="text-xs text-ink-soft">View the listing</span>
-          </div>
-        </Link>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-md text-ink">
+                {order.seller.display_name || order.seller.username}
+              </span>
+              <span className="truncate text-xs w-fit text-brand bg-brand-tint rounded-lg px-2 py-0.5">
+                {buyer ? "seller" : "buyer"}
+              </span>
+            </div>
+
+            <button
+              onClick={contactOtherParty}
+              disabled={contactBusy}
+              className="flex ml-auto size-10 shrink-0 items-center justify-center rounded-xl cursor-pointer bg-brand/10 hover:scale-110 transition-transform duration-300"
+            >
+              <MessageCircleMore className="size-5 text-brand" />
+            </button>
+          </Link>
+        </div>
 
         {pending && (
-          <section className="flex animate-rise flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
-            <p className="text-sm leading-relaxed text-ink-soft">
-              {buyer
-                ? `Pay ${formatMoney(
-                    Number(order.total) * 1.05,
-                    true,
-                  )} to secure your item. If the timer runs out, the listing goes back on the market automatically.`
-                : `${counterpart.display_name || counterpart.username} is paying for this item. Cancel if you no longer want to hold it for them.`}
-            </p>
+          <section className="flex flex-wrap gap-2 justify-between">
+            <Button variant="danger" onClick={() => setCancelling(true)}>
+              Cancel reservation
+            </Button>
 
-            <div className="flex flex-wrap gap-2 justify-between">
-              <Button variant="danger" onClick={() => setCancelling(true)}>
-                Cancel reservation
+            {buyer && (
+              <Button onClick={handlePay} disabled={paying}>
+                {paying ? (
+                  "Redirecting..."
+                ) : (
+                  <>
+                    Pay with Stripe
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </Button>
-
-              {buyer && (
-                <Button onClick={handlePay} disabled={paying}>
-                  {paying ? (
-                    "Redirecting..."
-                  ) : (
-                    <>
-                      Pay with Stripe
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </Button>
-              )}
-            </div>
+            )}
           </section>
         )}
 
         {order.status === "paid" && buyer && (
-          <section className="flex animate-rise flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
-            <p className="text-sm leading-relaxed text-ink-soft">
-              After you have received the item from the seller, confirm that it
-              is in good condition to complete the order and release the funds
-              to the seller.
-            </p>
-
-            <div className="flex flex-wrap gap-2 justify-end">
-              <Button onClick={() => setCompleting(true)}>
-                Confirm received
-              </Button>
-            </div>
+          <section className="flex flex-wrap gap-2 justify-end">
+            <Button onClick={() => setCompleting(true)}>
+              Confirm received
+            </Button>
           </section>
         )}
 
