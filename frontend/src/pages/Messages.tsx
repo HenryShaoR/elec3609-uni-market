@@ -20,6 +20,7 @@ import { Button } from "../components/Button";
 import { api, type Conversation, type Message, type User } from "../lib/api";
 import { useBadges } from "../lib/badges";
 import { useSocket } from "../lib/socket";
+import {ImageContainer} from "../components/ImageContainer.tsx";
 
 function formatTime(isoString: string) {
   const date = new Date(isoString);
@@ -316,7 +317,7 @@ export function Messages() {
                 }`}
               >
                 {conv.product.cover_url ? (
-                  <img
+                  <ImageContainer
                     src={conv.product.cover_url}
                     className="w-14 h-14 rounded-lg"
                     alt={conv.product.title}
@@ -419,7 +420,7 @@ export function Messages() {
               <Link to={`/products/${activeConv.product.id}`}>
                 <div className="flex items-center gap-3 hover:bg-paper/50 px-4 py-2 rounded-xl transition-colors duration-200">
                   {activeConv.product.cover_url && (
-                    <img
+                    <ImageContainer
                       src={activeConv.product.cover_url}
                       className="w-10 h-10 rounded-lg"
                       alt={activeConv.product.title}
@@ -494,7 +495,7 @@ export function Messages() {
                         }`}
                       >
                         {msg.type === "image" ? (
-                          <img
+                          <ImageContainer
                             src={msg.text}
                             alt="Image message"
                             className="max-w-full h-auto"
@@ -530,7 +531,7 @@ export function Messages() {
                     }`}
                   >
                     {msg.type === "image" ? (
-                      <img
+                      <ImageContainer
                         src={msg.text}
                         alt="Image uploading"
                         className="max-w-full h-auto grayscale-30"

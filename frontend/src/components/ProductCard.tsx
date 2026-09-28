@@ -3,9 +3,9 @@ import { CategoryChip } from "./CategoryChip";
 import { ConditionMeter } from "./ConditionMeter";
 import type { ProductSummary } from "../lib/api";
 import { STATUS_LABELS, STATUS_STYLES, formatMoney } from "../lib/product";
-import { ImagePlaceholder } from "./ImagePlaceholder.tsx";
+import { ImageContainer } from "./ImageContainer.tsx";
 
-export function ProductCard({
+function ProductCard({
   product,
   index,
 }: {
@@ -24,16 +24,7 @@ export function ProductCard({
         hover:shadow-[0_18px_40px_-28px_rgb(0_0_0/0.45)]"
     >
       <div className="relative aspect-square overflow-hidden">
-        {product.cover ? (
-          <img
-            src={product.cover}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover transition-transform duration-500 ease-soft group-hover:scale-[1.03]"
-          />
-        ) : (
-          <ImagePlaceholder className="size-full" />
-        )}
+        <ImageContainer src={product.cover} alt="" className="size-full" />
         <span
           className={`absolute top-2.5 right-2.5 rounded-md border px-1.5 py-0.5
             text-[10px] font-semibold ${STATUS_STYLES[product.status] ?? ""}`}
@@ -67,3 +58,5 @@ export function ProductCard({
     </Link>
   );
 }
+
+export default ProductCard;

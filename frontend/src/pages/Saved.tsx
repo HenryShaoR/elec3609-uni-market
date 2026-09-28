@@ -17,8 +17,8 @@ import {
   STATUS_STYLES,
   formatMoney,
 } from "../lib/product";
-import { ImagePlaceholder } from "../components/ImagePlaceholder.tsx";
 import * as React from "react";
+import { ImageContainer } from "../components/ImageContainer.tsx";
 
 export function Saved() {
   const navigate = useNavigate();
@@ -261,15 +261,11 @@ export function Saved() {
                           : "border-line hover:border-line-strong"
                       }`}
                   >
-                    {product.cover ? (
-                      <img
-                        src={product.cover}
-                        alt=""
-                        className="size-full object-cover aspect-4/3 w-24 shrink-0 overflow-hidden rounded-xl"
-                      />
-                    ) : (
-                      <ImagePlaceholder className="rounded-xl aspect-4/3 w-24" />
-                    )}
+                    <ImageContainer
+                      src={product.cover}
+                      alt={product.title}
+                      className="size-full aspect-4/3 w-24 rounded-xl"
+                    />
 
                     <div className="min-w-40 flex-1">
                       <Link

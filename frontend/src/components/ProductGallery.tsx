@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { Trash, Plus, UploadCloud } from "lucide-react";
 import type { ProductImage } from "../lib/api";
-import { ImagePlaceholder } from "./ImagePlaceholder.tsx";
+import { ImageContainer } from "./ImageContainer.tsx";
 
 export function ProductGallery({
   images,
@@ -62,16 +62,12 @@ export function ProductGallery({
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
-        {current ? (
-          <img
-            key={current.id}
-            src={current.url}
-            alt={title}
-            className="size-full animate-rise object-cover [animation-duration:0.35s]"
-          />
-        ) : (
-          <ImagePlaceholder className="aspect-4/3 rounded-2xl" />
-        )}
+        <ImageContainer
+          src={current?.url}
+          alt={title}
+          className="aspect-4/3 rounded-2xl size-full animate-rise object-cover [animation-duration:0.35s]"
+        />
+
         {editable && current && onRemove && (
           <button
             type="button"
@@ -102,7 +98,11 @@ export function ProductGallery({
                     : "border-line hover:border-line-strong"
                 }`}
             >
-              <img src={image.url} alt="" className="size-full object-cover" />
+              <ImageContainer
+                src={image.url}
+                alt={title}
+                className="size-full object-cover"
+              />
             </button>
           ))}
           {editable && images.length < 5 && (
