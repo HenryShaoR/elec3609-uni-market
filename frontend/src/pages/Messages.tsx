@@ -48,12 +48,14 @@ export function Messages() {
   const DEFAULT_WIDTH = 320;
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
   const [collapsed, setCollapsed] = useState(false);
+  const [isDraggingState, setIsDraggingState] = useState(false);
   const isDragging = useRef(false);
   const dragStartX = useRef(0);
   const dragStartWidth = useRef(DEFAULT_WIDTH);
 
   const onMouseDown = useCallback((e: React.MouseEvent) => {
     isDragging.current = true;
+    setIsDraggingState(true);
     dragStartX.current = e.clientX;
     dragStartWidth.current = sidebarWidth;
     document.body.style.cursor = "col-resize";
@@ -68,9 +70,12 @@ export function Messages() {
       setSidebarWidth(next);
     };
     const onMouseUp = () => {
-      isDragging.current = false;
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
+      if (isDragging.current) {
+        isDragging.current = false;
+        setIsDraggingState(false);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      }
     };
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
@@ -267,7 +272,7 @@ export function Messages() {
     <div className="absolute inset-0 flex w-full h-full overflow-hidden bg-surface">
       {/* Sidebar */}
       <div
-        className="relative flex flex-col bg-paper border-r border-line transition-[width] duration-200 ease-out overflow-hidden shrink-0"
+        className={`relative flex flex-col bg-paper border-r border-line overflow-hidden shrink-0 ${isDraggingState ? "" : "transition-[width] duration-200 ease-out"}`}
         style={{ width: collapsed ? 0 : sidebarWidth }}
       >
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
