@@ -20,7 +20,7 @@ import { ProductGallery } from "../components/ProductGallery";
 import { RatingSummary } from "../components/RatingSummary";
 import { useToast } from "../contexts/ToastContext";
 import { useBadges } from "../lib/badges";
-import { loginPath, useDocumentTitle } from "../lib/navigation";
+import { useDocumentTitle } from "../lib/navigation";
 import { joinedLabel } from "../lib/profile";
 import { ApiError, api } from "../lib/api";
 import type { Product, User } from "../lib/api";
@@ -437,7 +437,6 @@ function BuyerActions({
 }) {
   const navigate = useNavigate();
   const { refresh: refreshBadges } = useBadges();
-  const back = loginPath(window.location.pathname);
 
   const [busy, setBusy] = useState(false);
   const { addToast } = useToast();
@@ -482,9 +481,11 @@ function BuyerActions({
     <section className="flex flex-col gap-3">
       {!guest && (
         <div className="grid grid-cols-2 gap-2">
-          <Action guest={guest} to={back}>
-            Contact seller
-          </Action>
+          <Link to="/messages">
+            <Button full variant="ghost" className="whitespace-nowrap">
+              Contact seller
+            </Button>
+          </Link>
           {holding ? (
             <Link to={`/orders/${holding.number}`}>
               <Button full className="whitespace-nowrap">
@@ -590,47 +591,6 @@ function IconAction({
     >
       {glyph}
     </button>
-  );
-}
-
-function Action({
-  children,
-  guest,
-  to = "/login",
-  primary = false,
-  className = "",
-}: {
-  children: React.ReactNode;
-  guest: boolean;
-  to?: string;
-  primary?: boolean;
-  className?: string;
-}) {
-  if (guest) {
-    return (
-      <Link to={to} className={className}>
-        <Button
-          full
-          variant={primary ? "primary" : "ghost"}
-          className="whitespace-nowrap"
-        >
-          {children}
-        </Button>
-      </Link>
-    );
-  }
-  return (
-    <div className={className}>
-      <Button
-        full
-        disabled
-        variant={primary ? "primary" : "ghost"}
-        title="Coming later"
-        className="whitespace-nowrap"
-      >
-        {children}
-      </Button>
-    </div>
   );
 }
 

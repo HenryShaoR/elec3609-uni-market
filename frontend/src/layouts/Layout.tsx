@@ -39,7 +39,7 @@ export function Layout() {
     <BadgeProvider active={user !== null}>
       <div className="min-h-dvh bg-paper flex flex-col">
         <header className="sticky top-0 z-10 animate-settle border-b border-line bg-paper">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+          <div className="mx-auto flex items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
             <Link
               to="/products"
               className="transition-opacity duration-200 hover:opacity-70"
@@ -67,7 +67,7 @@ export function Layout() {
             </div>
           </div>
         </header>
-        <div className="flex-1">
+        <div className="flex-1 relative">
           <Outlet context={{ user, loaded, setUser }} />
         </div>
       </div>
