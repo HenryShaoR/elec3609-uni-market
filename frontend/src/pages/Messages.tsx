@@ -10,6 +10,9 @@ import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
 import { api, type Conversation, type Message, type User } from "../lib/api";
 
+const API_URL = import.meta.env.VITE_API_TARGET ?? "http://localhost:8000";
+const WS_URL = API_URL.replace(/^http/, "ws");
+
 function formatTime(isoString: string) {
   const date = new Date(isoString);
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -22,8 +25,8 @@ export function Messages() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const ws = useRef<WebSocket | null>(null);
 
   const activeConvIdStr = searchParams.get("c");
   const activeConvId = activeConvIdStr
@@ -40,6 +43,37 @@ export function Messages() {
   useEffect(() => {
     if (activeConvId) {
       api.messages(activeConvId).then(setMessages).catch(console.error);
+
+      const socket = new WebSocket(`${WS_URL}/ws/notifications/`);
+
+      socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.type === "chat_message" && data.message) {
+          setMessages((prev) => {
+            if (data.conversation_id !== activeConvId) return prev;
+            if (prev.some((m) => m.id === data.message.id)) return prev;
+            return [...prev, data.message];
+          });
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === data.conversation_id
+                ? {
+                    ...c,
+                    last_message: data.message.text,
+                    updated_at: data.message.created_at,
+                  }
+                : c,
+            ),
+          );
+        }
+      };
+
+      ws.current = socket;
+
+      return () => {
+        socket.close();
+        ws.current = null;
+      };
     }
   }, [activeConvId]);
 
@@ -47,26 +81,18 @@ export function Messages() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const handleSend = async () => {
-    if (!input.trim() || !activeConvId) return;
-    setSending(true);
-    try {
-      const msg = await api.sendMessage(activeConvId, input.trim());
-      setMessages((prev) => [...prev, msg]);
-      setInput("");
-      // Update the last message in conversations list
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === activeConvId
-            ? { ...c, last_message: msg.text, updated_at: msg.created_at }
-            : c,
-        ),
-      );
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setSending(false);
-    }
+  const handleSend = () => {
+    if (
+      !input.trim() ||
+      !activeConvId ||
+      !ws.current ||
+      ws.current.readyState !== WebSocket.OPEN
+    )
+      return;
+    ws.current.send(
+      JSON.stringify({ message: input.trim(), conversation_id: activeConvId }),
+    );
+    setInput("");
   };
 
   const getOtherUser = (conv: Conversation) => {
@@ -89,8 +115,9 @@ export function Messages() {
               <Link
                 key={conv.id}
                 to={`/messages?c=${conv.id}`}
-                className={`flex gap-3 p-4 transition-colors duration-200 border-b border-line hover:bg-surface ${activeConvId === conv.id ? "bg-surface" : ""
-                  }`}
+                className={`flex gap-3 p-4 transition-colors duration-200 border-b border-line hover:bg-surface ${
+                  activeConvId === conv.id ? "bg-surface" : ""
+                }`}
               >
                 <Avatar name={otherUser.display_name} size="lg" />
                 <div className="flex-1 min-w-0">
@@ -168,10 +195,11 @@ export function Messages() {
                     className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                   >
                     <div
-                      className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${isMe
-                        ? "bg-brand text-white rounded-br-sm"
-                        : "bg-paper text-ink border border-line rounded-bl-sm"
-                        }`}
+                      className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${
+                        isMe
+                          ? "bg-brand text-white rounded-br-sm"
+                          : "bg-paper text-ink border border-line rounded-bl-sm"
+                      }`}
                     >
                       {msg.text}
                     </div>
@@ -206,8 +234,7 @@ export function Messages() {
                 }}
               />
               <Button
-                disabled={!input.trim() || sending}
-                loading={sending}
+                disabled={!input.trim()}
                 onClick={handleSend}
                 className="rounded-full"
               >
