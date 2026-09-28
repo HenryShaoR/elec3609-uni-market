@@ -48,8 +48,13 @@ export function SocketProvider({
 
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data);
+      const isMessagesPage = window.location.pathname.startsWith("/messages");
+      const match = window.location.search.match(/[?&]c=(\d+)/);
+      const urlConvId = match ? parseInt(match[1], 10) : null;
+
       if (
-        data.type === "chat_message" ||
+        (data.type === "chat_message" &&
+          (!isMessagesPage || urlConvId !== data.conversation_id)) ||
         data.type === "chat_read_receipt" ||
         data.type === "badge_update"
       ) {
@@ -65,7 +70,9 @@ export function SocketProvider({
   }, [active, refresh]);
 
   return (
-    <SocketContext.Provider value={{ subscribe, send, readyState }}>
+    <SocketContext.Provider
+      value={{ subscribe, send, readyState }}
+    >
       {children}
     </SocketContext.Provider>
   );

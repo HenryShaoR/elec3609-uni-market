@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { Link, useSearchParams, useOutletContext } from "react-router-dom";
+import { Link, useSearchParams, useOutletContext, useNavigate } from "react-router-dom";
 import {
   Send,
   Image as ImageIcon,
@@ -32,6 +32,7 @@ export function Messages() {
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { subscribe, send } = useSocket();
+  const navigate = useNavigate();
 
   const activeConvIdStr = searchParams.get("c");
   const activeConvId = activeConvIdStr
@@ -44,6 +45,12 @@ export function Messages() {
   useEffect(() => {
     api.conversations().then(setConversations).catch(console.error);
   }, []);
+
+  useEffect(() => {
+    if (!activeConvIdStr && conversations.length > 0) {
+      navigate(`?c=${conversations[0].id}`, { replace: true });
+    }
+  }, [activeConvIdStr, conversations, navigate]);
 
   useEffect(() => {
     if (activeConvId) {
@@ -109,20 +116,19 @@ export function Messages() {
             prev.map((c) =>
               c.id === data.conversation_id
                 ? {
-                    ...c,
-                    last_message: data.message.text,
-                    updated_at: data.message.created_at,
-                    unread_count: (() => {
-                      if (
-                        c.id === activeConvId ||
-                        data.message.sender === user?.id
-                      ) {
-                        return c.unread_count;
-                      }
-                      // Note: refreshBadges() is handled by SocketProvider globally now!
-                      return c.unread_count + 1;
-                    })(),
-                  }
+                  ...c,
+                  last_message: data.message.text,
+                  updated_at: data.message.created_at,
+                  unread_count: (() => {
+                    if (
+                      c.id === activeConvId ||
+                      data.message.sender === user?.id
+                    ) {
+                      return c.unread_count;
+                    }
+                    return c.unread_count + 1;
+                  })(),
+                }
                 : c,
             ),
           );
@@ -165,9 +171,8 @@ export function Messages() {
               <Link
                 key={conv.id}
                 to={`/messages?c=${conv.id}`}
-                className={`flex gap-3 p-4 transition-colors duration-200 border-b border-line hover:bg-surface ${
-                  activeConvId === conv.id ? "bg-surface" : ""
-                }`}
+                className={`flex gap-3 p-4 transition-colors duration-200 border-b border-line hover:bg-surface ${activeConvId === conv.id ? "bg-surface" : ""
+                  }`}
               >
                 <Avatar name={otherUser.display_name} size="lg" />
                 <div className="flex-1 min-w-0">
@@ -262,11 +267,10 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${
-                          isMe
+                        className={`max-w-[70%] rounded-2xl px-4 py-2.5 text-sm ${isMe
                             ? "bg-brand text-white rounded-br-sm"
                             : "bg-paper text-ink border border-line rounded-bl-sm"
-                        }`}
+                          }`}
                       >
                         {msg.text}
                       </div>
