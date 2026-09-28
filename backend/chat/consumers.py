@@ -34,6 +34,26 @@ class NotificationConsumer(AsyncWebsocketConsumer):
     # Receive message from WebSocket
     async def receive(self, text_data):
         data = json.loads(text_data)
+        msg_type = data.get('type')
+        if msg_type == 'mark_read':
+            conversation_id = data.get('conversation_id')
+            if not conversation_id:
+                return
+            is_participant, other_user_id = await self.verify_participant(conversation_id, self.user)
+            if not is_participant:
+                return
+            read_count = await self.mark_conversation_read(conversation_id, self.user)
+            if other_user_id:
+                await self.channel_layer.group_send(
+                    f'user_{other_user_id}',
+                    {
+                        'type': 'chat_read_receipt',
+                        'conversation_id': conversation_id,
+                        'read_count': read_count,
+                    }
+                )
+            return
+
         message_text = data.get('message')
         conversation_id = data.get('conversation_id')
 
@@ -81,6 +101,13 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             'message': message
         }))
 
+    async def chat_read_receipt(self, event):
+        await self.send(text_data=json.dumps({
+            'type': 'chat_read_receipt',
+            'conversation_id': event['conversation_id'],
+            'read_count': event['read_count']
+        }))
+
     @database_sync_to_async
     def verify_participant(self, conversation_id, user):
         try:
@@ -113,3 +140,14 @@ class NotificationConsumer(AsyncWebsocketConsumer):
     @database_sync_to_async
     def serialize_message(self, msg):
         return MessageSerializer(msg).data
+
+    @database_sync_to_async
+    def mark_conversation_read(self, conversation_id, user):
+        conversation = Conversation.objects.get(id=conversation_id)
+        total = conversation.messages.count()
+        if user == conversation.buyer:
+            conversation.buyer_read_count = total
+        elif user == conversation.product.seller:
+            conversation.seller_read_count = total
+        conversation.save(update_fields=['buyer_read_count', 'seller_read_count'])
+        return total

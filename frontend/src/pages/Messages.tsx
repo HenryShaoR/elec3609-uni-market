@@ -84,7 +84,23 @@ export function Messages() {
 
       socket.onmessage = (event) => {
         const data = JSON.parse(event.data);
+        if (data.type === "chat_read_receipt") {
+          setReadBoundaries((prev) => {
+            if (data.conversation_id === activeConvId) {
+              return { ...prev, otherReadCount: data.read_count };
+            }
+            return prev;
+          });
+        }
+        
         if (data.type === "chat_message" && data.message) {
+          if (data.conversation_id === activeConvId && data.message.sender !== user?.id) {
+            // we are viewing this conversation, mark it as read immediately
+            if (socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: "mark_read", conversation_id: activeConvId }));
+            }
+          }
+
           setMessages((prev) => {
             if (data.conversation_id !== activeConvId) return prev;
             if (prev.some((m) => m.id === data.message.id)) return prev;
@@ -242,7 +258,7 @@ export function Messages() {
                   myReadCount > 0 &&
                   myReadCount < initialCount;
                 const isOtherLastRead =
-                  index === otherReadCount - 1 && index < initialCount && isMe;
+                  index === otherReadCount - 1 && isMe;
 
                 return (
                   <div key={msg.id} className="flex flex-col">

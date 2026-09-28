@@ -3,6 +3,8 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from django.db.models import Q
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
 from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer
 from catalog.models import Product
@@ -74,12 +76,26 @@ class MessageListView(generics.ListCreateAPIView):
         total_messages = messages.count()
         
         # Auto-mark as read
+        updated = False
         if user == conversation.buyer and conversation.buyer_read_count < total_messages:
             conversation.buyer_read_count = total_messages
-            conversation.save(update_fields=['buyer_read_count'])
+            updated = True
         elif user == conversation.product.seller and conversation.seller_read_count < total_messages:
             conversation.seller_read_count = total_messages
-            conversation.save(update_fields=['seller_read_count'])
+            updated = True
+            
+        if updated:
+            conversation.save(update_fields=['buyer_read_count', 'seller_read_count'])
+            channel_layer = get_channel_layer()
+            other_user = conversation.product.seller if user == conversation.buyer else conversation.buyer
+            async_to_sync(channel_layer.group_send)(
+                f'user_{other_user.id}',
+                {
+                    'type': 'chat_read_receipt',
+                    'conversation_id': conversation.id,
+                    'read_count': total_messages
+                }
+            )
             
         return messages
 
