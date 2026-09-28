@@ -12,6 +12,7 @@ import {
   CircleAlert,
   PanelLeftClose,
   PanelLeftOpen,
+  X,
 } from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
@@ -38,6 +39,9 @@ export function Messages() {
     initialCount: -1,
   });
   const [input, setInput] = useState("");
+  const [warningDismissed, setWarningDismissed] = useState(
+    () => sessionStorage.getItem("chat_warning_dismissed") === "true",
+  );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { subscribe, send } = useSocket();
@@ -53,21 +57,32 @@ export function Messages() {
   const dragStartX = useRef(0);
   const dragStartWidth = useRef(DEFAULT_WIDTH);
 
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    isDragging.current = true;
-    setIsDraggingState(true);
-    dragStartX.current = e.clientX;
-    dragStartWidth.current = sidebarWidth;
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-  }, [sidebarWidth]);
+  const onMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      isDragging.current = true;
+      setIsDraggingState(true);
+      dragStartX.current = e.clientX;
+      dragStartWidth.current = sidebarWidth;
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+    },
+    [sidebarWidth],
+  );
 
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging.current) return;
       const delta = e.clientX - dragStartX.current;
-      const next = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, dragStartWidth.current + delta));
-      setSidebarWidth(next);
+      const next = Math.min(
+        MAX_WIDTH,
+        Math.max(MIN_WIDTH, dragStartWidth.current + delta),
+      );
+      if (dragStartWidth.current + delta < 30) {
+        setCollapsed(true);
+      } else {
+        setCollapsed(false);
+        setSidebarWidth(next);
+      }
     };
     const onMouseUp = () => {
       if (isDragging.current) {
@@ -281,7 +296,7 @@ export function Messages() {
           </h1>
           <button
             onClick={() => setCollapsed(true)}
-            className="p-1 rounded-lg text-ink-soft hover:text-ink hover:bg-surface transition-colors"
+            className="p-2 rounded-lg text-ink-soft hover:text-ink hover:bg-surface transition-colors cursor-pointer"
             title="Collapse sidebar"
           >
             <PanelLeftClose className="size-4" />
@@ -342,15 +357,15 @@ export function Messages() {
       {!collapsed && (
         <div
           onMouseDown={onMouseDown}
-          className="w-1 shrink-0 cursor-col-resize hover:bg-brand/40 transition-colors duration-150 active:bg-brand/60"
+          className="w-1 shrink-0 bg-line/50 cursor-col-resize hover:bg-brand/40 transition-colors duration-150 active:bg-brand/60"
         />
       )}
 
-      {/* Collapse open button — shown only when collapsed */}
+      {/* Collapse open button */}
       {collapsed && (
         <button
           onClick={() => setCollapsed(false)}
-          className="shrink-0 flex items-center justify-center w-8 h-full bg-paper border-r border-line text-ink-soft hover:text-ink hover:bg-surface transition-colors"
+          className="shrink-0 flex items-center justify-center w-8 h-full bg-paper border-r border-line text-ink-soft hover:text-ink hover:bg-surface transition-colors cursor-pointer"
           title="Expand sidebar"
         >
           <PanelLeftOpen className="size-4" />
@@ -401,11 +416,23 @@ export function Messages() {
               </Link>
             </div>
 
-            <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex items-center justify-center gap-2">
-              <ShieldAlert className="size-4" />
-              Never pay outside UniMarket. Keep all communication on the
-              platform.
-            </div>
+            {!warningDismissed && (
+              <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex items-center justify-center gap-2">
+                <ShieldAlert className="size-4 shrink-0" />
+                Never pay outside UniMarket. Keep all communication on the
+                platform.
+                <button
+                  onClick={() => {
+                    sessionStorage.setItem("chat_warning_dismissed", "true");
+                    setWarningDismissed(true);
+                  }}
+                  className="ml-auto p-1.5 rounded-lg hover:bg-surface hover:text-ink transition-colors cursor-pointer shrink-0"
+                  title="Dismiss"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            )}
 
             {/* Messages Area */}
             <div className="flex-1 min-w-0 overflow-y-auto p-6 flex flex-col gap-4">
@@ -434,7 +461,7 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                        className={`max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
                           isMe
                             ? msg.type === "image"
                               ? "rounded-br-sm"
@@ -474,7 +501,7 @@ export function Messages() {
                   className="flex flex-col items-end opacity-60"
                 >
                   <div
-                    className={`max-w-[70%] break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                    className={`max-w-[70%] wrap-break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
                       msg.type === "image"
                         ? "rounded-br-sm"
                         : "bg-brand text-white rounded-br-sm"
@@ -511,7 +538,7 @@ export function Messages() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="p-2 text-ink-soft hover:text-ink transition-colors"
+                className="p-2 text-ink-soft hover:text-ink transition-colors cursor-pointer"
                 title="Send image"
               >
                 <ImageIcon className="size-5" />
