@@ -18,6 +18,7 @@ import {
   useCountdown,
 } from "../lib/orders";
 import { formatMoney } from "../lib/product";
+import { ImageContainer } from "../components/ImageContainer.tsx";
 
 const TABS: { key: OrderRole; label: string; empty: string }[] = [
   {
@@ -125,7 +126,7 @@ export function Orders() {
               type="button"
               aria-selected={tab === entry.key}
               onClick={() => setTab(entry.key)}
-              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium
+              className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium cursor-pointer
                 transition-[background-color,color,box-shadow] duration-200 ease-soft ${
                   tab === entry.key
                     ? "bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
@@ -175,15 +176,11 @@ function OrderRow({ order }: { order: Order }) {
           hover:-translate-y-px hover:border-line-strong
           hover:shadow-[0_8px_24px_-16px_rgb(0_0_0/0.4)]"
       >
-        {order.product.cover ? (
-          <img
-            src={order.product.cover}
-            alt=""
-            className="size-16 shrink-0 rounded-xl object-cover"
-          />
-        ) : (
-          <div className="size-16 shrink-0 rounded-xl bg-gradient-to-br from-line to-surface" />
-        )}
+        <ImageContainer
+          src={order.product.cover}
+          alt={order.product.title}
+          className="size-16 shrink-0 rounded-xl object-cover"
+        />
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-sm font-medium text-ink">

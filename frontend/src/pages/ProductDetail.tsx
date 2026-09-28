@@ -10,6 +10,7 @@ import {
   ChevronRight,
   CircleAlert,
   Heart,
+  MessageCircleMore,
   Trash,
 } from "lucide-react";
 import { Alert } from "../components/Alert";
@@ -140,7 +141,7 @@ export function ProductDetail() {
     return (
       <Shell>
         <div className="grid gap-8 py-2 lg:grid-cols-2">
-          <div className="aspect-[4/3] animate-pulse rounded-2xl border border-line bg-surface" />
+          <div className="aspect-4/3 animate-pulse rounded-2xl border border-line bg-surface" />
           <div className="flex flex-col gap-3">
             <div className="h-7 w-2/3 animate-pulse rounded-lg bg-surface" />
             <div className="h-9 w-28 animate-pulse rounded-lg bg-surface" />
@@ -505,9 +506,10 @@ function BuyerActions({
                 setContacting(false);
               }
             }}
-            className="whitespace-nowrap"
+            className="whitespace-nowrap items-center"
           >
-            Contact seller
+            <MessageCircleMore className="size-5" />
+            Contact
           </Button>
           {holding ? (
             <Link to={`/orders/${holding.number}`}>
@@ -528,9 +530,10 @@ function BuyerActions({
                     ? undefined
                     : "Verify your student email first."
               }
-              className="whitespace-nowrap"
+              className="whitespace-nowrap items-center"
             >
-              Reserve &amp; pay
+              Reserve
+              <ArrowRight className="size-5" />
             </Button>
           )}
         </div>

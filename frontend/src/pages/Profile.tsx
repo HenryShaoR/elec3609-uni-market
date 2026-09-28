@@ -119,7 +119,7 @@ export function Profile() {
           </h1>
           {me !== null && (
             <Link to="/orders?tab=products">
-              <Button variant="ghost">View my products</Button>
+              <Button variant="ghost">My Products</Button>
             </Link>
           )}
         </div>
@@ -166,7 +166,7 @@ export function Profile() {
 
                   <div
                     className={`relative h-9 shrink-0 overflow-hidden transition-[width] duration-250 ease-swift ${
-                      editing ? "w-[10rem] sm:w-[14rem]" : "w-0"
+                      editing ? "w-40 sm:w-56" : "w-0"
                     }`}
                   >
                     <input
@@ -177,13 +177,13 @@ export function Profile() {
                       placeholder={me.username}
                       aria-label="Display name"
                       tabIndex={editing ? 0 : -1}
-                      className="absolute inset-y-0 right-0 w-[10rem] rounded-lg border border-line bg-paper px-2.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none sm:w-[14rem]"
+                      className="absolute inset-y-0 right-0 w-40 rounded-lg border border-line bg-paper px-2.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none sm:w-56"
                     />
                   </div>
 
                   <div
-                    className={`relative h-[2.625rem] shrink-0 transition-[width] duration-250 ease-swift ${
-                      editing ? "w-[9.5rem]" : "w-[3.75rem]"
+                    className={`relative h-10.5 shrink-0 transition-[width] duration-250 ease-swift ${
+                      editing ? "w-38" : "w-15"
                     }`}
                   >
                     <div

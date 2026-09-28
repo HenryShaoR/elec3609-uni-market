@@ -23,10 +23,10 @@ import {
 import { formatDateTime, formatMoney } from "../lib/product";
 import { Modal } from "../components/Modal";
 import { ArrowRight, MessageCircleMore } from "lucide-react";
-import { ImagePlaceholder } from "../components/ImagePlaceholder.tsx";
 import { CategoryChip } from "../components/CategoryChip.tsx";
 import { Avatar } from "../components/Avatar.tsx";
 import * as React from "react";
+import { ImageContainer } from "../components/ImageContainer.tsx";
 
 const CLOSED_NOTES: Record<string, string> = {
   paid: "Payment is secured. Arrange the handover directly.",
@@ -303,15 +303,11 @@ export function OrderDetail() {
             to={`/products/${order.product.id}`}
             className="flex animate-rise items-center gap-4 p-3 hover:scale-[1.01] transition-transform duration-300"
           >
-            {order.product.cover ? (
-              <img
-                src={order.product.cover}
-                alt={order.product.title}
-                className="size-16 shrink-0 rounded-xl object-cover"
-              />
-            ) : (
-              <ImagePlaceholder className="size-16" />
-            )}
+            <ImageContainer
+              src={order.product.cover}
+              alt={order.product.title}
+              className="size-16 rounded-xl"
+            />
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="truncate text-md font-medium text-ink">
                 {order.product.title}
@@ -355,7 +351,7 @@ export function OrderDetail() {
         {pending && (
           <section className="flex flex-wrap gap-2 justify-between">
             <Button variant="danger" onClick={() => setCancelling(true)}>
-              Cancel reservation
+              Cancel Reservation
             </Button>
 
             {buyer && (
@@ -388,7 +384,7 @@ export function OrderDetail() {
             footer={
               <>
                 <Button variant="ghost" onClick={() => setCancelling(false)}>
-                  Cancel
+                  Keep it
                 </Button>
                 <Button variant="danger" onClick={cancelOrder} loading={busy}>
                   Confirm
