@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import {
   Link,
   useSearchParams,
@@ -8,8 +8,10 @@ import {
 import {
   Send,
   Image as ImageIcon,
-  CircleAlert,
   ShieldAlert,
+  CircleAlert,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
@@ -40,6 +42,43 @@ export function Messages() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { subscribe, send } = useSocket();
   const navigate = useNavigate();
+
+  const MIN_WIDTH = 220;
+  const MAX_WIDTH = 480;
+  const DEFAULT_WIDTH = 320;
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
+  const [collapsed, setCollapsed] = useState(false);
+  const isDragging = useRef(false);
+  const dragStartX = useRef(0);
+  const dragStartWidth = useRef(DEFAULT_WIDTH);
+
+  const onMouseDown = useCallback((e: React.MouseEvent) => {
+    isDragging.current = true;
+    dragStartX.current = e.clientX;
+    dragStartWidth.current = sidebarWidth;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isDragging.current) return;
+      const delta = e.clientX - dragStartX.current;
+      const next = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, dragStartWidth.current + delta));
+      setSidebarWidth(next);
+    };
+    const onMouseUp = () => {
+      isDragging.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+  }, []);
 
   const activeConvIdStr = searchParams.get("c");
   const activeConvId = activeConvIdStr
@@ -227,11 +266,21 @@ export function Messages() {
   return (
     <div className="absolute inset-0 flex w-full h-full overflow-hidden bg-surface">
       {/* Sidebar */}
-      <div className="w-1/3 max-w-sm min-w-[280px] border-r border-line bg-paper flex flex-col">
-        <div className="px-5 py-4 border-b border-line">
+      <div
+        className="relative flex flex-col bg-paper border-r border-line transition-[width] duration-200 ease-out overflow-hidden shrink-0"
+        style={{ width: collapsed ? 0 : sidebarWidth }}
+      >
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
           <h1 className="text-xl font-semibold tracking-tight text-ink">
             Messages
           </h1>
+          <button
+            onClick={() => setCollapsed(true)}
+            className="p-1 rounded-lg text-ink-soft hover:text-ink hover:bg-surface transition-colors"
+            title="Collapse sidebar"
+          >
+            <PanelLeftClose className="size-4" />
+          </button>
         </div>
         <div className="overflow-y-auto flex-1">
           {conversations.map((conv) => {
@@ -283,6 +332,25 @@ export function Messages() {
           })}
         </div>
       </div>
+
+      {/* Drag handle */}
+      {!collapsed && (
+        <div
+          onMouseDown={onMouseDown}
+          className="w-1 shrink-0 cursor-col-resize hover:bg-brand/40 transition-colors duration-150 active:bg-brand/60"
+        />
+      )}
+
+      {/* Collapse open button — shown only when collapsed */}
+      {collapsed && (
+        <button
+          onClick={() => setCollapsed(false)}
+          className="shrink-0 flex items-center justify-center w-8 h-full bg-paper border-r border-line text-ink-soft hover:text-ink hover:bg-surface transition-colors"
+          title="Expand sidebar"
+        >
+          <PanelLeftOpen className="size-4" />
+        </button>
+      )}
 
       {/* Chat Area */}
       <div className="flex-1 min-w-0 overflow-hidden flex flex-col bg-surface">
