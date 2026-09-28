@@ -5,6 +5,7 @@ import { Logo } from "../components/Logo";
 import { api } from "../lib/api";
 import type { User } from "../lib/api";
 import { ArrowRight, MessageCircleMore, RefreshCw, Tag } from "lucide-react";
+import {ImagePlaceholder} from "../components/ImagePlaceholder.tsx";
 
 const STEPS = [
   {
@@ -300,7 +301,7 @@ function Card({
         transition-[transform,box-shadow] duration-300 ease-soft
         hover:-translate-y-1 hover:shadow-[0_26px_56px_-34px_rgb(0_0_0/0.55)]"
     >
-      <div className="aspect-[4/3] rounded-xl bg-linear-to-br from-line/70 to-paper" />
+      <ImagePlaceholder className="rounded-xl w-full aspect-4/3" />
       <div className="mt-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium tracking-tight text-ink">

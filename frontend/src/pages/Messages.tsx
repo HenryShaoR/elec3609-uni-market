@@ -12,7 +12,8 @@ import {
   CircleAlert,
   PanelLeftClose,
   PanelLeftOpen,
-  X, ChevronRight,
+  X,
+  ChevronRight,
 } from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
@@ -532,7 +533,7 @@ export function Messages() {
                       <img
                         src={msg.text}
                         alt="Image uploading"
-                        className="max-w-full h-auto grayscale-[30%]"
+                        className="max-w-full h-auto grayscale-30"
                       />
                     ) : (
                       msg.text

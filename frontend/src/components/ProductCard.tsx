@@ -3,6 +3,7 @@ import { CategoryChip } from "./CategoryChip";
 import { ConditionMeter } from "./ConditionMeter";
 import type { ProductSummary } from "../lib/api";
 import { STATUS_LABELS, STATUS_STYLES, formatMoney } from "../lib/product";
+import { ImagePlaceholder } from "./ImagePlaceholder.tsx";
 
 export function ProductCard({
   product,
@@ -22,14 +23,16 @@ export function ProductCard({
         hover:-translate-y-1 hover:border-line-strong
         hover:shadow-[0_18px_40px_-28px_rgb(0_0_0/0.45)]"
     >
-      <div className="relative aspect-square overflow-hidden bg-linear-to-br from-line/70 to-paper">
-        {product.cover && (
+      <div className="relative aspect-square overflow-hidden">
+        {product.cover ? (
           <img
             src={product.cover}
             alt=""
             loading="lazy"
             className="size-full object-cover transition-transform duration-500 ease-soft group-hover:scale-[1.03]"
           />
+        ) : (
+          <ImagePlaceholder className="size-full" />
         )}
         <span
           className={`absolute top-2.5 right-2.5 rounded-md border px-1.5 py-0.5

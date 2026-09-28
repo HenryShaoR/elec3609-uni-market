@@ -17,6 +17,7 @@ import {
   STATUS_STYLES,
   formatMoney,
 } from "../lib/product";
+import { ImagePlaceholder } from "../components/ImagePlaceholder.tsx";
 
 export function Saved() {
   const navigate = useNavigate();
@@ -262,19 +263,20 @@ export function Saved() {
                   >
                     <Link
                       to={`/products/${product.id}`}
-                      className="aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-xl
-                      bg-linear-to-br from-line/70 to-paper"
+                      className="aspect-4/3 w-24 shrink-0 overflow-hidden rounded-xl"
                     >
-                      {product.cover && (
+                      {product.cover ? (
                         <img
                           src={product.cover}
                           alt=""
                           className="size-full object-cover"
                         />
+                      ) : (
+                        <ImagePlaceholder className="rounded-xl aspect-4/3 w-24" />
                       )}
                     </Link>
 
-                    <div className="min-w-[10rem] flex-1">
+                    <div className="min-w-40 flex-1">
                       <Link
                         to={`/products/${product.id}`}
                         className="text-sm font-medium tracking-tight text-ink
@@ -306,9 +308,9 @@ export function Saved() {
                     </span>
 
                     <div
-                      className={`wipe-left relative h-[3.25rem] shrink-0 overflow-hidden
+                      className={`wipe-left relative h-13 shrink-0 overflow-hidden
                         transition-[width] duration-400 ease-soft ${
-                          selecting ? "w-0" : "w-[11.75rem]"
+                          selecting ? "w-0" : "w-47"
                         }`}
                       style={{ transitionDelay: delay }}
                     >

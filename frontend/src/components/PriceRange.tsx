@@ -129,7 +129,7 @@ function MoneyBox({
   const [editing, setEditing] = useState(false);
 
   return (
-    <span className="relative w-[4.5rem] shrink-0">
+    <span className="relative w-18 shrink-0">
       <span
         aria-hidden
         className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-ink-faint"

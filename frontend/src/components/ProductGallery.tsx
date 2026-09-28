@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { Trash, Plus, UploadCloud } from "lucide-react";
 import type { ProductImage } from "../lib/api";
+import { ImagePlaceholder } from "./ImagePlaceholder.tsx";
 
 export function ProductGallery({
   images,
@@ -34,7 +35,7 @@ export function ProductGallery({
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
-        className="flex aspect-[4/3] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-surface transition-colors hover:border-brand hover:bg-brand-tint/30 text-ink-soft"
+        className="flex aspect-4/3 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-surface transition-colors hover:border-brand hover:bg-brand-tint/30 text-ink-soft"
       >
         <UploadCloud className="size-8" />
         <span className="text-sm font-medium">
@@ -57,17 +58,19 @@ export function ProductGallery({
   return (
     <div className="flex flex-col gap-3">
       <div
-        className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-linear-to-br from-line/70 to-paper"
+        className="group relative aspect-4/3 overflow-hidden rounded-2xl border border-line"
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
-        {current && (
+        {current ? (
           <img
             key={current.id}
             src={current.url}
             alt={title}
             className="size-full animate-rise object-cover [animation-duration:0.35s]"
           />
+        ) : (
+          <ImagePlaceholder className="aspect-4/3 rounded-2xl" />
         )}
         {editable && current && onRemove && (
           <button

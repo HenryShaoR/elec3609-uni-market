@@ -18,6 +18,7 @@ import {
   useCountdown,
 } from "../lib/orders";
 import { formatMoney } from "../lib/product";
+import { ImagePlaceholder } from "../components/ImagePlaceholder.tsx";
 
 const TABS: { key: OrderRole; label: string; empty: string }[] = [
   {
@@ -182,7 +183,7 @@ function OrderRow({ order }: { order: Order }) {
             className="size-16 shrink-0 rounded-xl object-cover"
           />
         ) : (
-          <div className="size-16 shrink-0 rounded-xl bg-gradient-to-br from-line to-surface" />
+          <ImagePlaceholder className="size-16" />
         )}
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
