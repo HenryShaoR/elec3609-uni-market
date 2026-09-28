@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from accounts.models import Notification
 from catalog.models import Product
+from core.websockets import send_badge_update
 
 NUMBER_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 NUMBER_LENGTH = 8
@@ -61,6 +62,9 @@ class OrderQuerySet(models.QuerySet):
                 for order in stale
                 for user_id in (order.buyer_id, order.seller_id)
             ])
+            for order in stale:
+                send_badge_update(order.buyer_id, order.seller_id)
+                
         return len(stale)
 
 
@@ -235,6 +239,7 @@ class Order(models.Model):
                 body=f'Order {self.number} is settled. Arrange handover with the buyer.',
                 product=product,
             )
+            send_badge_update(self.buyer_id, self.seller_id)
         return self
 
     def cancel(self, by):
@@ -259,6 +264,7 @@ class Order(models.Model):
                 body=f'The {side} cancelled it, so the listing is available again.',
                 product_id=self.product_id,
             )
+            send_badge_update(self.buyer_id, self.seller_id)
         return self
 
     def complete(self, user):

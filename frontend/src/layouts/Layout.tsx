@@ -12,6 +12,7 @@ import {
   UserCircle,
 } from "lucide-react";
 import { BadgeProvider } from "../components/BadgeProvider.tsx";
+import { SocketProvider } from "../components/SocketProvider.tsx";
 import { useBadges } from "../lib/badges.ts";
 import { Button } from "../components/Button.tsx";
 import { Logo } from "../components/Logo.tsx";
@@ -38,40 +39,42 @@ export function Layout() {
 
   return (
     <BadgeProvider active={user !== null}>
-      <div className="min-h-dvh bg-paper flex flex-col">
-        <header className="sticky top-0 z-10 animate-settle border-b border-line backdrop-blur-md">
-          <div className="mx-auto flex items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
-            <Link
-              to="/products"
-              className="transition-opacity duration-200 hover:opacity-70"
-            >
-              <Logo className="text-base" />
-            </Link>
+      <SocketProvider active={user !== null}>
+        <div className="min-h-dvh bg-paper flex flex-col">
+          <header className="sticky top-0 z-10 animate-settle border-b border-line backdrop-blur-md">
+            <div className="mx-auto flex items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+              <Link
+                to="/products"
+                className="transition-opacity duration-200 hover:opacity-70"
+              >
+                <Logo className="text-base" />
+              </Link>
 
-            <div className="flex items-center gap-2.5 text-sm">
-              {loaded &&
-                (user === null ? (
-                  <Link to="/login">
-                    <Button variant="ghost">Log in</Button>
-                  </Link>
-                ) : (
-                  <>
-                    <Link to="/products/new" className="mr-1">
-                      <Button>
-                        <Plus className="w-4 h-4" />
-                        <span className="hidden sm:block">List Item</span>
-                      </Button>
+              <div className="flex items-center gap-2.5 text-sm">
+                {loaded &&
+                  (user === null ? (
+                    <Link to="/login">
+                      <Button variant="ghost">Log in</Button>
                     </Link>
-                    <UserDropdown user={user} signOut={signOut} />
-                  </>
-                ))}
+                  ) : (
+                    <>
+                      <Link to="/products/new" className="mr-1">
+                        <Button>
+                          <Plus className="w-4 h-4" />
+                          <span className="hidden sm:block">List Item</span>
+                        </Button>
+                      </Link>
+                      <UserDropdown user={user} signOut={signOut} />
+                    </>
+                  ))}
+              </div>
             </div>
+          </header>
+          <div className="flex-1 relative">
+            <Outlet context={{ user, loaded, setUser }} />
           </div>
-        </header>
-        <div className="flex-1 relative">
-          <Outlet context={{ user, loaded, setUser }} />
         </div>
-      </div>
+      </SocketProvider>
     </BadgeProvider>
   );
 }

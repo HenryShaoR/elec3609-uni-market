@@ -10,9 +10,7 @@ import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
 import { api, type Conversation, type Message, type User } from "../lib/api";
 import { useBadges } from "../lib/badges";
-
-const API_URL = import.meta.env.VITE_API_TARGET ?? "http://localhost:8000";
-const WS_URL = API_URL.replace(/^http/, "ws");
+import { useSocket } from "../lib/socket";
 
 function formatTime(isoString: string) {
   const date = new Date(isoString);
@@ -33,7 +31,7 @@ export function Messages() {
   });
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const ws = useRef<WebSocket | null>(null);
+  const { subscribe, send } = useSocket();
 
   const activeConvIdStr = searchParams.get("c");
   const activeConvId = activeConvIdStr
@@ -80,10 +78,7 @@ export function Messages() {
         })
         .catch(console.error);
 
-      const socket = new WebSocket(`${WS_URL}/ws/notifications/`);
-
-      socket.onmessage = (event) => {
-        const data = JSON.parse(event.data);
+      const unsubscribe = subscribe((data) => {
         if (data.type === "chat_read_receipt") {
           setReadBoundaries((prev) => {
             if (data.conversation_id === activeConvId) {
@@ -99,14 +94,10 @@ export function Messages() {
             data.message.sender !== user?.id
           ) {
             // we are viewing this conversation, mark it as read immediately
-            if (socket.readyState === WebSocket.OPEN) {
-              socket.send(
-                JSON.stringify({
-                  type: "mark_read",
-                  conversation_id: activeConvId,
-                }),
-              );
-            }
+            send({
+              type: "mark_read",
+              conversation_id: activeConvId,
+            });
           }
 
           setMessages((prev) => {
@@ -128,7 +119,7 @@ export function Messages() {
                       ) {
                         return c.unread_count;
                       }
-                      refreshBadges();
+                      // Note: refreshBadges() is handled by SocketProvider globally now!
                       return c.unread_count + 1;
                     })(),
                   }
@@ -136,32 +127,21 @@ export function Messages() {
             ),
           );
         }
-      };
-
-      ws.current = socket;
+      });
 
       return () => {
-        socket.close();
-        ws.current = null;
+        unsubscribe();
       };
     }
-  }, [activeConvId, user?.id, refreshBadges]);
+  }, [activeConvId, user?.id, refreshBadges, send, subscribe]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   const handleSend = () => {
-    if (
-      !input.trim() ||
-      !activeConvId ||
-      !ws.current ||
-      ws.current.readyState !== WebSocket.OPEN
-    )
-      return;
-    ws.current.send(
-      JSON.stringify({ message: input.trim(), conversation_id: activeConvId }),
-    );
+    if (!input.trim() || !activeConvId) return;
+    send({ message: input.trim(), conversation_id: activeConvId });
     setInput("");
   };
 
