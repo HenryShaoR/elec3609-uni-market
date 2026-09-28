@@ -12,7 +12,7 @@ import {
   CircleAlert,
   PanelLeftClose,
   PanelLeftOpen,
-  X,
+  X, ChevronRight,
 } from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
@@ -305,6 +305,7 @@ export function Messages() {
         <div className="overflow-y-auto flex-1">
           {conversations.map((conv) => {
             const otherUser = getOtherUser(conv);
+            const isBuyer = otherUser.id == conv.seller.id;
             return (
               <Link
                 key={conv.id}
@@ -320,32 +321,42 @@ export function Messages() {
                     alt={conv.product.title}
                   />
                 ) : (
-                  <Avatar name={otherUser.display_name} size="lg" />
+                  <Avatar
+                    name={otherUser.display_name || otherUser.username}
+                    size="lg"
+                  />
                 )}
                 <div className="flex-1 min-w-0 w-full">
-                  <span className="font-medium text-ink truncate block">
-                    {otherUser.display_name}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-ink truncate block">
+                      {otherUser.display_name || otherUser.username}
+                    </span>
+                    <span
+                      className={`truncate text-xs w-fit min-w-fit ${isBuyer ? "text-brand bg-brand-tint" : "text-blue-400 bg-blue-400/10"} rounded-lg px-2 py-0.5`}
+                    >
+                      {isBuyer ? "seller" : "buyer"}
+                    </span>
+                    {conv.unread_count > 0 && (
+                      <div className="flex h-5 w-5 min-w-5 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
+                        {conv.unread_count}
+                      </div>
+                    )}
+                  </div>
                   <div className="text-xs text-ink-soft truncate mb-1">
                     {conv.product.title}
                   </div>
-                  <div
-                    className={`text-sm truncate ${conv.unread_count ? "font-medium text-ink" : "text-ink-soft"}`}
-                  >
-                    {conv.last_message || "No messages yet"}
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-sm truncate 
+                      ${conv.unread_count ? "font-medium text-ink" : "text-ink-soft"}
+                      ${!conv.last_message && "italic"}`}
+                    >
+                      {conv.last_message || "No messages yet"}
+                    </span>
+                    <span className="text-xs text-ink-faint shrink-0">
+                      {formatTime(conv.updated_at)}
+                    </span>
                   </div>
-                </div>
-                <div className="flex flex-col justify-between items-end self-stretch">
-                  {conv.unread_count > 0 ? (
-                    <div className="flex h-5 w-5 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
-                      {conv.unread_count}
-                    </div>
-                  ) : (
-                    <div />
-                  )}
-                  <span className="text-xs text-ink-faint shrink-0">
-                    {formatTime(conv.updated_at)}
-                  </span>
                 </div>
               </Link>
             );
@@ -377,18 +388,27 @@ export function Messages() {
         {activeConv ? (
           <>
             {/* Chat Header */}
-            <div className="flex items-center justify-between border-b border-line px-6 py-4">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2">
               <Link
                 to={`/users/${getOtherUser(activeConv).username}`}
-                className="flex items-center gap-3"
+                className="flex items-center gap-3 hover:bg-paper/50 px-4 py-2 rounded-xl transition-colors duration-200"
               >
                 <Avatar
                   name={getOtherUser(activeConv).display_name}
                   size="md"
                 />
                 <div>
-                  <div className="font-medium text-ink">
-                    {getOtherUser(activeConv).display_name}
+                  <div className="flex gap-3 items-center">
+                    <span className="font-medium text-inkgap-3">
+                      {getOtherUser(activeConv).display_name}
+                    </span>
+                    <span
+                      className={`truncate text-xs w-fit min-w-fit ${getOtherUser(activeConv).id == activeConv.seller.id ? "text-brand bg-brand-tint" : "text-blue-400 bg-blue-400/10"} rounded-lg px-2 py-0.5`}
+                    >
+                      {getOtherUser(activeConv).id == activeConv.seller.id
+                        ? "seller"
+                        : "buyer"}
+                    </span>
                   </div>
                   <div className="text-xs text-ink-soft">
                     @{getOtherUser(activeConv).username}
@@ -396,7 +416,7 @@ export function Messages() {
                 </div>
               </Link>
               <Link to={`/products/${activeConv.product.id}`}>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 hover:bg-paper/50 px-4 py-2 rounded-xl transition-colors duration-200">
                   {activeConv.product.cover_url && (
                     <img
                       src={activeConv.product.cover_url}
@@ -412,6 +432,7 @@ export function Messages() {
                       ${activeConv.product.price}
                     </div>
                   </div>
+                  <ChevronRight className="size-6 shrink-0" />
                 </div>
               </Link>
             </div>
