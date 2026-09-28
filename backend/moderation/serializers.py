@@ -4,6 +4,7 @@ from catalog.models import Product
 from catalog.serializers import ProductListSerializer
 
 from accounts.models import User
+from accounts.serializers import PublicUserSerializer
 
 from .models import Report
 
@@ -43,10 +44,7 @@ class ReportCreateSerializer(serializers.Serializer):
         return attrs
 
 
-class ReporterSerializer(serializers.Serializer):
-    id = serializers.IntegerField()
-    username = serializers.CharField()
-    display_name = serializers.CharField()
+ReporterSerializer = PublicUserSerializer
 
 
 class AdminReportSerializer(ReportSerializer):

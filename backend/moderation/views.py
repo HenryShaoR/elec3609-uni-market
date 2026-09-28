@@ -92,8 +92,10 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             .prefetch_related('product__images')
         )
         state = self.request.query_params.get('status', '').strip()
-        if state == 'open':
+        if state in ('open', 'unresolved'):
             return reports.filter(status__in=Report.OPEN_STATUSES)
+        if state in ('resolved', 'closed'):
+            return reports.exclude(status__in=Report.OPEN_STATUSES)
         if state in dict(Report.Status.choices):
             return reports.filter(status=state)
         return reports
@@ -138,6 +140,14 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 seller.is_active = False
                 seller.save(update_fields=['is_active'])
             report.resolve(data['status'], data.get('note', ''))
+            if product and data['status'] == Report.Status.UPHELD:
+                Report.objects.filter(
+                    product=product, status__in=Report.OPEN_STATUSES
+                ).exclude(pk=report.pk).update(
+                    status=Report.Status.UPHELD,
+                    resolution_note=data.get('note', ''),
+                    resolved_at=timezone.now(),
+                )
 
         return Response(self.get_serializer(report).data)
 
@@ -361,14 +371,5 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 {'detail': 'That listing is already on the market.'},
                 status=status.HTTP_409_CONFLICT,
             )
-        with transaction.atomic():
-            product.is_deleted = False
-            product.deleted_at = None
-            if product.status == Product.Status.RESERVED and not product.orders.filter(
-                status=Order.Status.PENDING
-            ).exists():
-                product.status = Product.Status.AVAILABLE
-            product.save(
-                update_fields=['is_deleted', 'deleted_at', 'status', 'updated_at']
-            )
+        product.restore()
         return Response(self.get_serializer(self.get_queryset().get(pk=product.pk)).data)

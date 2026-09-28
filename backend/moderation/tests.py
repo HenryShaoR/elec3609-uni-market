@@ -271,6 +271,48 @@ class AdminReportTests(AdminSetup):
         self.assertEqual(self.product.status, Product.Status.AVAILABLE)
         self.assertTrue(self.seller.is_active)
 
+    def test_resolving_one_report_batch_resolves_all_open_reports_for_the_product(self):
+        other_reporter = make_user('other_reporter')
+        second_report = Report.objects.create(
+            reporter=other_reporter,
+            product=self.product,
+            reason=Report.Reason.PROHIBITED,
+            detail='Second report on same product.',
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'note': 'Taken down.', 'take_down': True},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        second_report.refresh_from_db()
+        self.assertEqual(self.report.status, 'upheld')
+        self.assertEqual(second_report.status, 'upheld')
+        self.assertEqual(second_report.resolution_note, 'Taken down.')
+        self.assertIsNotNone(second_report.resolved_at)
+
+    def test_dismissing_one_report_does_not_close_other_open_reports_for_the_product(self):
+        other_reporter = make_user('other_reporter_2')
+        second_report = Report.objects.create(
+            reporter=other_reporter,
+            product=self.product,
+            reason=Report.Reason.PROHIBITED,
+            detail='Second report on same product.',
+        )
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'dismissed', 'note': 'Not a scam.', 'take_down': False},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        second_report.refresh_from_db()
+        self.assertEqual(self.report.status, 'dismissed')
+        self.assertEqual(second_report.status, 'open')
+
     def test_upholding_can_suspend_the_seller(self):
         self.client.force_login(self.admin)
         self.client.post(

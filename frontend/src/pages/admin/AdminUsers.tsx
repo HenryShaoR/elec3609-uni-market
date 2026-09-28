@@ -6,6 +6,7 @@ import { ApiError, api } from "../../lib/api";
 import type { AdminMember } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
 import { formatDate } from "../../lib/product";
+import { useDebounce } from "../../lib/useDebounce";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
 
@@ -29,36 +30,33 @@ function MemberList({
   onProblem,
 }: {
   onProblem: (message: string | null) => void;
+  onOutcome?: (message: string | null) => void;
 }) {
   const [term, setTerm] = useState("");
+  const debouncedTerm = useDebounce(term, 250);
   const [rows, setRows] = useState<AdminMember[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busyId, setBusyId] = useState<number | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      api
-        .adminMembers(
-          term ? `?q=${encodeURIComponent(term)}` : "",
-          controller.signal,
-        )
-        .then(setRows)
-        .catch((error) => {
-          if (controller.signal.aborted) return;
-          setRows([]);
-          onProblem(
-            error instanceof ApiError
-              ? error.message
-              : "Could not load members.",
-          );
-        });
-    }, 250);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [term, attempt, onProblem]);
+    api
+      .adminMembers(
+        debouncedTerm ? `?q=${encodeURIComponent(debouncedTerm)}` : "",
+        controller.signal,
+      )
+      .then(setRows)
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setRows([]);
+        onProblem(
+          error instanceof ApiError
+            ? error.message
+            : "Could not load members.",
+        );
+      });
+    return () => controller.abort();
+  }, [debouncedTerm, attempt, onProblem]);
 
   async function toggle(member: AdminMember) {
     setBusyId(member.id);

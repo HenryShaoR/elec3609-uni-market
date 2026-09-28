@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
+import { Modal } from "../../components/Modal";
 import { ApiError, api } from "../../lib/api";
 import type { AdminReport, ReportedProduct } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
@@ -13,7 +14,6 @@ import {
   formatDate,
   formatMoney,
 } from "../../lib/product";
-import { REPORT_BADGE, REPORT_STATUS_STYLES } from "../../lib/report";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
 
@@ -25,8 +25,8 @@ export function AdminReports() {
   return (
     <main className="flex flex-col gap-5 px-5 py-8 sm:px-8">
       <AdminHeading
-        title="Reports"
-        blurb="Decide what happens to the things members have flagged."
+        title="Tickets & Reports"
+        blurb="Review flagged listing tickets: approve to keep the listing and close the ticket, or reject to take down the listing and close the ticket."
       />
       {problem && <Alert tone="error">{problem}</Alert>}
       {outcome && <Alert tone="success">{outcome}</Alert>}
@@ -42,14 +42,14 @@ function ReportQueue({
   onProblem: (message: string | null) => void;
   onOutcome: (message: string | null) => void;
 }) {
-  const [state, setState] = useState("open");
+  const [state, setState] = useState<"unresolved" | "resolved">("unresolved");
   const [rows, setRows] = useState<AdminReport[] | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [note, setNote] = useState("");
-  const [takeDown, setTakeDown] = useState(false);
-  const [suspend, setSuspend] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    report: AdminReport;
+    decision: "approve" | "reject";
+  } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,59 +66,58 @@ function ReportQueue({
     return () => controller.abort();
   }, [state, attempt, onProblem]);
 
-  async function decide(report: AdminReport, verdict: string) {
+  async function executeDecision() {
+    if (!confirmAction) return;
+    const { report, decision } = confirmAction;
     setBusy(true);
     onProblem(null);
     onOutcome(null);
     try {
-      const updated = await api.resolveReport(report.id, {
-        status: verdict,
-        note: note.trim(),
-        take_down: takeDown,
-        suspend_seller: suspend,
-      });
-      const done = [
-        updated.product?.is_deleted ? "the listing is off the market" : null,
-        suspend && updated.seller
-          ? `@${updated.seller.username} is suspended`
-          : null,
-      ].filter(Boolean);
-      onOutcome(
-        `Report ${updated.status_label.toLowerCase()}` +
-          (done.length ? ` — ${done.join(", ")}.` : "."),
-      );
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      setOpenId(null);
-      setNote("");
-      setTakeDown(false);
-      setSuspend(false);
+      if (decision === "approve") {
+        await api.resolveReport(report.id, {
+          status: "dismissed",
+          note: "Approved: Listing kept on marketplace (ticket resolved)",
+          take_down: false,
+        });
+        onOutcome(
+          "Ticket resolved: approved. This listing has been kept and this ticket is closed.",
+        );
+      } else {
+        await api.resolveReport(report.id, {
+          status: "upheld",
+          note: "Rejected: Listing taken down due to violation (ticket resolved)",
+          take_down: true,
+        });
+        onOutcome(
+          "Tickets resolved: rejected. The listing has been taken down immediately and all related open tickets have been closed.",
+        );
+      }
+      setConfirmAction(null);
+      setAttempt((n) => n + 1);
     } catch (error) {
       onProblem(
         error instanceof ApiError
           ? error.message
-          : "Could not resolve that report.",
+          : "Could not resolve this ticket. Please try again.",
       );
     } finally {
-      setAttempt((n) => n + 1);
       setBusy(false);
     }
   }
 
   return (
     <>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {[
-          { value: "open", label: "Open" },
-          { value: "upheld", label: "Upheld" },
-          { value: "dismissed", label: "Dismissed" },
-          { value: "", label: "All" },
+          { value: "unresolved", label: "Unresolved" },
+          { value: "resolved", label: "Resolved" },
         ].map((filter) => (
           <button
-            key={filter.value || "all"}
+            key={filter.value}
             type="button"
             aria-pressed={state === filter.value}
-            onClick={() => setState(filter.value)}
-            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-200 ${
+            onClick={() => setState(filter.value as "unresolved" | "resolved")}
+            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${
               state === filter.value
                 ? "border-ink bg-ink text-paper"
                 : "border-line bg-surface text-ink-soft hover:text-ink"
@@ -132,155 +131,182 @@ function ReportQueue({
       {rows === null ? (
         <ListSkeleton />
       ) : rows.length === 0 ? (
-        <ListEmpty>Nothing in this queue.</ListEmpty>
+        <ListEmpty>
+          {state === "unresolved"
+            ? "Great! There are no unresolved tickets right now."
+            : "No resolved tickets yet."}
+        </ListEmpty>
       ) : (
         <ul className="stagger flex flex-col gap-3">
-          {rows.map((report) => (
-            <li
-              key={report.id}
-              className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-col gap-1">
-                  {report.product ? (
-                    <span className="truncate text-sm font-medium text-ink">
-                      {report.product.title}
+          {rows.map((report) => {
+            const isUnresolved = ["open", "reviewing"].includes(report.status);
+
+            return (
+              <li
+                key={report.id}
+                className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    {report.product ? (
+                      <span className="truncate text-sm font-medium text-ink">
+                        {report.product.title}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-medium text-ink-faint">
+                        Listing removed
+                      </span>
+                    )}
+                    <span className="text-xs text-ink-soft">
+                      {report.reason_label} · reported by{" "}
+                      <Link
+                        to={`/users/${report.reporter.username}`}
+                        className="underline underline-offset-2"
+                      >
+                        @{report.reporter.username}
+                      </Link>
+                      {report.seller && (
+                        <>
+                          {" "}
+                          · seller{" "}
+                          <Link
+                            to={`/users/${report.seller.username}`}
+                            className="underline underline-offset-2"
+                          >
+                            @{report.seller.username}
+                          </Link>{" "}
+                          (
+                          <Link
+                            to={`/admin/listings?seller=${encodeURIComponent(report.seller.username)}`}
+                            className="underline underline-offset-2"
+                          >
+                            their listings
+                          </Link>
+                          )
+                        </>
+                      )}{" "}
+                      · {formatDate(report.created_at)}
+                    </span>
+                  </div>
+
+                  {isUnresolved ? (
+                    <span className="inline-block rounded-md border border-warn bg-warn-tint px-2.5 py-0.5 text-center text-xs font-semibold text-warn">
+                      Unresolved
+                    </span>
+                  ) : report.status === "upheld" ? (
+                    <span className="inline-block rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-red-600 dark:text-red-400">
+                      Rejected · Listing taken down
                     </span>
                   ) : (
-                    <span className="text-sm font-medium text-ink-faint">
-                      Listing removed
+                    <span className="inline-block rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      Approved · Listing kept
                     </span>
                   )}
-                  <span className="text-xs text-ink-soft">
-                    {report.reason_label} · reported by{" "}
-                    <Link
-                      to={`/users/${report.reporter.username}`}
-                      className="underline underline-offset-2"
-                    >
-                      @{report.reporter.username}
-                    </Link>
-                    {report.seller && (
-                      <>
-                        {" "}
-                        · seller{" "}
-                        <Link
-                          to={`/users/${report.seller.username}`}
-                          className="underline underline-offset-2"
-                        >
-                          @{report.seller.username}
-                        </Link>{" "}
-                        (
-                        <Link
-                          to={`/admin/listings?seller=${encodeURIComponent(report.seller.username)}`}
-                          className="underline underline-offset-2"
-                        >
-                          their listings
-                        </Link>
-                        )
-                      </>
-                    )}{" "}
-                    · {formatDate(report.created_at)}
-                  </span>
                 </div>
-                <span
-                  className={`${REPORT_BADGE} ${REPORT_STATUS_STYLES[report.status] ?? ""}`}
-                >
-                  {report.status_label}
-                </span>
-              </div>
 
-              {report.product && <ReportedListing product={report.product} />}
+                {report.product && <ReportedListing product={report.product} />}
 
-              <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
-                {report.detail || (
-                  <span className="text-ink-faint italic">
-                    The reporter did not describe the problem.
-                  </span>
-                )}
-              </p>
-
-              {report.resolution_note && (
-                <p className="text-xs leading-relaxed text-ink-faint">
-                  <span className="font-medium text-ink">Outcome: </span>
-                  {report.resolution_note}
+                <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
+                  {report.detail || (
+                    <span className="text-ink-faint italic">
+                      The reporter did not describe the problem.
+                    </span>
+                  )}
                 </p>
-              )}
 
-              {["open", "reviewing"].includes(report.status) &&
-                (openId === report.id ? (
-                  <div className="flex flex-col gap-3 rounded-xl border border-line bg-paper p-3">
-                    <textarea
-                      rows={2}
-                      maxLength={500}
-                      value={note}
-                      onChange={(event) => setNote(event.target.value)}
-                      placeholder="Decision description."
-                      aria-label="Resolution note"
-                      className="resize-none rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
-                    />
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-ink-soft">
-                      <label className="flex cursor-pointer items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={takeDown}
-                          onChange={(event) =>
-                            setTakeDown(event.target.checked)
-                          }
-                        />
-                        Take the listing down
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-1.5">
-                        <input
-                          type="checkbox"
-                          checked={suspend}
-                          onChange={(event) => setSuspend(event.target.checked)}
-                        />
-                        Suspend the seller
-                      </label>
-                      <span className="text-ink-faint">
-                        (only applied when upheld)
+                {!isUnresolved && report.resolution_note && (
+                  <div className="rounded-xl border border-line bg-paper px-3 py-2 text-xs leading-relaxed text-ink-soft">
+                    <span className="font-semibold text-ink">Outcome: </span>
+                    {report.resolution_note}
+                    {report.resolved_at && (
+                      <span className="ml-2 text-ink-faint">
+                        ({formatDate(report.resolved_at)})
                       </span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
+                    )}
+                  </div>
+                )}
+
+                {isUnresolved && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                    <span className="text-xs text-ink-faint">
+                      Resolve ticket:
+                    </span>
+                    <div className="flex items-center gap-2">
                       <Button
                         variant="ghost"
+                        className="border border-emerald-600/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
                         disabled={busy}
-                        onClick={() => setOpenId(null)}
+                        onClick={() =>
+                          setConfirmAction({
+                            report,
+                            decision: "approve",
+                          })
+                        }
                       >
-                        Cancel
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        loading={busy}
-                        onClick={() => decide(report, "dismissed")}
-                      >
-                        Dismiss
+                        Approve (Keep listing)
                       </Button>
                       <Button
                         variant="danger"
-                        loading={busy}
-                        onClick={() => decide(report, "upheld")}
+                        disabled={busy}
+                        onClick={() =>
+                          setConfirmAction({
+                            report,
+                            decision: "reject",
+                          })
+                        }
                       >
-                        Uphold
+                        Reject (Take down)
                       </Button>
                     </div>
                   </div>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setOpenId(report.id);
-                      setNote("");
-                      setTakeDown(false);
-                      setSuspend(false);
-                    }}
-                  >
-                    Review
-                  </Button>
-                ))}
-            </li>
-          ))}
+                )}
+              </li>
+            );
+          })}
         </ul>
+      )}
+
+      {confirmAction && (
+        <Modal
+          title={
+            confirmAction.decision === "approve"
+              ? "Approve Ticket (Keep listing)"
+              : "Reject Ticket (Take down listing)"
+          }
+          content={
+            confirmAction.decision === "approve"
+              ? `Are you sure you want to approve this ticket? The listing "${confirmAction.report.product?.title ?? "this listing"}" will remain active on the marketplace and this ticket will be closed.`
+              : `Are you sure you want to reject? This will immediately take down "${confirmAction.report.product?.title ?? "this listing"}", cancel active buyer reservations, and batch reject all open tickets for this product.`
+          }
+          footer={
+            <>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConfirmAction(null)}
+              >
+                Cancel
+              </Button>
+              {confirmAction.decision === "approve" ? (
+                <Button
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  loading={busy}
+                  onClick={executeDecision}
+                >
+                  Confirm Approve (Keep listing)
+                </Button>
+              ) : (
+                <Button
+                  variant="danger"
+                  loading={busy}
+                  onClick={executeDecision}
+                >
+                  Confirm Reject (Take down)
+                </Button>
+              )}
+            </>
+          }
+        />
       )}
     </>
   );

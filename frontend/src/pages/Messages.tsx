@@ -21,11 +21,8 @@ import { api, type Conversation, type Message, type User } from "../lib/api";
 import { useBadges } from "../lib/badges";
 import { useSocket } from "../lib/socket";
 import { ImageContainer } from "../components/ImageContainer.tsx";
-
-function formatTime(isoString: string) {
-  const date = new Date(isoString);
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
+import { formatTime } from "../lib/date";
+import { formatMoney } from "../lib/product";
 
 export function Messages() {
   const { user } = useOutletContext<{ user: User | null }>();
@@ -431,7 +428,7 @@ export function Messages() {
                       {activeConv.product.title}
                     </div>
                     <div className="text-xs text-ink-soft">
-                      ${activeConv.product.price}
+                      {formatMoney(activeConv.product.price)}
                     </div>
                   </div>
                   <ChevronRight className="size-6 shrink-0" />

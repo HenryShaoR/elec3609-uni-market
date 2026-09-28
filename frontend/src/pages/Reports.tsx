@@ -6,6 +6,7 @@ import { Button } from "../components/Button";
 import { ApiError, api } from "../lib/api";
 import type { Report, User } from "../lib/api";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
+import { ListEmpty, ListSkeleton } from "../components/ListPlaceholder";
 import { REPORT_BADGE, REPORT_STATUS_STYLES } from "../lib/report";
 import { formatDate } from "../lib/product";
 
@@ -51,16 +52,9 @@ export function Reports() {
       {problem && <Alert tone="error">{problem}</Alert>}
 
       {rows === null ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1].map((slot) => (
-            <div
-              key={slot}
-              className="h-24 animate-pulse rounded-2xl border border-line bg-surface"
-            />
-          ))}
-        </div>
+        <ListSkeleton rows={2} />
       ) : rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-14 text-center">
+        <ListEmpty>
           <h2 className="text-lg font-semibold tracking-tight text-ink">
             Nothing reported
           </h2>
@@ -71,7 +65,7 @@ export function Reports() {
           <Link to="/products" className="mt-5 inline-block">
             <Button>Browse listings</Button>
           </Link>
-        </div>
+        </ListEmpty>
       ) : (
         <ul className="stagger flex flex-col gap-3">
           {rows.map((report) => (

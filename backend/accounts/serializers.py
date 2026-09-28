@@ -200,9 +200,14 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'username', 'email', 'balance', 'can_trade', 'is_staff']
 
 
-class RaterSerializer(serializers.Serializer):
-    username = serializers.CharField()
-    display_name = serializers.CharField()
+class PublicUserSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    display_name = serializers.CharField(read_only=True)
+
+
+class RaterSerializer(PublicUserSerializer):
+    pass
 
 
 class ReviewSerializer(serializers.ModelSerializer):

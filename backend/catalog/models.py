@@ -158,6 +158,22 @@ class Product(models.Model):
         self.save(update_fields=['is_deleted', 'deleted_at', 'updated_at'])
         return self
 
+    def restore(self):
+        from orders.models import Order
+
+        with transaction.atomic():
+            self.is_deleted = False
+            self.deleted_at = None
+            if (
+                self.status == self.Status.RESERVED
+                and not self.orders.filter(status=Order.Status.PENDING).exists()
+            ):
+                self.status = self.Status.AVAILABLE
+            self.save(
+                update_fields=['is_deleted', 'deleted_at', 'status', 'updated_at']
+            )
+        return self
+
     @property
     def is_editable(self):
         return self.status != self.Status.SOLD

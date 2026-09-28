@@ -13,5 +13,6 @@ export const REPORT_STATUS_STYLES: Record<string, string> = {
   dismissed: "border-ink-faint bg-ink-faint/15 text-ink-soft",
 };
 
-export const REPORT_BADGE =
-  "inline-block min-w-[6rem] rounded-md border px-2 py-0.5 text-center text-xs font-semibold";
+import { BADGE_BASE } from "./product";
+
+export const REPORT_BADGE = `${BADGE_BASE} min-w-[6rem]`;

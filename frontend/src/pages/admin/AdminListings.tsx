@@ -7,6 +7,7 @@ import { Select } from "../../components/Select";
 import { ApiError, api } from "../../lib/api";
 import type { AdminListing, Category } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
+import { useDebounce } from "../../lib/useDebounce";
 import { STATUS_LABELS, formatMoney } from "../../lib/product";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
@@ -56,6 +57,7 @@ function ListingList({
   const [categories, setCategories] = useState<Category[]>([]);
   const chips = useRef<HTMLFormElement>(null);
   const [term, setTerm] = useState("");
+  const debouncedTerm = useDebounce(term, 250);
   const [flagged, setFlagged] = useState(false);
   const [rows, setRows] = useState<AdminListing[] | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -65,30 +67,29 @@ function ListingList({
     const controller = new AbortController();
     const query = new URLSearchParams();
     if (seller) query.set("seller", seller);
-    if (term) query.set("q", term);
+    if (debouncedTerm) query.set("q", debouncedTerm);
     if (category) query.set("category", category);
     if (status) query.set("status", status);
     if (sort) query.set("sort", sort);
     if (flagged) query.set("flagged", "1");
-    const timer = window.setTimeout(() => {
-      api
-        .adminListings(query.toString() ? `?${query}` : "", controller.signal)
-        .then(setRows)
-        .catch((error) => {
-          if (controller.signal.aborted) return;
-          setRows([]);
-          onProblem(
-            error instanceof ApiError
-              ? error.message
-              : "Could not load listings.",
-          );
-        });
-    }, 250);
+
+    api
+      .adminListings(query.toString() ? `?${query}` : "", controller.signal)
+      .then(setRows)
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setRows([]);
+        onProblem(
+          error instanceof ApiError
+            ? error.message
+            : "Could not load listings.",
+        );
+      });
+
     return () => {
-      window.clearTimeout(timer);
       controller.abort();
     };
-  }, [seller, term, category, status, sort, flagged, attempt, onProblem]);
+  }, [seller, debouncedTerm, category, status, sort, flagged, attempt, onProblem]);
 
   useEffect(() => {
     api
