@@ -185,10 +185,6 @@ export function Messages() {
     }
   };
 
-  useEffect(() => {
-    console.log(conversations);
-  }, [conversations]);
-
   const getOtherUser = (conv: Conversation) => {
     return conv.buyer.id === user?.id ? conv.seller : conv.buyer;
   };
