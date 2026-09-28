@@ -22,7 +22,7 @@ import {
 } from "../lib/orders";
 import { formatDateTime, formatMoney } from "../lib/product";
 import { Modal } from "../components/Modal";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, MessageSquare } from "lucide-react";
 
 const CLOSED_NOTES: Record<string, string> = {
   paid: "Payment is secured. Arrange the handover directly.",
@@ -177,6 +177,27 @@ export function OrderDetail() {
     }
   }
 
+  const [contactBusy, setContactBusy] = useState(false);
+
+  async function contactOtherParty() {
+    setContactBusy(true);
+    try {
+      const conv = await api.startConversation(
+        order!.product.id,
+        order!.buyer.id,
+      );
+      navigate(`/messages?c=${conv.id}`);
+    } catch (error) {
+      addToast({
+        message:
+          error instanceof ApiError ? error.message : "Could not open chat.",
+        tone: "error",
+      });
+    } finally {
+      setContactBusy(false);
+    }
+  }
+
   if (failure) {
     return (
       <>
@@ -299,6 +320,33 @@ export function OrderDetail() {
             <span className="text-xs text-ink-soft">View the listing</span>
           </div>
         </Link>
+
+        <button
+          onClick={contactOtherParty}
+          disabled={contactBusy}
+          className="flex animate-rise w-full items-center gap-4 rounded-2xl border border-line bg-surface
+            p-4 text-left transition-[border-color,box-shadow,transform] duration-300 ease-soft
+            hover:-translate-y-px hover:border-line-strong
+            hover:shadow-[0_8px_24px_-16px_rgb(0_0_0/0.4)]
+            disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10">
+            <MessageSquare className="size-5 text-brand" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-sm font-medium text-ink">
+              {contactBusy
+                ? "Opening chat..."
+                : `Message the ${buyer ? "seller" : "buyer"}`}
+            </span>
+            <span className="text-xs text-ink-soft">
+              {buyer
+                ? `Chat with ${order.seller.display_name || order.seller.username}`
+                : `Chat with ${order.buyer.display_name || order.buyer.username}`}
+            </span>
+          </div>
+          <ArrowRight className="ml-auto size-4 shrink-0 text-ink-faint" />
+        </button>
 
         {pending && (
           <section className="flex animate-rise flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
