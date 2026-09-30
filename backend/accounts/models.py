@@ -104,11 +104,13 @@ class Notification(models.Model):
         ORDER_PAID = 'order_paid', 'Order paid'
         ORDER_CANCELLED = 'order_cancelled', 'Reservation cancelled'
         ORDER_EXPIRED = 'order_expired', 'Reservation expired'
+        TICKET_RESOLVED = 'ticket_resolved', 'Ticket resolved'
+        HIGH_RISK_LISTING = 'high_risk_listing', 'High risk listing alert'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications'
     )
-    kind = models.CharField(max_length=32, choices=Kind.choices)
+    kind = models.CharField(max_length=64)
     title = models.CharField(max_length=140)
     body = models.CharField(max_length=300, blank=True)
     product = models.ForeignKey(

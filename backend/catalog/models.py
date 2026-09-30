@@ -123,12 +123,38 @@ class Product(models.Model):
 
     def take_down(self):
         from accounts.models import Notification
+        from core.websockets import send_badge_update
         from orders.models import Order
 
         with transaction.atomic():
+            product = Product.all_objects.select_for_update().get(pk=self.pk)
+            if product.is_deleted:
+                return 0
+
+            # If the product is sold: keep it on the list (no 404), notify the purchaser
+            if product.status == self.Status.SOLD:
+                sold_orders = Order.objects.filter(
+                    product=product,
+                    status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                ).select_related('buyer')
+                for order in sold_orders:
+                    Notification.objects.create(
+                        user_id=order.buyer_id,
+                        kind='high_risk_listing',
+                        title=f'Important notice regarding {product.title}',
+                        body=(
+                            f'A listing you purchased ("{product.title}", Order {order.number}) '
+                            'has been flagged by administrators. If you have concerns, '
+                            'you can submit a report regarding this order.'
+                        ),
+                        product=product,
+                    )
+                    send_badge_update(order.buyer_id)
+                return 0
+
             held = list(
                 Order.objects.select_for_update().filter(
-                    product=self, status=Order.Status.PENDING
+                    product=product, status=Order.Status.PENDING
                 )
             )
             now = timezone.now()
@@ -144,12 +170,17 @@ class Product(models.Model):
                         'UniMarket removed this listing, so your reservation has '
                         'been released and you are free to reserve something else.'
                     ),
-                    product_id=self.id,
+                    product_id=product.id,
                 )
+                send_badge_update(order.buyer_id)
             if held:
-                self.status = self.Status.AVAILABLE
-                self.save(update_fields=['status', 'updated_at'])
-            self.soft_delete()
+                product.status = self.Status.AVAILABLE
+                product.save(update_fields=['status', 'updated_at'])
+                self.status = product.status
+
+            product.soft_delete()
+            self.is_deleted = True
+            self.deleted_at = product.deleted_at
         return len(held)
 
     def soft_delete(self):
@@ -162,16 +193,20 @@ class Product(models.Model):
         from orders.models import Order
 
         with transaction.atomic():
-            self.is_deleted = False
-            self.deleted_at = None
+            product = Product.all_objects.select_for_update().get(pk=self.pk)
+            product.is_deleted = False
+            product.deleted_at = None
             if (
-                self.status == self.Status.RESERVED
-                and not self.orders.filter(status=Order.Status.PENDING).exists()
+                product.status == self.Status.RESERVED
+                and not product.orders.filter(status=Order.Status.PENDING).exists()
             ):
-                self.status = self.Status.AVAILABLE
-            self.save(
+                product.status = self.Status.AVAILABLE
+            product.save(
                 update_fields=['is_deleted', 'deleted_at', 'status', 'updated_at']
             )
+            self.is_deleted = False
+            self.deleted_at = None
+            self.status = product.status
         return self
 
     @property

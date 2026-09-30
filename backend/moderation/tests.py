@@ -3,8 +3,9 @@ from decimal import Decimal
 from django.db.utils import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import Notification, User
 from catalog.models import Category, Product
 from orders.models import Order
 
@@ -402,6 +403,108 @@ class AdminReportTests(AdminSetup):
         row = self.client.get(reverse('moderation:report-list')).json()[0]
         self.assertEqual(row['status_label'], 'Upheld')
         self.assertEqual(row['resolution_note'], 'Listing removed.')
+
+    def test_resolving_ticket_notifies_both_seller_and_reporter(self):
+        self.client.force_login(self.admin)
+        self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'note': 'Listing removed.', 'take_down': True},
+            content_type='application/json',
+        )
+        rep_note = Notification.objects.filter(user=self.reporter).latest('created_at')
+        self.assertEqual(rep_note.kind, Notification.Kind.TICKET_RESOLVED)
+        self.assertIn('Report resolved', rep_note.title)
+        self.assertIn('Listing removed.', rep_note.body)
+
+        seller_note = Notification.objects.filter(user=self.seller).latest('created_at')
+        self.assertEqual(seller_note.kind, Notification.Kind.TICKET_RESOLVED)
+        self.assertIn('Listing removed', seller_note.title)
+
+    def test_batch_resolution_notifies_all_reporters_and_seller(self):
+        other_reporter = make_user('other_batch_rep')
+        second_report = Report.objects.create(
+            reporter=other_reporter,
+            product=self.product,
+            reason=Report.Reason.PROHIBITED,
+        )
+        self.client.force_login(self.admin)
+        self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'note': 'Violation confirmed.', 'take_down': True},
+            content_type='application/json',
+        )
+        self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
+        self.assertTrue(Notification.objects.filter(user=other_reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
+        self.assertTrue(Notification.objects.filter(user=self.seller, kind=Notification.Kind.TICKET_RESOLVED).exists())
+
+    def test_direct_take_down_batch_resolves_open_reports_and_notifies(self):
+        self.client.force_login(self.admin)
+        take_down_url = reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        response = self.client.post(take_down_url)
+        self.assertEqual(response.status_code, 200)
+
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, 'upheld')
+        self.assertIn('taken down by administrator', self.report.resolution_note.lower())
+
+        self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
+        self.assertTrue(Notification.objects.filter(user=self.seller, kind=Notification.Kind.TICKET_RESOLVED).exists())
+
+    def test_direct_take_down_conflict_when_already_taken_down(self):
+        self.client.force_login(self.admin)
+        take_down_url = reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        self.client.post(take_down_url)
+        response = self.client.post(take_down_url)
+        self.assertEqual(response.status_code, 409)
+
+    def test_taking_down_sold_product_marks_high_risk_and_notifies_buyer(self):
+        buyer = make_user('sold_buyer')
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+
+        Order.objects.create(
+            product=self.product,
+            buyer=buyer,
+            seller=self.seller,
+            price=Decimal('20.00'),
+            status=Order.Status.PAID,
+            expires_at=timezone.now(),
+        )
+
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'take_down': True},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_deleted)
+
+        buyer_note = Notification.objects.filter(user=buyer).latest('created_at')
+        self.assertEqual(buyer_note.kind, 'high_risk_listing')
+        self.assertIn('Important notice', buyer_note.title)
+
+    def test_seller_deletes_product_before_admin_resolves_ticket(self):
+        self.client.force_login(self.seller)
+        del_response = self.client.delete(reverse('catalog:product-detail', args=[self.product.id]))
+        self.assertEqual(del_response.status_code, 204)
+
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.is_deleted)
+
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'take_down': True},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, 'upheld')
+        self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
+
 
 
 class AdminUserTests(AdminSetup):

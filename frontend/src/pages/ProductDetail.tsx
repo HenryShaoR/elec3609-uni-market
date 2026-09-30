@@ -673,8 +673,7 @@ function BuyerActions({
         ))}
       {status === "sold" && (
         <Alert tone="info">
-          This item has been sold. Every buyer action except reporting is
-          disabled.
+          This item has been sold. Every buyer action except reporting is disabled.
         </Alert>
       )}
 

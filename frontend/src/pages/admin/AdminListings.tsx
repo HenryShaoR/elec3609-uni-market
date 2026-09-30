@@ -225,7 +225,7 @@ function ListingList({
                   )}
                   {listing.is_deleted && (
                     <span className="rounded-md bg-paper px-1.5 py-0.5 text-[10px] font-semibold text-ink-faint uppercase">
-                      Taken down
+                      Off the market
                     </span>
                   )}
                 </span>

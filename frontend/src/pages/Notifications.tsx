@@ -38,6 +38,15 @@ function notificationTarget(row: Notification): string {
     }
     return "/orders";
   }
+  if (row.kind === "ticket_resolved") {
+    if (row.title.toLowerCase().startsWith("report")) {
+      return "/reports";
+    }
+    return row.product_id ? `/products/${row.product_id}` : "/profile";
+  }
+  if (row.kind === "high_risk_listing") {
+    return row.product_id ? `/products/${row.product_id}` : "/orders";
+  }
   return row.product_id ? `/products/${row.product_id}` : "/products";
 }
 

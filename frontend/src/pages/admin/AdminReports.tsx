@@ -76,20 +76,28 @@ function ReportQueue({
       if (decision === "approve") {
         await api.resolveReport(report.id, {
           status: "dismissed",
-          note: "Approved: Listing kept on marketplace (ticket resolved)",
+          note: report.product?.is_deleted
+            ? "Dismissed: Listing was already deleted by seller."
+            : "Approved: Listing kept on marketplace (ticket resolved)",
           take_down: false,
         });
         onOutcome(
-          "Ticket resolved: approved. This listing has been kept and this ticket is closed.",
+          report.product?.is_deleted
+            ? "Ticket dismissed. Listing was already removed."
+            : "Ticket resolved: approved. This listing has been kept and this ticket is closed.",
         );
       } else {
         await api.resolveReport(report.id, {
           status: "upheld",
-          note: "Rejected: Listing taken down due to violation (ticket resolved)",
-          take_down: true,
+          note: report.product?.is_deleted
+            ? "Upheld: Violation confirmed (listing was already removed by seller)."
+            : "Rejected: Listing taken down due to violation (ticket resolved)",
+          take_down: !report.product?.is_deleted,
         });
         onOutcome(
-          "Tickets resolved: rejected. The listing has been taken down immediately and all related open tickets have been closed.",
+          report.product?.is_deleted
+            ? "Ticket resolved: violation upheld. Listing was already removed."
+            : "Tickets resolved: rejected. The listing has been taken down immediately and all related open tickets have been closed.",
         );
       }
       setConfirmAction(null);
@@ -243,7 +251,7 @@ function ReportQueue({
                           })
                         }
                       >
-                        Approve (Keep listing)
+                        {report.product?.is_deleted ? "Dismiss Ticket" : "Approve (Keep listing)"}
                       </Button>
                       <Button
                         variant="danger"
@@ -255,7 +263,7 @@ function ReportQueue({
                           })
                         }
                       >
-                        Reject (Take down)
+                        {report.product?.is_deleted ? "Uphold Violation" : "Reject (Take down)"}
                       </Button>
                     </div>
                   </div>
@@ -270,13 +278,21 @@ function ReportQueue({
         <Modal
           title={
             confirmAction.decision === "approve"
-              ? "Approve Ticket (Keep listing)"
-              : "Reject Ticket (Take down listing)"
+              ? confirmAction.report.product?.is_deleted
+                ? "Dismiss Ticket (Already removed)"
+                : "Approve Ticket (Keep listing)"
+              : confirmAction.report.product?.is_deleted
+                ? "Uphold Violation (Already removed)"
+                : "Reject Ticket (Take down listing)"
           }
           content={
             confirmAction.decision === "approve"
-              ? `Are you sure you want to approve this ticket? The listing "${confirmAction.report.product?.title ?? "this listing"}" will remain active on the marketplace and this ticket will be closed.`
-              : `Are you sure you want to reject? This will immediately take down "${confirmAction.report.product?.title ?? "this listing"}", cancel active buyer reservations, and batch reject all open tickets for this product.`
+              ? confirmAction.report.product?.is_deleted
+                ? `The listing "${confirmAction.report.product?.title ?? "this listing"}" was already deleted by the seller. Are you sure you want to dismiss and close this ticket?`
+                : `Are you sure you want to approve this ticket? The listing "${confirmAction.report.product?.title ?? "this listing"}" will remain active on the marketplace and this ticket will be closed.`
+              : confirmAction.report.product?.is_deleted
+                ? `The listing "${confirmAction.report.product?.title ?? "this listing"}" was already deleted by the seller. Are you sure you want to uphold this violation and close the ticket?`
+                : `Are you sure you want to reject? This will immediately take down "${confirmAction.report.product?.title ?? "this listing"}", cancel active buyer reservations, and batch reject all open tickets for this product.`
           }
           footer={
             <>
@@ -293,7 +309,7 @@ function ReportQueue({
                   loading={busy}
                   onClick={executeDecision}
                 >
-                  Confirm Approve (Keep listing)
+                  {confirmAction.report.product?.is_deleted ? "Confirm Dismiss" : "Confirm Approve (Keep listing)"}
                 </Button>
               ) : (
                 <Button
@@ -301,7 +317,7 @@ function ReportQueue({
                   loading={busy}
                   onClick={executeDecision}
                 >
-                  Confirm Reject (Take down)
+                  {confirmAction.report.product?.is_deleted ? "Confirm Uphold" : "Confirm Reject (Take down)"}
                 </Button>
               )}
             </>
@@ -336,7 +352,7 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
           </span>
           {product.is_deleted ? (
             <span className={`${STATUS_BADGE} bg-paper text-ink-faint`}>
-              Taken down
+              Off the market
             </span>
           ) : (
             <span

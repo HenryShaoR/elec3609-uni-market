@@ -1,5 +1,6 @@
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
+from django.db import transaction
 from django.db.models import Max, Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -103,23 +104,36 @@ class ProductViewSet(viewsets.ModelViewSet):
         return products.order_by(SORTS.get(params.get('sort'), '-created_at')).distinct()
 
     def destroy(self, request, *args, **kwargs):
-        product = self.get_object()
-        if product.status == Product.Status.SOLD:
-            return Response(
-                {'detail': 'A sold listing cannot be deleted.'},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            Order.objects.release_expired()
+            product = (
+                Product.all_objects.select_for_update()
+                .filter(pk=self.kwargs['pk'])
+                .first()
             )
-        if product.orders.filter(status='pending').exists():
-            return Response(
-                {
-                    'detail': (
-                        'A buyer is part-way through paying for this listing. '
-                        'Cancel that order first.'
-                    )
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        product.soft_delete()
+            if product is None or product.is_deleted:
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            if product.seller_id != request.user.id and not request.user.is_staff:
+                return Response(
+                    {'detail': 'You do not have permission to delete this listing.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if product.status == Product.Status.SOLD:
+                return Response(
+                    {'detail': 'A sold listing cannot be deleted.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if product.orders.filter(status='pending').exists():
+                return Response(
+                    {
+                        'detail': (
+                            'A buyer is part-way through paying for this listing. '
+                            'Cancel that order first.'
+                        )
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+            product.soft_delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['get'], permission_classes=[AllowAny])
