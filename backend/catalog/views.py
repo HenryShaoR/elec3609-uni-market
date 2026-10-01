@@ -133,7 +133,11 @@ class ProductViewSet(viewsets.ModelViewSet):
                     },
                     status=status.HTTP_409_CONFLICT,
                 )
-            product.soft_delete()
+            product.soft_delete(
+                by=Product.RemovedBy.SELLER
+                if product.seller_id == request.user.id
+                else Product.RemovedBy.MODERATOR
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=['get'], permission_classes=[AllowAny])

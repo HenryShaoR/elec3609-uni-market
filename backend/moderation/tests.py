@@ -1,7 +1,10 @@
 from decimal import Decimal
 
 from django.db.utils import IntegrityError
-from django.test import TestCase
+import threading
+
+from django.db import connection
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -671,11 +674,21 @@ class AdminOverviewTests(AdminSetup):
     def test_a_removed_listing_moves_out_of_the_live_count(self):
         self.client.force_login(self.admin)
         before = self.client.get(self.overview_url()).json()['listings']
-        self.product.soft_delete()
+        self.product.take_down()
         after = self.client.get(self.overview_url()).json()['listings']
 
         self.assertEqual(after['total'], before['total'] - 1)
         self.assertEqual(after['removed'], before['removed'] + 1)
+
+    def test_a_seller_deletion_is_not_counted_as_a_take_down(self):
+        self.client.force_login(self.admin)
+        before = self.client.get(self.overview_url()).json()['listings']
+        self.product.soft_delete()
+        after = self.client.get(self.overview_url()).json()['listings']
+
+        self.assertEqual(after['total'], before['total'] - 1)
+        self.assertEqual(after['removed'], before['removed'])
+        self.assertEqual(after['deleted_by_seller'], before['deleted_by_seller'] + 1)
 
     def test_flagged_counts_listings_not_reports(self):
         Report.objects.create(
@@ -958,8 +971,14 @@ class ListingManagementFilterTests(AdminSetup):
         self.assertIn('Dodgy textbook', rows)
 
     def test_the_taken_down_status_isolates_removed_listings(self):
-        self.lamp.soft_delete()
+        self.lamp.take_down()
+        self.phone.soft_delete()
         self.assertEqual(self.titles('?status=removed'), ['Desk lamp'])
+
+    def test_the_deleted_status_isolates_listings_their_sellers_removed(self):
+        self.lamp.take_down()
+        self.phone.soft_delete()
+        self.assertEqual(self.titles('?status=deleted'), ['Old phone'])
 
     def test_an_unknown_status_is_ignored(self):
         self.assertEqual(len(self.titles('?status=nonsense')), 3)
@@ -981,3 +1000,299 @@ class ListingManagementFilterTests(AdminSetup):
     def test_filters_stack(self):
         rows = self.titles('?category=electronics&status=available&sort=price_low')
         self.assertEqual(rows, ['Desk lamp'])
+
+
+class SoldListingTakeDownTests(AdminSetup):
+    def setUp(self):
+        super().setUp()
+        self.buyer = make_user('purchaser')
+        self.order = Order.place(self.buyer, self.product.id)
+        self.order.mark_paid()
+        self.product.refresh_from_db()
+        self.client.force_login(self.admin)
+
+    def take_down(self):
+        return self.client.post(
+            reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        )
+
+    def warnings(self):
+        return Notification.objects.filter(
+            user=self.buyer, kind=Notification.Kind.HIGH_RISK_LISTING
+        )
+
+    def test_a_sold_listing_stays_listed_and_is_marked_high_risk(self):
+        self.assertEqual(self.take_down().status_code, 200)
+        self.product.refresh_from_db()
+
+        self.assertFalse(self.product.is_deleted)
+        self.assertEqual(self.product.status, Product.Status.SOLD)
+        self.assertIsNotNone(self.product.high_risk_at)
+
+    def test_the_buyer_is_warned_and_pointed_at_their_order(self):
+        self.take_down()
+        warning = self.warnings().get()
+
+        self.assertIn(self.order.number, warning.body)
+        self.assertIn('report', warning.body.lower())
+
+    def test_a_second_take_down_neither_succeeds_nor_warns_again(self):
+        self.take_down()
+        again = self.take_down()
+
+        self.assertEqual(again.status_code, 409)
+        self.assertIn('high risk', again.json()['detail'])
+        self.assertEqual(self.warnings().count(), 1)
+
+    def test_nobody_is_told_the_listing_was_removed(self):
+        self.take_down()
+        self.report.refresh_from_db()
+        seller_note = Notification.objects.filter(user=self.seller).latest('id')
+
+        self.assertNotIn('taken down', self.report.resolution_note.lower())
+        self.assertIn('high risk', self.report.resolution_note)
+        self.assertIn('high risk', seller_note.title)
+        self.assertNotIn('removed', seller_note.title.lower())
+
+    def test_upholding_a_ticket_on_a_sold_listing_marks_it_high_risk(self):
+        self.client.post(
+            reverse('moderation:admin-report-resolve', args=[self.report.id]),
+            {'status': 'upheld', 'take_down': True},
+            content_type='application/json',
+        )
+        self.product.refresh_from_db()
+        seller_note = Notification.objects.filter(user=self.seller).latest('id')
+        reporter_note = Notification.objects.filter(user=self.reporter).latest('id')
+
+        self.assertFalse(self.product.is_deleted)
+        self.assertIsNotNone(self.product.high_risk_at)
+        self.assertIn('high risk', seller_note.title)
+        self.assertIn('high risk', reporter_note.body)
+
+    def test_the_buyers_own_ticket_is_linked_to_their_order(self):
+        self.take_down()
+        self.client.force_login(self.buyer)
+        self.client.post(
+            reverse('moderation:report-list'),
+            {'product_id': self.product.id, 'reason': 'scam', 'detail': 'Fake.'},
+            content_type='application/json',
+        )
+        self.client.force_login(self.admin)
+        rows = self.client.get(
+            reverse('moderation:admin-report-list') + '?status=open'
+        ).json()
+
+        mine = [r for r in rows if r['reporter']['username'] == 'purchaser']
+        self.assertEqual(mine[0]['reporter_order'], self.order.number)
+
+    def test_a_stranger_ticket_carries_no_order(self):
+        rows = self.client.get(reverse('moderation:admin-report-list')).json()
+        self.assertIsNone(rows[0]['reporter_order'])
+
+
+class SellerDeletedFirstTests(AdminSetup):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.seller)
+        self.client.delete(reverse('catalog:product-detail', args=[self.product.id]))
+        self.product.refresh_from_db()
+        self.client.force_login(self.admin)
+
+    def test_the_deletion_is_recorded_as_the_sellers(self):
+        self.assertTrue(self.product.is_deleted)
+        self.assertEqual(self.product.removed_by, Product.RemovedBy.SELLER)
+
+    def test_its_ticket_stays_open_for_a_decision(self):
+        self.report.refresh_from_db()
+        self.assertTrue(self.report.is_open)
+
+    def test_an_administrator_cannot_bring_it_back(self):
+        response = self.client.post(
+            reverse('moderation:admin-listing-restore', args=[self.product.id])
+        )
+        self.product.refresh_from_db()
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('seller deleted', response.json()['detail'])
+        self.assertTrue(self.product.is_deleted)
+
+    def test_taking_it_down_says_the_seller_already_deleted_it(self):
+        response = self.client.post(
+            reverse('moderation:admin-listing-take-down', args=[self.product.id])
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('seller already deleted', response.json()['detail'])
+
+    def test_upholding_its_ticket_keeps_it_the_sellers_deletion(self):
+        response = self.client.post(
+            reverse('moderation:admin-report-resolve', args=[self.report.id]),
+            {'status': 'upheld', 'take_down': True},
+            content_type='application/json',
+        )
+        self.product.refresh_from_db()
+        seller_note = Notification.objects.filter(user=self.seller).latest('id')
+        reporter_note = Notification.objects.filter(user=self.reporter).latest('id')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.product.removed_by, Product.RemovedBy.SELLER)
+        self.assertNotIn('removed', seller_note.title.lower())
+        self.assertIn('seller had already deleted', reporter_note.body)
+
+    def test_a_listing_taken_down_by_an_administrator_can_still_be_restored(self):
+        other = Product.objects.create(
+            seller=self.seller, category=self.category, title='Another',
+            description='x', price=Decimal('5.00'), condition='good',
+        )
+        other.take_down()
+        response = self.client.post(
+            reverse('moderation:admin-listing-restore', args=[other.id])
+        )
+        other.refresh_from_db()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(other.is_deleted)
+        self.assertEqual(other.removed_by, '')
+
+
+class TicketOutcomeNotificationTests(AdminSetup):
+    def decide(self, **body):
+        self.client.force_login(self.admin)
+        return self.client.post(
+            reverse('moderation:admin-report-resolve', args=[self.report.id]),
+            body,
+            content_type='application/json',
+        )
+
+    def test_a_dismissal_reaches_both_reporter_and_seller(self):
+        self.decide(status='dismissed', note='Looks fine.')
+
+        self.assertEqual(Notification.objects.filter(user=self.reporter).count(), 1)
+        self.assertEqual(Notification.objects.filter(user=self.seller).count(), 1)
+
+    def test_the_seller_is_never_sent_to_the_reporters_page(self):
+        self.decide(status='dismissed')
+        seller_note = Notification.objects.filter(user=self.seller).get()
+
+        self.assertFalse(seller_note.title.lower().startswith('report'))
+
+    def test_marking_under_review_is_not_treated_as_a_decision(self):
+        self.decide(status='reviewing')
+        self.report.refresh_from_db()
+
+        self.assertTrue(self.report.is_open)
+        self.assertIsNone(self.report.resolved_at)
+        self.assertEqual(Notification.objects.filter(user=self.seller).count(), 0)
+        reporter_note = Notification.objects.filter(user=self.reporter).get()
+        self.assertIn('under review', reporter_note.title)
+
+
+class SimultaneousTakeDownTests(TransactionTestCase):
+    def setUp(self):
+        self.seller = make_user('racer')
+        self.buyer = make_user('racebuyer')
+        self.first = make_user('racerep1')
+        self.second = make_user('racerep2')
+        self.product = Product.objects.create(
+            seller=self.seller, category=Category.objects.create(name='Race'),
+            title='Contested', description='x', price=Decimal('20.00'),
+            condition='good',
+        )
+        self.order = Order.place(self.buyer, self.product.id)
+        self.ticket = Report.objects.create(
+            reporter=self.first, product=self.product, reason='scam'
+        )
+        Report.objects.create(
+            reporter=self.second, product=self.product, reason='misleading'
+        )
+
+    def administrator(self, name):
+        person = make_user(name)
+        person.is_staff = True
+        person.save(update_fields=['is_staff'])
+        client = Client()
+        client.force_login(person)
+        return client
+
+    def race(self, *actions):
+        barrier = threading.Barrier(len(actions))
+        codes = []
+
+        def run(action):
+            try:
+                barrier.wait()
+                codes.append(action().status_code)
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=run, args=(a,)) for a in actions]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        return sorted(codes)
+
+    def test_a_ticket_and_the_listings_page_take_it_down_exactly_once(self):
+        by_ticket = self.administrator('ticketmod')
+        by_list = self.administrator('listmod')
+        codes = self.race(
+            lambda: by_ticket.post(
+                reverse('moderation:admin-report-resolve', args=[self.ticket.id]),
+                {'status': 'upheld', 'take_down': True},
+                content_type='application/json',
+            ),
+            lambda: by_list.post(
+                reverse('moderation:admin-listing-take-down', args=[self.product.id])
+            ),
+        )
+        self.product.refresh_from_db()
+        self.order.refresh_from_db()
+
+        self.assertEqual(codes, [200, 409])
+        self.assertTrue(self.product.is_deleted)
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.buyer, kind=Notification.Kind.ORDER_CANCELLED
+            ).count(),
+            1,
+        )
+        for person in (self.first, self.second):
+            self.assertEqual(
+                Notification.objects.filter(
+                    user=person, kind=Notification.Kind.TICKET_RESOLVED
+                ).count(),
+                1,
+            )
+        self.assertEqual(
+            Notification.objects.filter(
+                user=self.seller, kind=Notification.Kind.TICKET_RESOLVED
+            ).count(),
+            1,
+        )
+        self.assertFalse(
+            Report.objects.filter(
+                product=self.product, status__in=Report.OPEN_STATUSES
+            ).exists()
+        )
+
+    def test_a_report_filed_during_a_take_down_is_not_left_open(self):
+        late = make_user('latecomer')
+        reporter = Client()
+        reporter.force_login(late)
+        moderator = self.administrator('swiftmod')
+        self.race(
+            lambda: reporter.post(
+                reverse('moderation:report-list'),
+                {'product_id': self.product.id, 'reason': 'scam'},
+                content_type='application/json',
+            ),
+            lambda: moderator.post(
+                reverse('moderation:admin-listing-take-down', args=[self.product.id])
+            ),
+        )
+
+        self.assertFalse(
+            Report.objects.filter(
+                product=self.product, status__in=Report.OPEN_STATUSES
+            ).exists()
+        )

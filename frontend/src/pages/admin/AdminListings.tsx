@@ -8,7 +8,7 @@ import { ApiError, api } from "../../lib/api";
 import type { AdminListing, Category } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
 import { useDebounce } from "../../lib/useDebounce";
-import { STATUS_LABELS, formatMoney } from "../../lib/product";
+import { STATUS_LABELS, formatMoney, removalLabel } from "../../lib/product";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
 
@@ -34,6 +34,8 @@ const STATUS_FILTERS = [
   { value: "reserved", label: "Reserved" },
   { value: "sold", label: "Sold" },
   { value: "removed", label: "Taken down" },
+  { value: "deleted", label: "Deleted by seller" },
+  { value: "high_risk", label: "High risk" },
 ];
 
 const SORTS = [
@@ -89,7 +91,16 @@ function ListingList({
     return () => {
       controller.abort();
     };
-  }, [seller, debouncedTerm, category, status, sort, flagged, attempt, onProblem]);
+  }, [
+    seller,
+    debouncedTerm,
+    category,
+    status,
+    sort,
+    flagged,
+    attempt,
+    onProblem,
+  ]);
 
   useEffect(() => {
     api
@@ -225,7 +236,12 @@ function ListingList({
                   )}
                   {listing.is_deleted && (
                     <span className="rounded-md bg-paper px-1.5 py-0.5 text-[10px] font-semibold text-ink-faint uppercase">
-                      Off the market
+                      {removalLabel(listing.removed_by)}
+                    </span>
+                  )}
+                  {listing.high_risk_at && (
+                    <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[10px] font-semibold text-flag uppercase">
+                      High risk
                     </span>
                   )}
                 </span>
@@ -241,7 +257,8 @@ function ListingList({
                     ` · ${STATUS_LABELS[listing.status] ?? listing.status}`}
                 </span>
               </div>
-              {listing.is_deleted ? (
+              {listing.removed_by === "seller" ||
+              listing.high_risk_at ? null : listing.is_deleted ? (
                 <Button
                   variant="ghost"
                   loading={busyId === listing.id}
@@ -255,7 +272,7 @@ function ListingList({
                   loading={busyId === listing.id}
                   onClick={() => decide(listing)}
                 >
-                  Take down
+                  {listing.status === "sold" ? "Mark high risk" : "Take down"}
                 </Button>
               )}
             </li>

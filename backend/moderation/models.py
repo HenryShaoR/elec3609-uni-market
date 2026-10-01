@@ -60,6 +60,6 @@ class Report(models.Model):
     def resolve(self, status, note=''):
         self.status = status
         self.resolution_note = note
-        self.resolved_at = timezone.now()
+        self.resolved_at = None if status in self.OPEN_STATUSES else timezone.now()
         self.save(update_fields=['status', 'resolution_note', 'resolved_at'])
         return self

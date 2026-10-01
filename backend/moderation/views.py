@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -29,6 +29,67 @@ from .serializers import (
 
 
 
+def bought_by_reporter():
+    return Order.objects.filter(
+        product=OuterRef('product'),
+        buyer=OuterRef('reporter'),
+        status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+    ).values('number')[:1]
+
+
+def batch_suffix(product, outcome, ticket):
+    if outcome == Product.TakeDown.REMOVED:
+        return f'(Batch-resolved: listing was taken down via ticket #{ticket})'
+    if outcome == Product.TakeDown.HIGH_RISK:
+        return f'(Batch-resolved: sold listing marked high risk via ticket #{ticket})'
+    if product.removed_by == Product.RemovedBy.SELLER:
+        return f'(Batch-resolved via ticket #{ticket}: the seller had deleted the listing)'
+    return f'(Batch-resolved: upheld via ticket #{ticket})'
+
+
+def direct_note(outcome):
+    if outcome == Product.TakeDown.HIGH_RISK:
+        return (
+            'Listing had already sold, so an administrator marked it high risk '
+            'and warned the buyer.'
+        )
+    return 'Listing was taken down by administrator.'
+
+
+def describe_outcome(product, outcome):
+    if outcome == Product.TakeDown.REMOVED:
+        return 'The listing was taken off the market.'
+    if outcome == Product.TakeDown.HIGH_RISK:
+        return (
+            'The listing had already sold, so it stays visible, marked high risk, '
+            'and its buyer has been warned.'
+        )
+    if product.removed_by == Product.RemovedBy.SELLER:
+        return 'The seller had already deleted the listing.'
+    return ''
+
+
+def notify(user_id, title, body, product):
+    Notification.objects.create(
+        user_id=user_id,
+        kind=Notification.Kind.TICKET_RESOLVED,
+        title=title[:140],
+        body=' '.join(body.split())[:300],
+        product=product,
+    )
+    send_badge_update(user_id)
+
+
+def seller_title(product, outcome):
+    if outcome == Product.TakeDown.REMOVED:
+        return f'Listing removed: {product.title}'
+    if outcome == Product.TakeDown.HIGH_RISK:
+        return f'Listing marked high risk: {product.title}'
+    if product.removed_by == Product.RemovedBy.SELLER:
+        return f'Deleted listing reviewed: {product.title}'
+    return f'Your listing was reviewed: {product.title}'
+
+
 class ReportViewSet(
     mixins.CreateModelMixin,
     mixins.ListModelMixin,
@@ -50,31 +111,36 @@ class ReportViewSet(
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
 
-        product = Product.objects.filter(pk=data['product_id']).first()
-        if product is None:
-            return Response(
-                {'detail': 'That listing no longer exists.'},
-                status=status.HTTP_404_NOT_FOUND,
+        with transaction.atomic():
+            product = (
+                Product.all_objects.select_for_update()
+                .filter(pk=data['product_id'])
+                .first()
             )
-        if product.seller_id == request.user.id:
-            return Response(
-                {'detail': 'You cannot report your own listing.'},
-                status=status.HTTP_409_CONFLICT,
-            )
-        if Report.objects.filter(
-            reporter=request.user, product=product, status__in=Report.OPEN_STATUSES
-        ).exists():
-            return Response(
-                {'detail': 'You have already reported this listing.'},
-                status=status.HTTP_409_CONFLICT,
-            )
+            if product is None or product.is_deleted:
+                return Response(
+                    {'detail': 'That listing no longer exists.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            if product.seller_id == request.user.id:
+                return Response(
+                    {'detail': 'You cannot report your own listing.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if Report.objects.filter(
+                reporter=request.user, product=product, status__in=Report.OPEN_STATUSES
+            ).exists():
+                return Response(
+                    {'detail': 'You have already reported this listing.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
 
-        report = Report.objects.create(
-            reporter=request.user,
-            product=product,
-            reason=data['reason'],
-            detail=data.get('detail', ''),
-        )
+            report = Report.objects.create(
+                reporter=request.user,
+                product=product,
+                reason=data['reason'],
+                detail=data.get('detail', ''),
+            )
         return Response(
             self.get_serializer(report).data, status=status.HTTP_201_CREATED
         )
@@ -91,6 +157,7 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 'reporter', 'product', 'product__category', 'product__seller'
             )
             .prefetch_related('product__images')
+            .annotate(reporter_order=Subquery(bought_by_reporter()))
         )
         state = self.request.query_params.get('status', '').strip()
         if state in ('open', 'unresolved'):
@@ -158,84 +225,78 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                         status=status.HTTP_409_CONFLICT,
                     )
 
-            if data['take_down'] and not product.is_deleted:
-                product.take_down()
+            outcome = Product.TakeDown.UNCHANGED
+            if data['take_down']:
+                outcome = product.take_down()
 
             if data['suspend_seller']:
                 seller.is_active = False
                 seller.save(update_fields=['is_active'])
 
-            report.resolve(data['status'], data.get('note', ''))
+            verdict = data['status']
+            report.resolve(verdict, data.get('note', ''))
+            note = report.resolution_note
 
-            other_reports = []
-            if product and data['status'] == Report.Status.UPHELD:
-                base_note = (data.get('note') or '').strip()
-                suffix = f'(Batch-resolved: listing was taken down via ticket #{report.pk})'
-                batch_note = f'{base_note} {suffix}'.strip()[:500]
-                other_reports = list(
+            if verdict == Report.Status.REVIEWING:
+                notify(
+                    report.reporter_id,
+                    f'Report under review: {product.title}',
+                    'An administrator is looking into your report.',
+                    product,
+                )
+                return Response(self.get_serializer(report).data)
+
+            what = describe_outcome(product, outcome)
+
+            others = []
+            if verdict == Report.Status.UPHELD:
+                batch_note = (
+                    f'{note} {batch_suffix(product, outcome, report.pk)}'
+                ).strip()[:500]
+                others = list(
                     Report.objects.select_for_update()
                     .filter(product=product, status__in=Report.OPEN_STATUSES)
                     .exclude(pk=report.pk)
-                    .select_related('reporter')
                 )
-                if other_reports:
+                if others:
                     Report.objects.filter(
-                        product=product, status__in=Report.OPEN_STATUSES
-                    ).exclude(pk=report.pk).update(
+                        pk__in=[other.pk for other in others]
+                    ).update(
                         status=Report.Status.UPHELD,
                         resolution_note=batch_note,
                         resolved_at=timezone.now(),
                     )
 
-            # 1. Notify primary report reporter
-            reporter_title = (
-                f'Report resolved: {product.title if product else "Listing"}'
-                if data['status'] == Report.Status.UPHELD
-                else f'Report updated: {product.title if product else "Listing"}'
-            )
-            reporter_body = (
-                f'Your report has been upheld: {report.resolution_note}'
-                if data['status'] == Report.Status.UPHELD and report.resolution_note
-                else (f'Your report was reviewed. Note: {report.resolution_note}' if report.resolution_note else 'Your report has been reviewed and closed.')
-            )
-            Notification.objects.create(
-                user_id=report.reporter_id,
-                kind=Notification.Kind.TICKET_RESOLVED,
-                title=reporter_title,
-                body=reporter_body,
-                product=product,
-            )
-            send_badge_update(report.reporter_id)
-
-            # 2. Notify batch-resolved reporters
-            for other in other_reports:
-                Notification.objects.create(
-                    user_id=other.reporter_id,
-                    kind=Notification.Kind.TICKET_RESOLVED,
-                    title=f'Report resolved: {product.title if product else "Listing"}',
-                    body=f'Your report was resolved: listing was taken down via ticket #{report.pk}.',
-                    product=product,
+            if verdict == Report.Status.UPHELD:
+                notify(
+                    report.reporter_id,
+                    f'Report resolved: {product.title}',
+                    f'Your report has been upheld. {what} {note}',
+                    product,
                 )
-                send_badge_update(other.reporter_id)
-
-            # 3. Notify product seller
-            if seller:
-                seller_title = (
-                    f'Listing removed: {product.title}'
-                    if data['take_down'] or (product and product.is_deleted)
-                    else f'Report review: {product.title}'
+            else:
+                notify(
+                    report.reporter_id,
+                    f'Report resolved: {product.title}',
+                    f'Your report was reviewed and no action was taken. {note}',
+                    product,
                 )
+
+            for other in others:
+                notify(
+                    other.reporter_id,
+                    f'Report resolved: {product.title}',
+                    f'Your report was resolved together with ticket #{report.pk}. {what}',
+                    product,
+                )
+
+            if verdict == Report.Status.UPHELD:
+                seller_body = f'A report about your listing was upheld. {what} {note}'
+            else:
                 seller_body = (
-                    f'A report on your listing "{product.title}" was reviewed. Outcome: {report.resolution_note or report.get_status_display()}'
+                    'A report about your listing was reviewed and no action was taken.'
                 )
-                Notification.objects.create(
-                    user_id=seller.id,
-                    kind=Notification.Kind.TICKET_RESOLVED,
-                    title=seller_title,
-                    body=seller_body,
-                    product=product,
-                )
-                send_badge_update(seller.id)
+            notify(seller.id, seller_title(product, outcome), seller_body, product)
 
         return Response(self.get_serializer(report).data)
 
@@ -274,7 +335,14 @@ class AdminOverviewView(APIView):
             sold=Count(
                 'id', filter=Q(is_deleted=False, status=Product.Status.SOLD)
             ),
-            removed=Count('id', filter=Q(is_deleted=True)),
+            removed=Count(
+                'id',
+                filter=Q(is_deleted=True) & ~Q(removed_by=Product.RemovedBy.SELLER),
+            ),
+            deleted_by_seller=Count(
+                'id',
+                filter=Q(is_deleted=True, removed_by=Product.RemovedBy.SELLER),
+            ),
             added_this_week=Count(
                 'id', filter=Q(is_deleted=False, created_at__gte=week_ago)
             ),
@@ -387,6 +455,14 @@ class AdminUserViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response(self.get_serializer(person).data)
 
 
+def unchanged_reason(product):
+    if product.removed_by == Product.RemovedBy.SELLER:
+        return 'The seller already deleted this listing.'
+    if product.is_deleted:
+        return 'That listing is already off the market.'
+    return 'This sold listing is already marked high risk.'
+
+
 ADMIN_LISTING_SORTS = {
     'newest': ('-created_at',),
     'oldest': ('created_at',),
@@ -432,7 +508,15 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
         state = params.get('status', '').strip()
         if params.get('removed') == '1' or state == 'removed':
-            listings = listings.filter(is_deleted=True)
+            listings = listings.filter(is_deleted=True).exclude(
+                removed_by=Product.RemovedBy.SELLER
+            )
+        elif state == 'deleted':
+            listings = listings.filter(
+                is_deleted=True, removed_by=Product.RemovedBy.SELLER
+            )
+        elif state == 'high_risk':
+            listings = listings.filter(high_risk_at__isnull=False)
         elif state in Product.Status.values:
             listings = listings.filter(is_deleted=False, status=state)
 
@@ -454,47 +538,41 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     {'detail': 'Not found.'},
                     status=status.HTTP_404_NOT_FOUND,
                 )
-            if product.is_deleted:
+
+            outcome = product.take_down()
+            if outcome == Product.TakeDown.UNCHANGED:
                 return Response(
-                    {'detail': 'That listing is already off the market.'},
+                    {'detail': unchanged_reason(product)},
                     status=status.HTTP_409_CONFLICT,
                 )
-            product.take_down()
 
-            # Batch-resolve any open reports for this product
+            what = describe_outcome(product, outcome)
             open_reports = list(
                 Report.objects.select_for_update()
                 .filter(product=product, status__in=Report.OPEN_STATUSES)
-                .select_related('reporter')
             )
             if open_reports:
-                batch_note = 'Listing was taken down by administrator.'
                 Report.objects.filter(
-                    product=product, status__in=Report.OPEN_STATUSES
+                    pk__in=[report.pk for report in open_reports]
                 ).update(
                     status=Report.Status.UPHELD,
-                    resolution_note=batch_note,
+                    resolution_note=direct_note(outcome),
                     resolved_at=timezone.now(),
                 )
-                for rep in open_reports:
-                    Notification.objects.create(
-                        user_id=rep.reporter_id,
-                        kind=Notification.Kind.TICKET_RESOLVED,
-                        title=f'Report resolved: {product.title}',
-                        body='The listing you reported was taken down by an administrator.',
-                        product=product,
+                for report in open_reports:
+                    notify(
+                        report.reporter_id,
+                        f'Report resolved: {product.title}',
+                        f'An administrator acted on the listing you reported. {what}',
+                        product,
                     )
-                    send_badge_update(rep.reporter_id)
 
-            if product.seller:
-                Notification.objects.create(
-                    user_id=product.seller_id,
-                    kind=Notification.Kind.TICKET_RESOLVED,
-                    title=f'Listing removed: {product.title}',
-                    body=f'Your listing "{product.title}" was taken down by an administrator.',
-                    product=product,
-                )
-                send_badge_update(product.seller_id)
+            notify(
+                product.seller_id,
+                seller_title(product, outcome),
+                f'An administrator reviewed your listing. {what}',
+                product,
+            )
 
         return Response(self.get_serializer(product).data)
 
@@ -515,6 +593,16 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             if not product.is_deleted:
                 return Response(
                     {'detail': 'That listing is already on the market.'},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if product.removed_by == Product.RemovedBy.SELLER:
+                return Response(
+                    {
+                        'detail': (
+                            'The seller deleted this listing themselves, '
+                            'so it cannot be restored.'
+                        )
+                    },
                     status=status.HTTP_409_CONFLICT,
                 )
             product.restore()

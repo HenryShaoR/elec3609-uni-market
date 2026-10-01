@@ -61,6 +61,15 @@ class Product(models.Model):
         RESERVED = 'reserved', 'Reserved'
         SOLD = 'sold', 'Sold'
 
+    class RemovedBy(models.TextChoices):
+        SELLER = 'seller', 'Deleted by seller'
+        MODERATOR = 'moderator', 'Taken down'
+
+    class TakeDown(models.TextChoices):
+        REMOVED = 'removed', 'Taken off the market'
+        HIGH_RISK = 'high_risk', 'Marked high risk'
+        UNCHANGED = 'unchanged', 'Nothing to do'
+
     seller = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='listings'
     )
@@ -88,6 +97,10 @@ class Product(models.Model):
 
     is_deleted = models.BooleanField(default=False)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    removed_by = models.CharField(
+        max_length=10, choices=RemovedBy.choices, blank=True
+    )
+    high_risk_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -129,28 +142,33 @@ class Product(models.Model):
         with transaction.atomic():
             product = Product.all_objects.select_for_update().get(pk=self.pk)
             if product.is_deleted:
-                return 0
+                return self.TakeDown.UNCHANGED
 
-            # If the product is sold: keep it on the list (no 404), notify the purchaser
             if product.status == self.Status.SOLD:
-                sold_orders = Order.objects.filter(
+                if product.high_risk_at is not None:
+                    return self.TakeDown.UNCHANGED
+                product.high_risk_at = timezone.now()
+                product.save(update_fields=['high_risk_at', 'updated_at'])
+                self.high_risk_at = product.high_risk_at
+                bought = Order.objects.filter(
                     product=product,
                     status__in=[Order.Status.PAID, Order.Status.COMPLETED],
-                ).select_related('buyer')
-                for order in sold_orders:
+                )
+                for order in bought:
                     Notification.objects.create(
                         user_id=order.buyer_id,
-                        kind='high_risk_listing',
-                        title=f'Important notice regarding {product.title}',
+                        kind=Notification.Kind.HIGH_RISK_LISTING,
+                        title=f'Important notice about {product.title}',
                         body=(
-                            f'A listing you purchased ("{product.title}", Order {order.number}) '
-                            'has been flagged by administrators. If you have concerns, '
-                            'you can submit a report regarding this order.'
+                            f'Administrators have marked a listing you bought '
+                            f'("{product.title}", Order {order.number}) as high risk. '
+                            'If anything about this order worries you, report the '
+                            'listing and we will review it alongside your order.'
                         ),
                         product=product,
                     )
                     send_badge_update(order.buyer_id)
-                return 0
+                return self.TakeDown.HIGH_RISK
 
             held = list(
                 Order.objects.select_for_update().filter(
@@ -178,15 +196,19 @@ class Product(models.Model):
                 product.save(update_fields=['status', 'updated_at'])
                 self.status = product.status
 
-            product.soft_delete()
+            product.soft_delete(by=self.RemovedBy.MODERATOR)
             self.is_deleted = True
             self.deleted_at = product.deleted_at
-        return len(held)
+            self.removed_by = product.removed_by
+        return self.TakeDown.REMOVED
 
-    def soft_delete(self):
+    def soft_delete(self, by=RemovedBy.SELLER):
         self.is_deleted = True
         self.deleted_at = timezone.now()
-        self.save(update_fields=['is_deleted', 'deleted_at', 'updated_at'])
+        self.removed_by = by
+        self.save(
+            update_fields=['is_deleted', 'deleted_at', 'removed_by', 'updated_at']
+        )
         return self
 
     def restore(self):
@@ -196,16 +218,20 @@ class Product(models.Model):
             product = Product.all_objects.select_for_update().get(pk=self.pk)
             product.is_deleted = False
             product.deleted_at = None
+            product.removed_by = ''
             if (
                 product.status == self.Status.RESERVED
                 and not product.orders.filter(status=Order.Status.PENDING).exists()
             ):
                 product.status = self.Status.AVAILABLE
             product.save(
-                update_fields=['is_deleted', 'deleted_at', 'status', 'updated_at']
+                update_fields=[
+                    'is_deleted', 'deleted_at', 'removed_by', 'status', 'updated_at'
+                ]
             )
             self.is_deleted = False
             self.deleted_at = None
+            self.removed_by = ''
             self.status = product.status
         return self
 

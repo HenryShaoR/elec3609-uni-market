@@ -11,6 +11,7 @@ import {
   STATUS_BADGE,
   STATUS_LABELS,
   STATUS_STYLES,
+  removalLabel,
   formatDate,
   formatMoney,
 } from "../../lib/product";
@@ -73,33 +74,14 @@ function ReportQueue({
     onProblem(null);
     onOutcome(null);
     try {
-      if (decision === "approve") {
-        await api.resolveReport(report.id, {
-          status: "dismissed",
-          note: report.product?.is_deleted
-            ? "Dismissed: Listing was already deleted by seller."
-            : "Approved: Listing kept on marketplace (ticket resolved)",
-          take_down: false,
-        });
-        onOutcome(
-          report.product?.is_deleted
-            ? "Ticket dismissed. Listing was already removed."
-            : "Ticket resolved: approved. This listing has been kept and this ticket is closed.",
-        );
-      } else {
-        await api.resolveReport(report.id, {
-          status: "upheld",
-          note: report.product?.is_deleted
-            ? "Upheld: Violation confirmed (listing was already removed by seller)."
-            : "Rejected: Listing taken down due to violation (ticket resolved)",
-          take_down: !report.product?.is_deleted,
-        });
-        onOutcome(
-          report.product?.is_deleted
-            ? "Ticket resolved: violation upheld. Listing was already removed."
-            : "Tickets resolved: rejected. The listing has been taken down immediately and all related open tickets have been closed.",
-        );
-      }
+      const copy = decisionCopy(report.product);
+      const updated = await api.resolveReport(report.id, {
+        status: decision === "approve" ? "dismissed" : "upheld",
+        note: decision === "approve" ? copy.approveNote : copy.rejectNote,
+        take_down:
+          decision === "reject" && caseOf(report.product) !== "settled",
+      });
+      onOutcome(outcomeMessage(decision, updated.product));
       setConfirmAction(null);
       setAttempt((n) => n + 1);
     } catch (error) {
@@ -195,6 +177,11 @@ function ReportQueue({
                       )}{" "}
                       · {formatDate(report.created_at)}
                     </span>
+                    {report.reporter_order && (
+                      <span className="w-fit rounded-md bg-warn-tint px-1.5 py-0.5 text-[11px] font-medium text-warn">
+                        Reporter bought this · Order {report.reporter_order}
+                      </span>
+                    )}
                   </div>
 
                   {isUnresolved ? (
@@ -203,11 +190,13 @@ function ReportQueue({
                     </span>
                   ) : report.status === "upheld" ? (
                     <span className="inline-block rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-red-600 dark:text-red-400">
-                      Rejected · Listing taken down
+                      {upheldLabel(report.product)}
                     </span>
                   ) : (
                     <span className="inline-block rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                      Approved · Listing kept
+                      {report.product && !report.product.is_deleted
+                        ? "Approved · Listing kept"
+                        : "Approved"}
                     </span>
                   )}
                 </div>
@@ -251,7 +240,7 @@ function ReportQueue({
                           })
                         }
                       >
-                        {report.product?.is_deleted ? "Dismiss Ticket" : "Approve (Keep listing)"}
+                        {decisionCopy(report.product).approve}
                       </Button>
                       <Button
                         variant="danger"
@@ -263,7 +252,7 @@ function ReportQueue({
                           })
                         }
                       >
-                        {report.product?.is_deleted ? "Uphold Violation" : "Reject (Take down)"}
+                        {decisionCopy(report.product).reject}
                       </Button>
                     </div>
                   </div>
@@ -278,21 +267,13 @@ function ReportQueue({
         <Modal
           title={
             confirmAction.decision === "approve"
-              ? confirmAction.report.product?.is_deleted
-                ? "Dismiss Ticket (Already removed)"
-                : "Approve Ticket (Keep listing)"
-              : confirmAction.report.product?.is_deleted
-                ? "Uphold Violation (Already removed)"
-                : "Reject Ticket (Take down listing)"
+              ? decisionCopy(confirmAction.report.product).approveTitle
+              : decisionCopy(confirmAction.report.product).rejectTitle
           }
           content={
             confirmAction.decision === "approve"
-              ? confirmAction.report.product?.is_deleted
-                ? `The listing "${confirmAction.report.product?.title ?? "this listing"}" was already deleted by the seller. Are you sure you want to dismiss and close this ticket?`
-                : `Are you sure you want to approve this ticket? The listing "${confirmAction.report.product?.title ?? "this listing"}" will remain active on the marketplace and this ticket will be closed.`
-              : confirmAction.report.product?.is_deleted
-                ? `The listing "${confirmAction.report.product?.title ?? "this listing"}" was already deleted by the seller. Are you sure you want to uphold this violation and close the ticket?`
-                : `Are you sure you want to reject? This will immediately take down "${confirmAction.report.product?.title ?? "this listing"}", cancel active buyer reservations, and batch reject all open tickets for this product.`
+              ? decisionCopy(confirmAction.report.product).approveBody
+              : decisionCopy(confirmAction.report.product).rejectBody
           }
           footer={
             <>
@@ -309,7 +290,7 @@ function ReportQueue({
                   loading={busy}
                   onClick={executeDecision}
                 >
-                  {confirmAction.report.product?.is_deleted ? "Confirm Dismiss" : "Confirm Approve (Keep listing)"}
+                  {decisionCopy(confirmAction.report.product).confirmApprove}
                 </Button>
               ) : (
                 <Button
@@ -317,7 +298,7 @@ function ReportQueue({
                   loading={busy}
                   onClick={executeDecision}
                 >
-                  {confirmAction.report.product?.is_deleted ? "Confirm Uphold" : "Confirm Reject (Take down)"}
+                  {decisionCopy(confirmAction.report.product).confirmReject}
                 </Button>
               )}
             </>
@@ -352,13 +333,20 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
           </span>
           {product.is_deleted ? (
             <span className={`${STATUS_BADGE} bg-paper text-ink-faint`}>
-              Off the market
+              {removalLabel(product.removed_by)}
             </span>
           ) : (
             <span
               className={`${STATUS_BADGE} ${STATUS_STYLES[product.status] ?? ""}`}
             >
               {STATUS_LABELS[product.status] ?? product.status}
+            </span>
+          )}
+          {product.high_risk_at && (
+            <span
+              className={`${STATUS_BADGE} border-flag bg-flag-tint text-flag`}
+            >
+              High risk
             </span>
           )}
         </span>
@@ -387,4 +375,94 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
       {body}
     </Link>
   );
+}
+
+type TicketCase = "live" | "sold" | "settled";
+
+function caseOf(product: ReportedProduct | null): TicketCase {
+  if (!product || product.is_deleted || product.high_risk_at) return "settled";
+  if (product.status === "sold") return "sold";
+  return "live";
+}
+
+function settledReason(product: ReportedProduct | null) {
+  if (!product) return "is no longer available";
+  if (product.removed_by === "seller")
+    return "was already deleted by the seller";
+  if (product.is_deleted) return "is already off the market";
+  return "is already marked high risk";
+}
+
+function decisionCopy(product: ReportedProduct | null) {
+  const title = product?.title ?? "this listing";
+  const kept = {
+    approve: "Approve (Keep listing)",
+    approveTitle: "Approve Ticket (Keep listing)",
+    approveBody: `Are you sure you want to approve this ticket? The listing "${title}" will remain active on the marketplace and this ticket will be closed.`,
+    confirmApprove: "Confirm Approve (Keep listing)",
+    approveNote: "Approved: Listing kept on marketplace (ticket resolved)",
+  };
+  const situation = caseOf(product);
+  if (situation === "live") {
+    return {
+      ...kept,
+      reject: "Reject (Take down)",
+      rejectTitle: "Reject Ticket (Take down listing)",
+      rejectBody: `Are you sure you want to reject? This will immediately take down "${title}", cancel active buyer reservations, and batch reject all open tickets for this product.`,
+      confirmReject: "Confirm Reject (Take down)",
+      rejectNote:
+        "Rejected: Listing taken down due to violation (ticket resolved)",
+    };
+  }
+  if (situation === "sold") {
+    return {
+      ...kept,
+      reject: "Reject (Mark high risk)",
+      rejectTitle: "Reject Ticket (Mark high risk)",
+      rejectBody: `"${title}" has already sold, so it will stay listed. Rejecting marks it high risk, warns its buyer so they can report the order, and closes all open tickets for this product.`,
+      confirmReject: "Confirm Reject (Mark high risk)",
+      rejectNote: "Rejected: Sold listing marked high risk (ticket resolved)",
+    };
+  }
+  const reason = settledReason(product);
+  return {
+    approve: "Dismiss Ticket",
+    approveTitle: "Dismiss Ticket",
+    approveBody: `The listing "${title}" ${reason}. Are you sure you want to dismiss and close this ticket?`,
+    confirmApprove: "Confirm Dismiss",
+    approveNote: `Dismissed: Listing ${reason}.`,
+    reject: "Uphold Violation",
+    rejectTitle: "Uphold Violation",
+    rejectBody: `The listing "${title}" ${reason}. Are you sure you want to uphold this violation and close the ticket?`,
+    confirmReject: "Confirm Uphold",
+    rejectNote: `Upheld: Violation confirmed (listing ${reason}).`,
+  };
+}
+
+function outcomeMessage(
+  decision: "approve" | "reject",
+  product: ReportedProduct | null,
+) {
+  if (decision === "approve") {
+    return product && !product.is_deleted
+      ? "Ticket resolved: approved. This listing has been kept and this ticket is closed."
+      : `Ticket dismissed. The listing ${settledReason(product)}.`;
+  }
+  if (product?.removed_by === "seller") {
+    return "Ticket resolved: violation upheld. The seller had already deleted the listing.";
+  }
+  if (product?.is_deleted) {
+    return "Tickets resolved: rejected. The listing has been taken down immediately and all related open tickets have been closed.";
+  }
+  if (product?.high_risk_at) {
+    return "Tickets resolved: rejected. The listing had already sold, so it is now marked high risk, its buyer has been warned, and all related open tickets have been closed.";
+  }
+  return "Ticket resolved: violation upheld.";
+}
+
+function upheldLabel(product: ReportedProduct | null) {
+  if (product?.removed_by === "seller") return "Upheld · Seller had deleted it";
+  if (product?.is_deleted) return "Rejected · Listing taken down";
+  if (product?.high_risk_at) return "Rejected · Marked high risk";
+  return "Rejected";
 }

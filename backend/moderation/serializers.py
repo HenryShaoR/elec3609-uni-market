@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from catalog.models import Product
+from orders.models import Order
 from catalog.serializers import ProductListSerializer
 
 from accounts.models import User
@@ -11,7 +12,9 @@ from .models import Report
 
 class ReportedProductSerializer(ProductListSerializer):
     class Meta(ProductListSerializer.Meta):
-        fields = ProductListSerializer.Meta.fields + ['description', 'is_deleted']
+        fields = ProductListSerializer.Meta.fields + [
+            'description', 'is_deleted', 'removed_by', 'high_risk_at',
+        ]
 
 
 class ReportSerializer(serializers.ModelSerializer):
@@ -50,9 +53,23 @@ ReporterSerializer = PublicUserSerializer
 class AdminReportSerializer(ReportSerializer):
     reporter = ReporterSerializer(read_only=True)
     seller = serializers.SerializerMethodField()
+    reporter_order = serializers.SerializerMethodField()
 
     class Meta(ReportSerializer.Meta):
-        fields = ReportSerializer.Meta.fields + ['reporter', 'seller']
+        fields = ReportSerializer.Meta.fields + ['reporter', 'seller', 'reporter_order']
+
+    def get_reporter_order(self, report):
+        if hasattr(report, 'reporter_order'):
+            return report.reporter_order
+        return (
+            Order.objects.filter(
+                product_id=report.product_id,
+                buyer_id=report.reporter_id,
+                status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+            )
+            .values_list('number', flat=True)
+            .first()
+        )
 
     def get_seller(self, report):
         seller = report.product.seller if report.product else None
@@ -98,5 +115,5 @@ class AdminProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             'id', 'title', 'price', 'status', 'category', 'seller',
-            'open_reports', 'is_deleted', 'created_at',
+            'open_reports', 'is_deleted', 'removed_by', 'high_risk_at', 'created_at',
         ]

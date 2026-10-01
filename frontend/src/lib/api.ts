@@ -274,6 +274,8 @@ export interface PublicProfile {
 export interface ReportedProduct extends ProductSummary {
   description: string;
   is_deleted: boolean;
+  removed_by: string;
+  high_risk_at: string | null;
 }
 
 export interface Report {
@@ -298,6 +300,7 @@ export interface AdminParty {
 export interface AdminReport extends Report {
   reporter: AdminParty;
   seller: AdminParty | null;
+  reporter_order: string | null;
 }
 
 export interface AdminMember {
@@ -321,6 +324,8 @@ export interface AdminListing {
   seller: AdminParty;
   open_reports: number;
   is_deleted: boolean;
+  removed_by: string;
+  high_risk_at: string | null;
   created_at: string;
 }
 
@@ -338,6 +343,7 @@ export interface AdminOverview {
     reserved: number;
     sold: number;
     removed: number;
+    deleted_by_seller: number;
     added_this_week: number;
     flagged: number;
   };

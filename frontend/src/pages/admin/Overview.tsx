@@ -75,6 +75,10 @@ export function Overview() {
                 tone={data.listings.flagged > 0 ? "flag" : undefined}
               />
               <Row label="Taken down" value={data.listings.removed} />
+              <Row
+                label="Deleted by seller"
+                value={data.listings.deleted_by_seller}
+              />
             </Panel>
 
             <Panel title="Members" to="/admin/users">

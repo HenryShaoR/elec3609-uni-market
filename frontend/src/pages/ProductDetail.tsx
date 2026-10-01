@@ -54,6 +54,7 @@ export function ProductDetail() {
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [reportSettled, setReportSettled] = useState(false);
   const [reported, setReported] = useState<string | null>(null);
   const [reportFading, setReportFading] = useState(false);
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0].value);
@@ -322,8 +323,23 @@ export function ProductDetail() {
               className={`grid transition-[grid-template-rows] duration-300 ease-swift ${
                 reporting ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
               }`}
+              onTransitionEnd={(event) => {
+                if (
+                  event.target === event.currentTarget &&
+                  event.propertyName === "grid-template-rows"
+                ) {
+                  setReportSettled(reporting);
+                }
+              }}
             >
-              <div className="overflow-hidden" inert={!reporting}>
+              <div
+                className={
+                  reporting && reportSettled
+                    ? "overflow-visible"
+                    : "overflow-hidden"
+                }
+                inert={!reporting}
+              >
                 <section className="mt-3 flex flex-col gap-3 rounded-2xl border border-line bg-paper p-4">
                   <h3 className="text-sm font-semibold tracking-tight text-ink">
                     Report this listing
@@ -673,7 +689,8 @@ function BuyerActions({
         ))}
       {status === "sold" && (
         <Alert tone="info">
-          This item has been sold. Every buyer action except reporting is disabled.
+          This item has been sold. Every buyer action except reporting is
+          disabled.
         </Alert>
       )}
 

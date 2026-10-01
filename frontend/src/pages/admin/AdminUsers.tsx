@@ -50,9 +50,7 @@ function MemberList({
         if (controller.signal.aborted) return;
         setRows([]);
         onProblem(
-          error instanceof ApiError
-            ? error.message
-            : "Could not load members.",
+          error instanceof ApiError ? error.message : "Could not load members.",
         );
       });
     return () => controller.abort();

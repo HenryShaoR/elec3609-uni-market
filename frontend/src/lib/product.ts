@@ -32,3 +32,7 @@ export function formatMoney(value: string | number, withCents = false) {
 }
 
 export { formatDate, formatDateTime } from "./date";
+
+export function removalLabel(removedBy: string) {
+  return removedBy === "seller" ? "Deleted by seller" : "Taken down";
+}
