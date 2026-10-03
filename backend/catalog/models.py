@@ -141,35 +141,43 @@ class Product(models.Model):
 
         with transaction.atomic():
             product = Product.all_objects.select_for_update().get(pk=self.pk)
+
+            # If the product is already deleted, we don't need to do anything.
             if product.is_deleted:
                 return self.TakeDown.UNCHANGED
 
+            # If the product is sold, we mark it as high risk and notify buyers.
             if product.status == self.Status.SOLD:
                 if product.high_risk_at is not None:
                     return self.TakeDown.UNCHANGED
                 product.high_risk_at = timezone.now()
                 product.save(update_fields=['high_risk_at', 'updated_at'])
+
+                # Set to high risk
                 self.high_risk_at = product.high_risk_at
                 bought = Order.objects.filter(
                     product=product,
                     status__in=[Order.Status.PAID, Order.Status.COMPLETED],
                 )
+
+                # Notify buyers of the high risk listing
                 for order in bought:
                     Notification.objects.create(
                         user_id=order.buyer_id,
                         kind=Notification.Kind.HIGH_RISK_LISTING,
-                        title=f'Important notice about {product.title}',
+                        title=f'Important notice about {product.title}'[:140],
                         body=(
                             f'Administrators have marked a listing you bought '
                             f'("{product.title}", Order {order.number}) as high risk. '
                             'If anything about this order worries you, report the '
                             'listing and we will review it alongside your order.'
-                        ),
+                        )[:300],
                         product=product,
                     )
                     send_badge_update(order.buyer_id)
                 return self.TakeDown.HIGH_RISK
 
+            # Otherwise, find pending users and notify them
             held = list(
                 Order.objects.select_for_update().filter(
                     product=product, status=Order.Status.PENDING
