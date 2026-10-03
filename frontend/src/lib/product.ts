@@ -11,8 +11,10 @@ export const STATUS_LABELS: Record<string, string> = {
   sold: "Sold",
 };
 
-export const STATUS_BADGE =
-  "inline-block min-w-[4.75rem] rounded-md border px-2 py-0.5 text-center text-xs font-semibold";
+export const BADGE_BASE =
+  "inline-block rounded-md border px-2 py-0.5 text-center text-xs font-semibold";
+
+export const STATUS_BADGE = `${BADGE_BASE} min-w-[4.75rem]`;
 
 export const STATUS_STYLES: Record<string, string> = {
   available: "border-brand bg-brand-tint text-brand-dark",
@@ -25,7 +27,12 @@ export function formatMoney(value: string | number, withCents = false) {
     style: "currency",
     currency: "AUD",
     minimumFractionDigits: withCents ? 2 : 0,
+    maximumFractionDigits: withCents ? 2 : 0,
   }).format(Number(value));
 }
 
 export { formatDate, formatDateTime } from "./date";
+
+export function removalLabel(removedBy: string) {
+  return removedBy === "seller" ? "Deleted by seller" : "Taken down";
+}

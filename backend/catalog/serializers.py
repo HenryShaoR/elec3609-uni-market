@@ -108,7 +108,8 @@ class ProductSerializer(serializers.ModelSerializer):
             'id', 'title', 'description', 'price', 'condition', 'status',
             'category', 'category_id', 'tags', 'tag_ids', 'images',
             'allows_pickup', 'allows_delivery', 'delivery_fee',
-            'seller', 'is_mine', 'is_saved', 'my_order', 'created_at', 'updated_at',
+            'seller', 'is_mine', 'is_saved', 'my_order',
+            'created_at', 'updated_at',
         ]
         read_only_fields = ['seller', 'created_at', 'updated_at']
 

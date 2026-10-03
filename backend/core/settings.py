@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     'accounts',
     'catalog',
     'orders',
+    'moderation',
     'payments',
     'storage',
     'chat',

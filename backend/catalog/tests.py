@@ -814,3 +814,66 @@ class SoftDeleteTests(TestCase):
         note = Notification.objects.get(user=self.buyer)
         self.assertIsNotNone(note.product)
         self.assertEqual(note.product.title, 'Fading')
+
+
+class SuspendedSellerTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('barred')
+        self.shopper = make_user('passerby')
+        self.product = Product.objects.create(
+            seller=self.seller, category=category('Books'), title='Still listed',
+            description='x', price=Decimal('30.00'), condition='good',
+        )
+        self.detail = reverse('catalog:product-detail', args=[self.product.id])
+
+    def suspend(self):
+        self.seller.is_active = False
+        self.seller.save(update_fields=['is_active'])
+
+    def test_their_listings_leave_the_market(self):
+        self.suspend()
+        body = self.client.get(reverse('catalog:product-list')).json()
+
+        self.assertNotIn(self.product.id, [r['id'] for r in body['results']])
+
+    def test_their_listings_cannot_be_opened(self):
+        self.suspend()
+        self.assertEqual(self.client.get(self.detail).status_code, 404)
+
+    def test_nobody_can_reserve_from_them(self):
+        from orders.models import Order, ReservationError
+
+        self.suspend()
+        with self.assertRaises(ReservationError):
+            Order.place(self.shopper, self.product.id)
+
+    def test_the_seller_cannot_sign_in_at_all(self):
+        self.suspend()
+
+        response = self.client.post(
+            reverse('accounts:login'),
+            {'identifier': 'barred', 'password': 'Market!2026'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_a_saved_copy_drops_out_of_the_wishlist(self):
+        SavedProduct.objects.create(user=self.shopper, product=self.product)
+        self.suspend()
+        self.client.force_login(self.shopper)
+
+        self.assertEqual(self.client.get(reverse('catalog:saved-list')).json(), [])
+
+    def test_restoring_the_seller_puts_everything_back(self):
+        from orders.models import Order
+
+        self.suspend()
+        self.seller.is_active = True
+        self.seller.save(update_fields=['is_active'])
+
+        self.assertEqual(self.client.get(self.detail).status_code, 200)
+        self.assertIsNotNone(Order.place(self.shopper, self.product.id))
+
+    def test_an_active_seller_is_untouched(self):
+        body = self.client.get(reverse('catalog:product-list')).json()
+        self.assertIn(self.product.id, [r['id'] for r in body['results']])

@@ -98,6 +98,7 @@ export interface User {
   stripe_account_id: string;
   balance: string;
   can_trade: boolean;
+  is_staff: boolean;
 }
 
 export interface RegisterPayload {
@@ -268,6 +269,104 @@ export interface PublicProfile {
   rating_count: number;
   sold_count: number;
   reviews: Review[];
+}
+
+export interface ReportedProduct extends ProductSummary {
+  description: string;
+  is_deleted: boolean;
+  removed_by: string;
+  high_risk_at: string | null;
+}
+
+export interface Report {
+  id: number;
+  product: ReportedProduct | null;
+  reason: string;
+  reason_label: string;
+  detail: string;
+  status: string;
+  status_label: string;
+  resolution_note: string;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface AdminParty {
+  id: number;
+  username: string;
+  display_name: string;
+}
+
+export interface AdminReport extends Report {
+  reporter: AdminParty;
+  seller: AdminParty | null;
+  reporter_order: string | null;
+}
+
+export interface AdminMember {
+  id: number;
+  username: string;
+  display_name: string;
+  email: string;
+  is_active: boolean;
+  is_staff: boolean;
+  date_joined: string;
+  listing_count: number;
+  report_count: number;
+}
+
+export interface AdminListing {
+  id: number;
+  title: string;
+  price: string;
+  status: string;
+  category: string;
+  seller: AdminParty;
+  open_reports: number;
+  is_deleted: boolean;
+  removed_by: string;
+  high_risk_at: string | null;
+  created_at: string;
+}
+
+export interface AdminOverview {
+  members: {
+    total: number;
+    joined_this_week: number;
+    suspended: number;
+    staff: number;
+    selling: number;
+  };
+  listings: {
+    total: number;
+    available: number;
+    reserved: number;
+    sold: number;
+    removed: number;
+    deleted_by_seller: number;
+    added_this_week: number;
+    flagged: number;
+  };
+  orders: {
+    total: number;
+    pending: number;
+    paid: number;
+    cancelled: number;
+    expired: number;
+    settled_value: string | number;
+  };
+  reports: {
+    open: number;
+    upheld: number;
+    dismissed: number;
+    total: number;
+  };
+  activity: {
+    date: string;
+    joined: number;
+    listed: number;
+    ordered: number;
+  }[];
 }
 
 export interface Page<T> {
@@ -515,6 +614,64 @@ export const api = {
     request<Order>(`/api/orders/${number}/cancel/`, { method: "POST" }),
 
   openOrderCount: () => request<OrderCounts>("/api/orders/open-count/"),
+
+  reports: (signal?: AbortSignal) =>
+    request<Report[]>("/api/reports/", { signal }),
+
+  adminOverview: (signal?: AbortSignal) =>
+    request<AdminOverview>("/api/admin/overview/", { signal }),
+
+  adminReports: (state: string, signal?: AbortSignal) =>
+    request<AdminReport[]>(
+      `/api/admin/reports/${state ? `?status=${state}` : ""}`,
+      { signal },
+    ),
+
+  resolveReport: (
+    id: number,
+    body: {
+      status: string;
+      note?: string;
+      take_down?: boolean;
+      suspend_seller?: boolean;
+    },
+  ) =>
+    request<AdminReport>(`/api/admin/reports/${id}/resolve/`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  adminMembers: (query: string, signal?: AbortSignal) =>
+    request<AdminMember[]>(`/api/admin/users/${query}`, { signal }),
+
+  suspendMember: (id: number) =>
+    request<AdminMember>(`/api/admin/users/${id}/suspend/`, { method: "POST" }),
+
+  restoreMember: (id: number) =>
+    request<AdminMember>(`/api/admin/users/${id}/restore/`, { method: "POST" }),
+
+  adminListings: (query: string, signal?: AbortSignal) =>
+    request<AdminListing[]>(`/api/admin/listings/${query}`, { signal }),
+
+  takeDownListing: (id: number) =>
+    request<AdminListing>(`/api/admin/listings/${id}/take-down/`, {
+      method: "POST",
+    }),
+
+  restoreListing: (id: number) =>
+    request<AdminListing>(`/api/admin/listings/${id}/restore/`, {
+      method: "POST",
+    }),
+
+  reportProduct: (body: {
+    product_id: number;
+    reason: string;
+    detail?: string;
+  }) =>
+    request<Report>("/api/reports/", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   categories: () => request<Category[]>("/api/products/categories/"),
 

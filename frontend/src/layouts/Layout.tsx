@@ -9,6 +9,7 @@ import {
   MoreVertical,
   Plus,
   ReceiptText,
+  ShieldCheck,
   UserCircle,
 } from "lucide-react";
 import { BadgeProvider } from "../components/BadgeProvider.tsx";
@@ -110,6 +111,19 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
 
       {open && (
         <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]">
+          {user.is_staff && (
+            <>
+              <Link
+                to="/admin"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper cursor-pointer hover:text-flag"
+              >
+                <ShieldCheck className="size-4" />
+                <span>Administration</span>
+              </Link>
+              <div className="my-1 border-t border-line" />
+            </>
+          )}
           <Link
             to="/messages"
             onClick={() => setOpen(false)}

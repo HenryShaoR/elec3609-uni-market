@@ -262,6 +262,14 @@ export function Profile() {
               <Row label="Member for">{memberFor(profile.date_joined)}</Row>
               <Row label="Items sold">{profile.sold_count}</Row>
               <Row label="Can trade">{me.can_trade ? "Yes" : "Suspended"}</Row>
+              <Row label="Reports you sent">
+                <Link
+                  to="/reports"
+                  className="font-medium text-brand-dark underline underline-offset-4 transition-opacity duration-200 hover:opacity-70"
+                >
+                  View
+                </Link>
+              </Row>
             </dl>
           </>
         )}

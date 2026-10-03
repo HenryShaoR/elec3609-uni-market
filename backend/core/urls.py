@@ -28,6 +28,7 @@ urlpatterns = [
     path('api/payments/', include('payments.urls')),
     path('api/storage/', include('storage.urls')),
     path('api/messages/', include('chat.urls')),
+    path('api/', include('moderation.urls')),
 ]
 
 if settings.DEBUG:

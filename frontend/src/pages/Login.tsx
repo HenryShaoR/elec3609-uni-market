@@ -33,11 +33,11 @@ export function Login() {
     setSubmitting(true);
 
     try {
-      await api.login({
+      const { user } = await api.login({
         identifier: identifier.trim(),
         password,
       });
-      navigate(next ?? "/products", {
+      navigate(next ?? (user.is_staff ? "/admin" : "/products"), {
         replace: true,
       });
     } catch (error) {
