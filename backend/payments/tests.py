@@ -1,13 +1,17 @@
 from decimal import Decimal
+import hashlib
+import hmac
+import json
+import time
 from unittest.mock import patch
 import stripe
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from accounts.models import User
+from accounts.models import Notification, User
 from catalog.models import Category, Product
 from orders.models import Order
 
@@ -161,10 +165,59 @@ class StripeWebhookTests(TestCase):
             pass
             
         event = MockEvent()
+        event.id = 'evt_test_123'
         event.type = event_type
         event.data = MockData()
             
         return event
+
+    @override_settings(STRIPE_WEBHOOK_SECRET='whsec_test_checkout')
+    def test_signed_checkout_updates_order_once_and_detail_returns_paid(self):
+        payload = json.dumps({
+            'id': 'evt_checkout_paid',
+            'object': 'event',
+            'type': 'checkout.session.completed',
+            'data': {'object': {
+                'id': 'cs_test_paid',
+                'object': 'checkout.session',
+                'payment_status': 'paid',
+                'payment_intent': 'pi_test_paid',
+                'metadata': {'order_number': self.order.number},
+            }},
+        })
+        timestamp = int(time.time())
+        signature = hmac.new(
+            b'whsec_test_checkout', f'{timestamp}.{payload}'.encode(), hashlib.sha256
+        ).hexdigest()
+        for _ in range(2):
+            response = self.client.post(
+                self.url, data=payload, content_type='application/json',
+                HTTP_STRIPE_SIGNATURE=f't={timestamp},v1={signature}',
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.product.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PAID)
+        self.assertEqual(self.product.status, Product.Status.SOLD)
+        self.assertEqual(Notification.objects.filter(
+            user=self.seller, kind=Notification.Kind.ORDER_PAID
+        ).count(), 1)
+        self.client.force_authenticate(user=self.buyer)
+        response = self.client.get(reverse('orders:order-detail', args=[self.order.number]))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['status'], 'paid')
+
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_retry_after_completion_does_not_refund(self, mock_construct, mock_refund):
+        mock_construct.return_value = self.make_event('checkout.session.completed')
+        self.assertEqual(self.client.post(self.url, {}, format='json').status_code, 200)
+        self.order.refresh_from_db()
+        self.order.complete(self.buyer)
+        self.assertEqual(self.client.post(self.url, {}, format='json').status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+        mock_refund.assert_not_called()
 
     @patch('stripe.Webhook.construct_event')
     def test_webhook_invalid_payload(self, mock_construct):
@@ -180,9 +233,23 @@ class StripeWebhookTests(TestCase):
 
     @patch('stripe.Webhook.construct_event')
     def test_webhook_unhandled_event(self, mock_construct):
-        mock_construct.return_value = self.make_event('payment_intent.created')
+        mock_construct.return_value = self.make_event('payment_intent.succeeded')
         response = self.client.post(self.url, data={}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING)
+
+    @patch('orders.models.send_badge_update', side_effect=RuntimeError('Redis unavailable'))
+    @patch('stripe.Webhook.construct_event')
+    def test_badge_failure_does_not_undo_payment(self, mock_construct, mock_badge):
+        mock_construct.return_value = self.make_event('checkout.session.completed')
+        with self.assertLogs(level='ERROR'):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.url, data={}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PAID)
+        mock_badge.assert_called_once_with(self.buyer.id, self.seller.id)
 
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
@@ -199,18 +266,24 @@ class StripeWebhookTests(TestCase):
     @patch('stripe.Webhook.construct_event')
     def test_webhook_missing_order_number(self, mock_construct, mock_refund):
         mock_construct.return_value = self.make_event('checkout.session.completed', order_number=None)
-        response = self.client.post(self.url, data={}, format='json')
+        with self.assertLogs('payments.views', level='ERROR') as logs:
+            response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('missing order_number', logs.output[0])
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING)
         mock_refund.assert_not_called()
 
     @patch('stripe.Refund.create')
     @patch('stripe.Webhook.construct_event')
     def test_webhook_order_does_not_exist(self, mock_construct, mock_refund):
         mock_construct.return_value = self.make_event('checkout.session.completed', order_number='UM-INVALID')
-        response = self.client.post(self.url, data={}, format='json')
+        with self.assertLogs('payments.views', level='ERROR') as logs:
+            response = self.client.post(self.url, data={}, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('order not found', logs.output[0])
         mock_refund.assert_called_once_with(payment_intent='pi_test_123')
 
     @patch('stripe.Refund.create')

@@ -243,7 +243,9 @@ class Order(models.Model):
                 body=f'Order {self.number} is settled. Arrange handover with the buyer.',
                 product=product,
             )
-            send_badge_update(self.buyer_id, self.seller_id)
+            transaction.on_commit(
+                lambda: send_badge_update(self.buyer_id, self.seller_id), robust=True
+            )
         return self
 
     def cancel(self, by):
