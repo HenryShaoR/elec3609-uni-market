@@ -19,6 +19,10 @@ class ReportedProductSerializer(ProductListSerializer):
 
 class ReportSerializer(serializers.ModelSerializer):
     product = ReportedProductSerializer(read_only=True)
+    order_number = serializers.CharField(source='order.number', read_only=True, default=None)
+    order_status = serializers.CharField(source='order.status', read_only=True, default=None)
+    order_completion_due_at = serializers.DateTimeField(source='order.completion_due_at', read_only=True, default=None)
+    order_completion_seconds_remaining = serializers.IntegerField(source='order.completion_seconds_remaining', read_only=True, default=None)
     reason_label = serializers.CharField(source='get_reason_display', read_only=True)
     status_label = serializers.CharField(source='get_status_display', read_only=True)
 
@@ -27,12 +31,14 @@ class ReportSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'product', 'reason', 'reason_label', 'detail',
             'status', 'status_label', 'resolution_note',
-            'created_at', 'resolved_at',
+            'created_at', 'resolved_at', 'order_number', 'order_status',
+            'order_completion_due_at', 'order_completion_seconds_remaining',
         ]
 
 
 class ReportCreateSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
+    order_number = serializers.CharField(required=False, allow_null=True)
     reason = serializers.ChoiceField(choices=Report.Reason.choices)
     detail = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
@@ -59,17 +65,7 @@ class AdminReportSerializer(ReportSerializer):
         fields = ReportSerializer.Meta.fields + ['reporter', 'seller', 'reporter_order']
 
     def get_reporter_order(self, report):
-        if hasattr(report, 'reporter_order'):
-            return report.reporter_order
-        return (
-            Order.objects.filter(
-                product_id=report.product_id,
-                buyer_id=report.reporter_id,
-                status__in=[Order.Status.PAID, Order.Status.COMPLETED],
-            )
-            .values_list('number', flat=True)
-            .first()
-        )
+        return report.order.number if report.order_id else None
 
     def get_seller(self, report):
         seller = report.product.seller if report.product else None

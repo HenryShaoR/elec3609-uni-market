@@ -36,42 +36,36 @@ class OrderQuerySet(models.QuerySet):
 
     def release_expired(self):
         now = timezone.now()
-        stale = list(
-            self.filter(status=Order.Status.PENDING, expires_at__lte=now)
-            .select_related('product')
-        )
-        if not stale:
-            return 0
-
-        with transaction.atomic():
-            Order.objects.filter(
-                pk__in=[order.pk for order in stale], status=Order.Status.PENDING
-            ).update(status=Order.Status.EXPIRED, closed_at=now)
-            Product.objects.filter(
-                pk__in=[order.product_id for order in stale],
-                status=Product.Status.RESERVED,
-            ).update(status=Product.Status.AVAILABLE, updated_at=now)
-            Notification.objects.bulk_create([
-                Notification(
-                    user_id=user_id,
-                    kind=Notification.Kind.ORDER_EXPIRED,
-                    title=f'Reservation {order.number} expired',
-                    body=f'{order.product.title} is back on the market.',
-                    product_id=order.product_id,
-                )
-                for order in stale
-                for user_id in (order.buyer_id, order.seller_id)
-            ])
-            for order in stale:
-                send_badge_update(order.buyer_id, order.seller_id)
-                
-        return len(stale)
+        ids = list(self.filter(status=Order.Status.PENDING, expires_at__lte=now).order_by('product_id', 'pk').values_list('pk', flat=True))
+        count = 0
+        for pk in ids:
+            with transaction.atomic():
+                candidate = Order.objects.get(pk=pk)
+                order = candidate._lock()
+                if order.status != Order.Status.PENDING or order.expires_at > now:
+                    continue
+                order.status = Order.Status.EXPIRED
+                order.closed_at = now
+                order.save(update_fields=['status', 'closed_at'])
+                Product.all_objects.filter(pk=order.product_id, status=Product.Status.RESERVED).update(status=Product.Status.AVAILABLE, updated_at=now)
+                Notification.objects.bulk_create([
+                    Notification(
+                        user_id=user_id, kind=Notification.Kind.ORDER_EXPIRED,
+                        title=f'Reservation {order.number} expired',
+                        body=f'{order.product.title} is back on the market.',
+                        product_id=order.product_id,
+                    ) for user_id in (order.buyer_id, order.seller_id)
+                ])
+                transaction.on_commit(lambda order=order: send_badge_update(order.buyer_id, order.seller_id), robust=True)
+                count += 1
+        return count
 
 
 class Order(models.Model):
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pending payment'
         PAID = 'paid', 'Paid'
+        UNDER_REVIEW = 'under_review', 'Under review'
         COMPLETED = 'completed', 'Completed'
         CANCELLED = 'cancelled', 'Cancelled'
         EXPIRED = 'expired', 'Expired'
@@ -87,7 +81,7 @@ class Order(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='sales'
     )
     status = models.CharField(
-        max_length=10, choices=Status.choices, default=Status.PENDING
+        max_length=12, choices=Status.choices, default=Status.PENDING
     )
     price = models.DecimalField(max_digits=9, decimal_places=2)
     delivery_fee = models.DecimalField(
@@ -98,6 +92,11 @@ class Order(models.Model):
     expires_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True, blank=True)
 
+    paid_at = models.DateTimeField(null=True, blank=True, editable=False)
+    completion_due_at = models.DateTimeField(null=True, blank=True, editable=False)
+    completion_remaining = models.DurationField(null=True, blank=True, editable=False)
+    completion_paused_at = models.DateTimeField(null=True, blank=True, editable=False)
+
     objects = OrderQuerySet.as_manager()
 
     class Meta:
@@ -106,6 +105,7 @@ class Order(models.Model):
             models.Index(fields=['buyer', '-created_at']),
             models.Index(fields=['seller', '-created_at']),
             models.Index(fields=['status', 'expires_at']),
+            models.Index(fields=['status', 'completion_due_at'], name='order_completion_due_idx'),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -150,6 +150,14 @@ class Order(models.Model):
     @classmethod
     def place(cls, buyer, product_id, is_delivery=None):
         with transaction.atomic():
+            # Lock reservation/expiry products before the buyer quota row too:
+            # a seller may also be buying while their sale is being settled.
+            stale_products = cls.objects.filter(
+                models.Q(buyer=buyer) | models.Q(product_id=product_id),
+                status=cls.Status.PENDING, expires_at__lte=timezone.now(),
+            ).values_list('product_id', flat=True)
+            product_ids = set(stale_products) | {product_id}
+            list(Product.all_objects.select_for_update().filter(pk__in=product_ids).order_by('pk'))
             get_user_model().objects.select_for_update().get(pk=buyer.id)
             cls.objects.filter(
                 models.Q(buyer=buyer) | models.Q(product_id=product_id)
@@ -165,7 +173,7 @@ class Order(models.Model):
                 )
 
             product = (
-                Product.objects.select_for_update()
+                Product.objects.select_for_update(of=('self',))
                 .filter(pk=product_id)
                 .select_related('seller')
                 .first()
@@ -219,40 +227,92 @@ class Order(models.Model):
             )
         return order
 
-    def mark_paid(self):
-        if not self.is_open:
-            raise ReservationError('This order is already closed.')
-        if self.seconds_remaining == 0:
-            raise ReservationError('This reservation has expired.')
+    def _lock(self):
+        # All payment, ticket and completion paths lock product -> order -> user.
+        # The product lock also serializes ticket insertion before it has a row.
+        Product.all_objects.select_for_update().get(pk=self.product_id)
+        return Order.objects.select_for_update().get(pk=self.pk)
 
-        with transaction.atomic():
+    @property
+    def completion_seconds_remaining(self):
+        if self.status not in (self.Status.PAID, self.Status.UNDER_REVIEW):
+            return None
+        if self.completion_paused_at and self.completion_remaining is not None:
+            return max(0, int(self.completion_remaining.total_seconds()))
+        if self.completion_due_at:
+            return max(0, int((self.completion_due_at - timezone.now()).total_seconds()))
+        return None
+
+    def sync_completion_timer(self, now=None):
+        """Called with product and order locked, after a ticket mutation/payment."""
+        from moderation.models import Report
+
+        if self.status not in (self.Status.PAID, self.Status.UNDER_REVIEW):
+            return
+        now = now or timezone.now()
+        unresolved = Report.objects.filter(order_id=self.pk, status__in=Report.OPEN_STATUSES).exists()
+        if unresolved:
+            if self.completion_paused_at is None:
+                self.completion_remaining = (
+                    max(timedelta(0), self.completion_due_at - now)
+                    if self.completion_due_at else self.completion_remaining
+                )
+                self.completion_paused_at = now
+                self.completion_due_at = None
+            self.status = self.Status.UNDER_REVIEW
+        else:
+            if self.completion_paused_at is not None:
+                self.completion_due_at = (
+                    now + self.completion_remaining
+                    if self.completion_remaining is not None else None
+                )
+                self.completion_paused_at = None
+                self.completion_remaining = None
             self.status = self.Status.PAID
-            self.closed_at = timezone.now()
-            self.save(update_fields=['status', 'closed_at'])
+        self.save(update_fields=['status', 'completion_due_at', 'completion_remaining', 'completion_paused_at'])
 
-            product = Product.all_objects.select_for_update().get(pk=self.product_id)
+    def mark_paid(self):
+        with transaction.atomic():
+            locked = self._lock()
+            if locked.status in (self.Status.PAID, self.Status.UNDER_REVIEW, self.Status.COMPLETED):
+                self.refresh_from_db()
+                return self
+            now = timezone.now()
+            if not locked.is_open:
+                raise ReservationError('This order is already closed.')
+            if locked.expires_at <= now:
+                raise ReservationError('This reservation has expired.')
+            product = Product.all_objects.get(pk=locked.product_id)
             if product.is_deleted:
                 raise ReservationError('This listing has been removed.')
+            locked.status = self.Status.PAID
+            locked.closed_at = locked.paid_at = now
+            locked.completion_due_at = now + timedelta(hours=168)
+            locked.save(update_fields=['status', 'closed_at', 'paid_at', 'completion_due_at'])
+            locked.sync_completion_timer(now)
             product.status = Product.Status.SOLD
             product.save(update_fields=['status', 'updated_at'])
-
             Notification.objects.create(
-                user_id=self.seller_id,
+                user_id=locked.seller_id,
                 kind=Notification.Kind.ORDER_PAID,
                 title=f'{product.title} was paid for',
-                body=f'Order {self.number} is settled. Arrange handover with the buyer.',
+                body=f'Order {locked.number} is settled. Arrange handover with the buyer.',
                 product=product,
             )
             transaction.on_commit(
-                lambda: send_badge_update(self.buyer_id, self.seller_id), robust=True
+                lambda: send_badge_update(locked.buyer_id, locked.seller_id), robust=True
             )
+            self.refresh_from_db()
         return self
 
     def cancel(self, by):
-        if not self.is_open:
-            raise ReservationError('This order is already closed.')
-
         with transaction.atomic():
+            self._lock()
+            self.refresh_from_db()
+            if not self.is_open:
+                raise ReservationError('This order is already closed.')
+            if by.id not in (self.buyer_id, self.seller_id):
+                raise ReservationError('Only the buyer or seller can cancel the order.')
             self.status = self.Status.CANCELLED
             self.closed_at = timezone.now()
             self.save(update_fields=['status', 'closed_at'])
@@ -273,38 +333,49 @@ class Order(models.Model):
             send_badge_update(self.buyer_id, self.seller_id)
         return self
 
-    def complete(self, user):
-        if self.status != self.Status.PAID:
-            raise ReservationError('This order is not paid yet.')
-        if self.buyer_id != user.id:
-            raise ReservationError('Only the buyer can complete the order.')
-
+    def complete(self, user=None, *, automatic=False):
+        """Exactly-once settlement shared by buyer confirmation and the worker."""
+        from moderation.models import Report
         from payments.models import Transaction
 
         with transaction.atomic():
-            Order.objects.select_for_update().get(pk=self.pk)
-            seller = get_user_model().objects.select_for_update().get(pk=self.seller_id)
-            
-            self.status = self.Status.COMPLETED
-            self.closed_at = timezone.now()
-            self.save(update_fields=['status', 'closed_at'])
-
-            seller.balance += self.total
+            locked = self._lock()
+            if not automatic and (user is None or locked.buyer_id != user.id):
+                raise ReservationError('Only the buyer can complete the order.')
+            if locked.status == self.Status.COMPLETED:
+                self.refresh_from_db()
+                return False if automatic else self
+            if locked.status not in (self.Status.PAID, self.Status.UNDER_REVIEW):
+                if automatic:
+                    return False
+                raise ReservationError('This order is not paid yet.')
+            if Report.objects.filter(order_id=locked.pk, status__in=Report.OPEN_STATUSES).exists():
+                if automatic:
+                    return False
+                raise ReservationError('This order is under review while tickets remain unresolved.')
+            now = timezone.now()
+            if automatic and (
+                locked.status != self.Status.PAID or locked.paid_at is None
+                or locked.completion_paused_at is not None
+                or locked.completion_due_at is None or locked.completion_due_at > now
+            ):
+                return False
+            seller = get_user_model().objects.select_for_update().get(pk=locked.seller_id)
+            locked.status = self.Status.COMPLETED
+            locked.closed_at = now
+            locked.save(update_fields=['status', 'closed_at'])
+            seller.balance += locked.total
             seller.save(update_fields=['balance'])
-
             Transaction.objects.create(
-                user=seller,
-                amount=self.total,
+                user=seller, order=locked, amount=locked.total,
                 type=Transaction.TransactionType.EARNING,
-                description=f'Sale of {self.product.title}'
+                description=f'Sale of {locked.product.title}',
             )
-            
             Notification.objects.create(
-                user_id=seller.id,
-                kind=Notification.Kind.ORDER_PLACED,
+                user_id=seller.id, kind=Notification.Kind.ORDER_PLACED,
                 title='Order completed',
-                body=f'Order {self.number} has been completed. {self.total} has been added to your balance.',
-                product=self.product,
+                body=f'Order {locked.number} has been completed. {locked.total} has been added to your balance.',
+                product_id=locked.product_id,
             )
-            
-        return self
+            self.refresh_from_db()
+        return True if automatic else self

@@ -179,7 +179,12 @@ function ReportQueue({
                     </span>
                     {report.reporter_order && (
                       <span className="w-fit rounded-md bg-warn-tint px-1.5 py-0.5 text-[11px] font-medium text-warn">
-                        Reporter bought this · Order {report.reporter_order}
+                        Order {report.reporter_order} ·{" "}
+                        {report.order_status === "under_review"
+                          ? "Completion paused"
+                          : report.order_status}
+                        {report.order_completion_due_at &&
+                          ` · Completion due ${new Date(report.order_completion_due_at).toLocaleString()}`}
                       </span>
                     )}
                   </div>

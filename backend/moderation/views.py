@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -27,14 +27,6 @@ from .serializers import (
     ResolveReportSerializer,
 )
 
-
-
-def bought_by_reporter():
-    return Order.objects.filter(
-        product=OuterRef('product'),
-        buyer=OuterRef('reporter'),
-        status__in=[Order.Status.PAID, Order.Status.COMPLETED],
-    ).values('number')[:1]
 
 
 def batch_suffix(product, outcome, ticket):
@@ -102,7 +94,7 @@ class ReportViewSet(
     def get_queryset(self):
         return (
             Report.objects.filter(reporter=self.request.user)
-            .select_related('product', 'product__category', 'product__seller')
+            .select_related('order', 'product', 'product__category', 'product__seller')
             .prefetch_related('product__images')
         )
 
@@ -127,15 +119,22 @@ class ReportViewSet(
                     {'detail': 'You cannot report your own listing.'},
                     status=status.HTTP_409_CONFLICT,
                 )
-            if Report.objects.filter(
-                reporter=request.user, product=product, status__in=Report.OPEN_STATUSES
+            orders = Order.objects.filter(product=product, buyer=request.user)
+            if 'order_number' in data:
+                order = orders.filter(number=data['order_number']).first() if data['order_number'] else None
+                if data['order_number'] and order is None:
+                    return Response({'detail': 'That is not your order for this listing.'}, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                # Preserve the UI's buyer association, including pre-payment tickets.
+                order = orders.filter(status__in=[Order.Status.PENDING, Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED]).first()
+            if order is None and Report.objects.filter(
+                reporter=request.user, product=product, order__isnull=True,
+                status__in=Report.OPEN_STATUSES,
             ).exists():
-                return Response(
-                    {'detail': 'You have already reported this listing.'},
-                    status=status.HTTP_409_CONFLICT,
-                )
+                return Response({'detail': 'You have already reported this listing.'}, status=status.HTTP_409_CONFLICT)
 
             report = Report.objects.create(
+                order=order,
                 reporter=request.user,
                 product=product,
                 reason=data['reason'],
@@ -154,10 +153,9 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         reports = (
             Report.objects.select_related(
-                'reporter', 'product', 'product__category', 'product__seller'
+                'reporter', 'order', 'product', 'product__category', 'product__seller'
             )
             .prefetch_related('product__images')
-            .annotate(reporter_order=Subquery(bought_by_reporter()))
         )
         state = self.request.query_params.get('status', '').strip()
         if state in ('open', 'unresolved'):
@@ -190,10 +188,11 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             product_id = target['product_id']
             if product_id:
                 Product.all_objects.select_for_update().filter(pk=product_id).first()
+                list(Order.objects.select_for_update().filter(product_id=product_id).order_by('pk'))
 
             # Lock the target report row
             report = (
-                Report.objects.select_for_update()
+                Report.objects.select_for_update(of=('self',))
                 .select_related('reporter', 'product', 'product__seller')
                 .filter(pk=pk)
                 .first()
@@ -356,10 +355,10 @@ class AdminOverviewView(APIView):
         orders = Order.objects.aggregate(
             total=Count('id'),
             pending=Count('id', filter=Q(status=Order.Status.PENDING)),
-            paid=Count('id', filter=Q(status=Order.Status.PAID)),
+            paid=Count('id', filter=Q(status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW])),
             cancelled=Count('id', filter=Q(status=Order.Status.CANCELLED)),
             expired=Count('id', filter=Q(status=Order.Status.EXPIRED)),
-            settled_value=Sum('price', filter=Q(status=Order.Status.PAID)),
+            settled_value=Sum('price', filter=Q(status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW])),
         )
         orders['settled_value'] = orders['settled_value'] or 0
 
@@ -539,6 +538,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
+            list(Order.objects.select_for_update().filter(product=product).order_by('pk'))
             outcome = product.take_down()
             if outcome == Product.TakeDown.UNCHANGED:
                 return Response(

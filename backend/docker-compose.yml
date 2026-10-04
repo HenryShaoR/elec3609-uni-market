@@ -22,6 +22,22 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  order-completion:
+    build:
+      context: ./
+    command: >
+      sh -c "while true; do python manage.py complete_orders; sleep 60; done"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+      db:
+        condition: service_healthy
+
   db:
     image: postgres:16
     environment:

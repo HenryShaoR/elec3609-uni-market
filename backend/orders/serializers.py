@@ -12,6 +12,7 @@ class OrderSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source='get_status_display', read_only=True)
     total = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     seconds_remaining = serializers.IntegerField(read_only=True)
+    completion_seconds_remaining = serializers.IntegerField(read_only=True, allow_null=True)
     role = serializers.SerializerMethodField()
 
     class Meta:
@@ -20,6 +21,8 @@ class OrderSerializer(serializers.ModelSerializer):
             'id', 'number', 'status', 'status_label', 'product', 'buyer', 'seller',
             'price', 'delivery_fee', 'total', 'created_at', 'expires_at', 'closed_at',
             'seconds_remaining', 'role', 'shipping_address',
+            'paid_at', 'completion_due_at', 'completion_remaining',
+            'completion_paused_at', 'completion_seconds_remaining',
         ]
 
     def get_role(self, order):

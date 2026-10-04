@@ -157,7 +157,7 @@ class Product(models.Model):
                 self.high_risk_at = product.high_risk_at
                 bought = Order.objects.filter(
                     product=product,
-                    status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                    status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED],
                 )
 
                 # Notify buyers of the high risk listing
