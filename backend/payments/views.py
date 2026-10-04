@@ -1,5 +1,7 @@
+import logging
 import stripe
 from django.conf import settings
+from django.db import transaction
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
@@ -12,6 +14,7 @@ from decimal import Decimal
 from orders.models import Order, ReservationError
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
+logger = logging.getLogger(__name__)
 
 class CreateCheckoutSessionView(APIView):
     permission_classes = [IsAuthenticated]
@@ -94,6 +97,7 @@ class StripeWebhookView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @transaction.atomic
     def post(self, request):
         payload = request.body
         sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
@@ -113,10 +117,13 @@ class StripeWebhookView(APIView):
             session_dict = session.to_dict()
             order_number = session_dict.get('metadata', {}).get('order_number')
             payment_intent_id = session_dict.get('payment_intent')
+            if not order_number:
+                logger.error('Checkout webhook missing order_number: event=%s session=%s',
+                             event.id, session.id)
             
             if order_number:
                 try:
-                    order = Order.objects.get(number=order_number)
+                    order = Order.objects.select_for_update().get(number=order_number)
                     if order.status == 'pending':
                         try:
                             # Save shipping address if present
@@ -133,10 +140,12 @@ class StripeWebhookView(APIView):
                             # Refund the payment intent associated with the session
                             if payment_intent_id:
                                 stripe.Refund.create(payment_intent=payment_intent_id)
-                    elif order.status != 'paid':
+                    elif order.status not in (Order.Status.PAID, Order.Status.COMPLETED):
                         if payment_intent_id:
                             stripe.Refund.create(payment_intent=payment_intent_id)
                 except Order.DoesNotExist:
+                    logger.error('Checkout webhook order not found: event=%s order=%s',
+                                 event.id, order_number)
                     if payment_intent_id:
                         stripe.Refund.create(payment_intent=payment_intent_id)
 
