@@ -1,29 +1,95 @@
+import { lazy, type ComponentType } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { ForgotPassword } from "./pages/ForgotPassword";
 import { Landing } from "./pages/Landing";
-import { Login } from "./pages/Login";
-import { Browse } from "./pages/Browse";
-import { ProductDetail } from "./pages/ProductDetail";
-import { Register } from "./pages/Register";
-import { Saved } from "./pages/Saved";
-import { Notifications } from "./pages/Notifications";
-import { Profile } from "./pages/Profile";
-import { Balance } from "./pages/Balance";
-import { Reports } from "./pages/Reports";
-import { UserProfile } from "./pages/UserProfile";
-import { EditListing } from "./pages/EditListing";
-import { Orders } from "./pages/Orders";
-import { OrderDetail } from "./pages/OrderDetail";
-import { ResetPassword } from "./pages/ResetPassword";
-import { Messages } from "./pages/Messages";
 import { AdminLayout } from "./layouts/AdminLayout";
-import { Overview } from "./pages/admin/Overview";
-import { AdminReports } from "./pages/admin/AdminReports";
-import { AdminUsers } from "./pages/admin/AdminUsers";
-import { AdminListings } from "./pages/admin/AdminListings";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { Layout } from "./layouts/Layout.tsx";
 import { ToastProvider } from "./contexts/ToastContext";
+
+function page<T>(load: () => Promise<T>, pick: (module: T) => ComponentType) {
+  return lazy(() => load().then((module) => ({ default: pick(module) })));
+}
+
+const Register = page(
+  () => import("./pages/Register"),
+  (m) => m.Register,
+);
+const Login = page(
+  () => import("./pages/Login"),
+  (m) => m.Login,
+);
+const ForgotPassword = page(
+  () => import("./pages/ForgotPassword"),
+  (m) => m.ForgotPassword,
+);
+const ResetPassword = page(
+  () => import("./pages/ResetPassword"),
+  (m) => m.ResetPassword,
+);
+const Browse = page(
+  () => import("./pages/Browse"),
+  (m) => m.Browse,
+);
+const EditListing = page(
+  () => import("./pages/EditListing"),
+  (m) => m.EditListing,
+);
+const ProductDetail = page(
+  () => import("./pages/ProductDetail"),
+  (m) => m.ProductDetail,
+);
+const Saved = page(
+  () => import("./pages/Saved"),
+  (m) => m.Saved,
+);
+const Notifications = page(
+  () => import("./pages/Notifications"),
+  (m) => m.Notifications,
+);
+const Profile = page(
+  () => import("./pages/Profile"),
+  (m) => m.Profile,
+);
+const Balance = page(
+  () => import("./pages/Balance"),
+  (m) => m.Balance,
+);
+const Reports = page(
+  () => import("./pages/Reports"),
+  (m) => m.Reports,
+);
+const UserProfile = page(
+  () => import("./pages/UserProfile"),
+  (m) => m.UserProfile,
+);
+const Orders = page(
+  () => import("./pages/Orders"),
+  (m) => m.Orders,
+);
+const OrderDetail = page(
+  () => import("./pages/OrderDetail"),
+  (m) => m.OrderDetail,
+);
+const Messages = page(
+  () => import("./pages/Messages"),
+  (m) => m.Messages,
+);
+const Overview = page(
+  () => import("./pages/admin/Overview"),
+  (m) => m.Overview,
+);
+const AdminReports = page(
+  () => import("./pages/admin/AdminReports"),
+  (m) => m.AdminReports,
+);
+const AdminUsers = page(
+  () => import("./pages/admin/AdminUsers"),
+  (m) => m.AdminUsers,
+);
+const AdminListings = page(
+  () => import("./pages/admin/AdminListings"),
+  (m) => m.AdminListings,
+);
 
 export default function App() {
   return (

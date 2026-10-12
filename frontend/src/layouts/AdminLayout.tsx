@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { RouteFallback } from "../components/RouteFallback";
 import {
   Link,
   NavLink,
@@ -66,7 +67,7 @@ export function AdminLayout() {
       <aside className="border-b border-line bg-surface lg:fixed lg:inset-y-0 lg:left-0 lg:z-10 lg:flex lg:w-60 lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex items-center gap-2 px-5 py-4">
           <Logo />
-          <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-brand-dark uppercase">
+          <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-brand-dark uppercase">
             Admin
           </span>
 
@@ -75,7 +76,7 @@ export function AdminLayout() {
               to="/products"
               aria-label="Marketplace"
               title="Marketplace"
-              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-ink"
+              className="grid size-10 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-ink"
             >
               <Store className="size-4.5" strokeWidth={1.8} aria-hidden />
             </Link>
@@ -84,7 +85,7 @@ export function AdminLayout() {
               onClick={signOut}
               aria-label="Sign out"
               title="Sign out"
-              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-flag"
+              className="grid size-10 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-flag"
             >
               <LogOut className="size-4.5" strokeWidth={1.8} aria-hidden />
             </button>
@@ -150,7 +151,9 @@ export function AdminLayout() {
       </aside>
 
       <div className="min-w-0 lg:pl-60">
-        <Outlet context={{ user }} />
+        <Suspense fallback={<RouteFallback />}>
+          <Outlet context={{ user }} />
+        </Suspense>
       </div>
     </div>
   );

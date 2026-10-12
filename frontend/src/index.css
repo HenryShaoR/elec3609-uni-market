@@ -3,7 +3,7 @@
 @theme {
   --color-ink: #12130f;
   --color-ink-soft: #5c5f57;
-  --color-ink-faint: #8b8e85;
+  --color-ink-faint: #6b6e66;
 
   --color-paper: #f6f6f2;
   --color-surface: #ffffff;
@@ -11,13 +11,16 @@
   --color-line-strong: #cfd1c8;
 
   --color-brand: #12b76a;
-  --color-brand-dark: #0e9457;
+  --color-brand-dark: #0b7d4a;
+  --color-brand-deep: #0b7d4a;
+  --color-brand-deeper: #09683e;
   --color-brand-tint: #e9f9f0;
 
-  --color-flag: #d92d20;
+  --color-flag: #d1281c;
   --color-flag-tint: #fdeceb;
 
   --color-warn: #f59e0b;
+  --color-warn-dark: #b45309;
   --color-warn-tint: #fffbeb;
 
   --font-sans:
@@ -25,6 +28,14 @@
     "Helvetica Neue", Arial, sans-serif;
 
   --radius-card: 20px;
+
+  --shadow-float: 0 18px 44px -24px rgb(0 0 0 / 0.45);
+  --shadow-lift: 0 18px 40px -28px rgb(0 0 0 / 0.45);
+  --shadow-press: 0 4px 12px -8px rgb(0 0 0 / 0.35);
+  --shadow-focus: 0 0 0 3px var(--color-brand-tint);
+  --shadow-focus-flag: 0 0 0 3px var(--color-flag-tint);
+  --shadow-glow: 0 6px 16px -6px color-mix(in oklab, var(--color-brand) 55%, transparent);
+  --shadow-glow-flag: 0 6px 16px -8px color-mix(in oklab, var(--color-flag) 60%, transparent);
 
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-swift: cubic-bezier(0.4, 0, 0.2, 1);
@@ -35,6 +46,26 @@
   --animate-pop: pop 0.5s var(--ease-soft) both;
   --animate-draw: draw 0.6s var(--ease-soft) 0.15s both;
   --animate-sweep: sweep 1.4s var(--ease-swift) infinite;
+  --animate-grow: grow 0.6s var(--ease-soft) both;
+  --animate-fade: fade 0.2s var(--ease-swift) both;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes rise {
@@ -128,6 +159,9 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    caret-color: var(--color-brand-dark);
+    accent-color: var(--color-brand-deep);
+    scrollbar-color: var(--color-line-strong) transparent;
   }
 
   body {
@@ -143,22 +177,29 @@
     outline-offset: 2px;
   }
 
+  ::selection {
+    background: color-mix(in oklab, var(--color-brand) 30%, transparent);
+    color: var(--color-ink);
+  }
+
   @media (prefers-color-scheme: dark) {
     :root {
       --color-ink: #f2f3ee;
       --color-ink-soft: #a6a9a0;
-      --color-ink-faint: #7d8078;
+      --color-ink-faint: #878a82;
 
       --color-paper: #0e0f0c;
       --color-surface: #171814;
       --color-line: #2a2c26;
       --color-line-strong: #3a3d35;
 
+      --color-brand-dark: #12b76a;
       --color-brand-tint: #0f2a1d;
       --color-flag: #f97066;
       --color-flag-tint: #2a1413;
 
       --color-warn: #fbbf24;
+      --color-warn-dark: #fbbf24;
       --color-warn-tint: #422006;
 
       --cat-fg: #a6a9a0;

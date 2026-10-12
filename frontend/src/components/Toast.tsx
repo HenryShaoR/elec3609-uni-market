@@ -12,7 +12,7 @@ const TONE_STYLES: Record<
   warn: {
     border: "border-warn/40",
     bg: "bg-warn-tint",
-    text: "text-warn",
+    text: "text-warn-dark",
     Icon: TriangleAlert,
   },
   error: {
@@ -24,7 +24,7 @@ const TONE_STYLES: Record<
   success: {
     border: "border-brand/40",
     bg: "bg-brand-tint",
-    text: "text-brand",
+    text: "text-brand-dark",
     Icon: CheckCircle,
   },
   info: {
@@ -71,7 +71,7 @@ export function Toast({
         role="alert"
         className={`pointer-events-auto flex w-full max-w-sm animate-rise flex-wrap items-center
           gap-x-3 gap-y-2 rounded-2xl border ${style.border} ${style.bg} px-4 py-3
-          shadow-[0_18px_40px_-20px_rgb(0_0_0/0.45)]`}
+          shadow-float`}
       >
         <span
           aria-hidden
@@ -99,7 +99,7 @@ export function Toast({
           type="button"
           onClick={onClose}
           aria-label="Dismiss"
-          className="shrink-0 rounded-lg p-1.5 text-ink-faint transition-colors duration-200
+          className="shrink-0 rounded-lg p-2.5 text-ink-faint transition-colors duration-200
             hover:bg-paper hover:text-ink"
         >
           <X className="size-4" strokeWidth={2} aria-hidden />

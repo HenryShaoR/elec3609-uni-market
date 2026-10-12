@@ -44,10 +44,10 @@ export function BackToTop({ watch, fallbackThreshold = 320 }: Props) {
       className={`group fixed top-1/2 z-20 flex h-28 w-11 -translate-y-1/2 flex-col
         items-center justify-center gap-1.5 rounded-2xl border border-line
         bg-surface text-ink-soft
-        shadow-[0_10px_34px_-18px_rgb(0_0_0/0.5)]
+        shadow-lift
         transition-[opacity,transform,border-color,color,box-shadow] duration-300 ease-soft
         hover:border-brand hover:text-brand-dark
-        hover:shadow-[0_14px_38px_-18px_rgb(18_183_106/0.5)]
+        hover:shadow-glow
         right-2 sm:right-4 lg:right-[max(1rem,calc(50vw-36rem-3.5rem))]
         ${
           shown
@@ -56,7 +56,7 @@ export function BackToTop({ watch, fallbackThreshold = 320 }: Props) {
         }`}
     >
       <ArrowUp className="size-4.5 transition-transform duration-300 ease-soft group-hover:-translate-y-0.5" />
-      <span className="text-[10px] font-medium tracking-wide uppercase">
+      <span className="text-[11px] font-medium tracking-wide uppercase">
         Top
       </span>
     </button>

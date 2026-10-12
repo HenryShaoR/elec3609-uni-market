@@ -18,7 +18,7 @@ export const STATUS_BADGE = `${BADGE_BASE} min-w-[4.75rem]`;
 
 export const STATUS_STYLES: Record<string, string> = {
   available: "border-brand bg-brand-tint text-brand-dark",
-  reserved: "border-warn bg-warn-tint text-warn",
+  reserved: "border-warn bg-warn-tint text-warn-dark",
   sold: "border-ink-faint bg-ink-faint/15 text-ink-soft",
 };
 

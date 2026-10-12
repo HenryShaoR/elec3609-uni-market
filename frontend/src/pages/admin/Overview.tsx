@@ -144,7 +144,7 @@ function Figure({
       </p>
       <p
         className={`mt-1.5 text-3xl font-semibold tabular-nums ${
-          tone === "warn" ? "text-warn" : "text-ink"
+          tone === "warn" ? "text-warn-dark" : "text-ink"
         }`}
       >
         {value}
@@ -277,19 +277,22 @@ function Activity({ days }: { days: AdminOverview["activity"] }) {
                   <span
                     key={series.key}
                     aria-hidden
-                    className={`w-full max-w-2 origin-bottom rounded-t-sm ${series.bar} transition-[height,opacity,transform] duration-300 ease-soft ${
+                    className={`w-full max-w-2 origin-bottom animate-grow rounded-t-sm ${series.bar} transition-[height,opacity,transform] duration-300 ease-soft ${
                       active === index
                         ? "scale-x-125 opacity-100"
                         : lit
                           ? "opacity-100"
                           : "opacity-25"
                     }`}
-                    style={{ height: barHeight(day[series.key], peak) }}
+                    style={{
+                      height: barHeight(day[series.key], peak),
+                      animationDelay: `${index * 30}ms`,
+                    }}
                   />
                 ))}
               </div>
               <span
-                className={`truncate text-center text-[10px] tabular-nums transition-colors duration-200 ${
+                className={`truncate text-center text-[11px] tabular-nums transition-colors duration-200 ${
                   active === index ? "font-medium text-ink" : "text-ink-faint"
                 }`}
               >
@@ -321,7 +324,7 @@ function Readout({
   return (
     <div
       aria-hidden
-      className={`pointer-events-none absolute top-0 z-10 w-max animate-pop rounded-xl bg-ink px-2.5 py-1.5 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.15s] ${side}`}
+      className={`pointer-events-none absolute top-0 z-10 w-max animate-pop rounded-xl bg-ink px-2.5 py-1.5 shadow-float [animation-duration:0.15s] ${side}`}
     >
       <p className="text-xs font-medium text-paper">{formatDate(day.date)}</p>
       <dl className="mt-1.5 flex flex-col gap-1">

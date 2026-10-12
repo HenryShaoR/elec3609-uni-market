@@ -139,7 +139,7 @@ export function Landing() {
                 className="group rounded-2xl border border-line bg-surface p-6
                   transition-[transform,border-color,box-shadow] duration-300 ease-soft
                   hover:-translate-y-1 hover:border-line-strong
-                  hover:shadow-[0_18px_40px_-28px_rgb(0_0_0/0.45)]"
+                  hover:shadow-lift"
               >
                 <div className="flex items-center justify-between">
                   <span className="grid size-10 place-items-center rounded-xl bg-brand-tint text-brand-dark transition-transform duration-300 ease-soft group-hover:scale-105">
@@ -310,7 +310,7 @@ function Card({
           <p className="mt-0.5 text-xs text-ink-soft">{meta}</p>
         </div>
         <span
-          className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
+          className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
         >
           {badge.label}
         </span>

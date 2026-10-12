@@ -161,7 +161,7 @@ function MoneyBox({
         className="w-full rounded-xl border border-line bg-surface py-2 pr-1.5 pl-4 text-sm
           tabular-nums text-ink outline-none transition-[border-color,box-shadow] duration-200
           ease-soft hover:border-line-strong focus:border-brand
-          focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"
+          focus:shadow-focus"
       />
     </span>
   );

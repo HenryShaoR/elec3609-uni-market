@@ -367,7 +367,7 @@ export function ProductDetail() {
                       value={reportDetail}
                       onChange={(event) => setReportDetail(event.target.value)}
                       placeholder="Detailed descriptions."
-                      className="resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
+                      className="resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-focus focus:outline-none"
                     />
                   </label>
                   <div className="flex flex-wrap gap-2">
@@ -542,6 +542,7 @@ export function ProductDetail() {
 
       {confirmingDelete && (
         <Modal
+          onClose={() => setConfirmingDelete(false)}
           title="Delete Listing"
           content="Are you sure you want to delete this listing? This action cannot be undone."
           footer={
@@ -724,7 +725,7 @@ function IconAction({
   const shape =
     "grid size-11 shrink-0 place-items-center rounded-full border bg-surface " +
     "transition-[color,border-color,transform,box-shadow] duration-200 ease-soft " +
-    "hover:-translate-y-0.5 hover:border-line-strong" +
+    "hover:-translate-y-0.5 hover:border-line-strong " +
     "disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 " +
     `active:scale-95 ${hoverClass} cursor-pointer disabled:cursor-not-allowed ` +
     (active ? "border-flag/40 text-flag" : "border-line text-ink-soft");

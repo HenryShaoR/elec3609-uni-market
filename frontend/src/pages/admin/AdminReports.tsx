@@ -178,22 +178,22 @@ function ReportQueue({
                       · {formatDate(report.created_at)}
                     </span>
                     {report.reporter_order && (
-                      <span className="w-fit rounded-md bg-warn-tint px-1.5 py-0.5 text-[11px] font-medium text-warn">
+                      <span className="w-fit rounded-md bg-warn-tint px-1.5 py-0.5 text-[11px] font-medium text-warn-dark">
                         Reporter bought this · Order {report.reporter_order}
                       </span>
                     )}
                   </div>
 
                   {isUnresolved ? (
-                    <span className="inline-block rounded-md border border-warn bg-warn-tint px-2.5 py-0.5 text-center text-xs font-semibold text-warn">
+                    <span className="inline-block rounded-md border border-warn bg-warn-tint px-2.5 py-0.5 text-center text-xs font-semibold text-warn-dark">
                       Unresolved
                     </span>
                   ) : report.status === "upheld" ? (
-                    <span className="inline-block rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-red-600 dark:text-red-400">
+                    <span className="inline-block rounded-md border border-flag/30 bg-flag-tint px-2.5 py-0.5 text-center text-xs font-semibold text-flag">
                       {upheldLabel(report.product)}
                     </span>
                   ) : (
-                    <span className="inline-block rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-block rounded-md border border-brand/30 bg-brand-tint px-2.5 py-0.5 text-center text-xs font-semibold text-brand-dark">
                       {report.product && !report.product.is_deleted
                         ? "Approved · Listing kept"
                         : "Approved"}
@@ -230,8 +230,7 @@ function ReportQueue({
                     </span>
                     <div className="flex items-center gap-2">
                       <Button
-                        variant="ghost"
-                        className="border border-emerald-600/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                        variant="success"
                         disabled={busy}
                         onClick={() =>
                           setConfirmAction({
@@ -265,6 +264,9 @@ function ReportQueue({
 
       {confirmAction && (
         <Modal
+          onClose={() => {
+            if (!busy) setConfirmAction(null);
+          }}
           title={
             confirmAction.decision === "approve"
               ? decisionCopy(confirmAction.report.product).approveTitle
@@ -285,11 +287,7 @@ function ReportQueue({
                 Cancel
               </Button>
               {confirmAction.decision === "approve" ? (
-                <Button
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                  loading={busy}
-                  onClick={executeDecision}
-                >
+                <Button loading={busy} onClick={executeDecision}>
                   {decisionCopy(confirmAction.report.product).confirmApprove}
                 </Button>
               ) : (
@@ -319,7 +317,7 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
           className="size-16 shrink-0 rounded-lg border border-line object-cover"
         />
       ) : (
-        <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed border-line-strong text-[10px] text-ink-faint">
+        <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed border-line-strong text-[11px] text-ink-faint">
           No photo
         </span>
       )}

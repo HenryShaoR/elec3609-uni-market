@@ -27,8 +27,8 @@ export function Checkbox({
         aria-hidden
         className={`grid size-5 shrink-0 place-items-center rounded-md border
           transition-[background-color,border-color,transform] duration-200 ease-soft
-          peer-focus-visible:shadow-[0_0_0_3px_var(--color-brand-tint)]
-          ${on ? "border-brand bg-brand text-white" : "border-line-strong bg-surface text-transparent"}`}
+          peer-focus-visible:shadow-focus
+          ${on ? "border-brand-deep bg-brand-deep text-white" : "border-line-strong bg-surface text-transparent"}`}
       >
         {indeterminate && !checked ? (
           <Minus className="size-3.5" strokeWidth={3} />

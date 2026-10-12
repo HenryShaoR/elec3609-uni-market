@@ -155,7 +155,7 @@ export function Register() {
         <div>
           <span
             aria-hidden
-            className="mb-5 grid size-11 animate-pop place-items-center rounded-full bg-brand-tint text-brand"
+            className="mb-5 grid size-11 animate-pop place-items-center rounded-full bg-brand-tint text-brand-dark"
           >
             <CheckCircle2 className="size-5" />
           </span>
@@ -293,7 +293,9 @@ function UsernameStatus({ availability }: { availability: Availability }) {
     return <span className="text-xs text-ink-faint">Checking…</span>;
   }
   if (availability.state === "free") {
-    return <span className="text-xs font-medium text-brand">Available</span>;
+    return (
+      <span className="text-xs font-medium text-brand-dark">Available</span>
+    );
   }
   if (availability.state === "taken") {
     return <span className="text-xs font-medium text-flag">Taken</span>;

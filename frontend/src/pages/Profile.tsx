@@ -177,7 +177,7 @@ export function Profile() {
                       placeholder={me.username}
                       aria-label="Display name"
                       tabIndex={editing ? 0 : -1}
-                      className="absolute inset-y-0 right-0 w-40 rounded-lg border border-line bg-paper px-2.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none sm:w-56"
+                      className="absolute inset-y-0 right-0 w-40 rounded-lg border border-line bg-paper px-2.5 text-sm text-ink transition-[border-color,box-shadow] duration-200 focus:border-brand focus:shadow-focus focus:outline-none sm:w-56"
                     />
                   </div>
 

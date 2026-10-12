@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useNavigate } from "react-router-dom";
+import { RouteFallback } from "../components/RouteFallback";
 import {
   Bell,
   CreditCard,
@@ -72,7 +73,9 @@ export function Layout() {
             </div>
           </header>
           <div className="flex-1 relative">
-            <Outlet context={{ user, loaded, setUser }} />
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet context={{ user, loaded, setUser }} />
+            </Suspense>
           </div>
         </div>
       </SocketProvider>
@@ -110,7 +113,7 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
       )}
 
       {open && (
-        <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]">
+        <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-float [animation-duration:0.18s]">
           {user.is_staff && (
             <>
               <Link
@@ -127,14 +130,14 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
           <Link
             to="/messages"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-blue-300 cursor-pointer"
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-brand-dark cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <MessageCircleMore className="size-4" />
               <span>Messages</span>
             </div>
             {messages > 0 && (
-              <span className="rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded-full bg-warn-tint px-1.5 py-0.5 text-[11px] font-bold text-warn-dark">
                 {messages > 99 ? "99+" : messages}
               </span>
             )}
@@ -142,14 +145,14 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
           <Link
             to="/orders"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-warn cursor-pointer"
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-warn-dark cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <ReceiptText className="size-4" />
               <span>Orders</span>
             </div>
             {orders > 0 && (
-              <span className="rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded-full bg-warn-tint px-1.5 py-0.5 text-[11px] font-bold text-warn-dark">
                 {orders > 99 ? "99+" : orders}
               </span>
             )}
@@ -164,7 +167,7 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
               <span>Notifications</span>
             </div>
             {unread > 0 && (
-              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded-full bg-brand-tint px-1.5 py-0.5 text-[11px] font-bold text-brand-dark">
                 {unread > 99 ? "99+" : unread}
               </span>
             )}
@@ -179,7 +182,7 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
               <span>Wishlist</span>
             </div>
             {saved > 0 && (
-              <span className="rounded-full bg-flag px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded-full bg-flag-tint px-1.5 py-0.5 text-[11px] font-bold text-flag">
                 {saved > 99 ? "99+" : saved}
               </span>
             )}
@@ -188,7 +191,7 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
           <Link
             to="/profile"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-blue-400 cursor-pointer"
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-ink cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <UserCircle className="size-4" />
@@ -198,7 +201,7 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
           <Link
             to="/balance"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-green-400 cursor-pointer"
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-brand-dark cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <CreditCard className="size-4" />
@@ -210,7 +213,7 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
               setOpen(false);
               signOut();
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-red-400 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-flag cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <LogOut className="size-4" />

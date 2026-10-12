@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from "react";
 
-type Variant = "primary" | "ghost" | "danger";
+type Variant = "primary" | "ghost" | "danger" | "success";
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -17,14 +17,17 @@ const base =
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-brand text-white shadow-[0_1px_2px_rgb(18_183_106/0.24)] hover:-translate-y-px " +
-    "hover:bg-brand-dark hover:shadow-[0_6px_16px_-6px_rgb(18_183_106/0.55)]",
+    "bg-brand-deep text-white shadow-xs hover:-translate-y-px " +
+    "hover:bg-brand-deeper hover:shadow-glow",
   ghost:
     "border border-line bg-surface text-ink hover:-translate-y-px hover:border-line-strong " +
-    "hover:shadow-[0_4px_12px_-8px_rgb(0_0_0/0.35)]",
+    "hover:shadow-press",
   danger:
     "border border-flag/40 bg-surface text-flag hover:-translate-y-px hover:border-flag " +
-    "hover:bg-flag-tint hover:shadow-[0_6px_16px_-8px_var(--color-flag)]",
+    "hover:bg-flag-tint hover:shadow-glow-flag",
+  success:
+    "border border-brand/40 bg-surface text-brand-dark hover:-translate-y-px hover:border-brand " +
+    "hover:bg-brand-tint hover:shadow-glow",
 };
 
 export function Button({

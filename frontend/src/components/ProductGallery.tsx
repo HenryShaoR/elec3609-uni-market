@@ -75,9 +75,10 @@ export function ProductGallery({
               onRemove(currentActive);
               setActive(Math.max(0, currentActive - 1));
             }}
-            className="absolute right-3 top-3 rounded-full bg-surface/80 p-2 text-ink shadow backdrop-blur transition-transform hover:scale-110 hover:text-flag opacity-0 group-hover:opacity-100 cursor-pointer"
+            aria-label="Remove this photo"
+            className="absolute right-3 top-3 cursor-pointer rounded-full bg-surface/80 p-2.5 text-ink opacity-0 shadow backdrop-blur transition-[transform,opacity] hover:scale-110 hover:text-flag group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
           >
-            <Trash className="size-4" />
+            <Trash className="size-4" aria-hidden />
           </button>
         )}
       </div>
@@ -94,7 +95,7 @@ export function ProductGallery({
               className={`size-16 overflow-hidden rounded-xl border transition-[border-color,transform,box-shadow]
                 duration-200 ease-soft hover:-translate-y-0.5 cursor-pointer ${
                   index === currentActive
-                    ? "border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]"
+                    ? "border-brand shadow-focus"
                     : "border-line hover:border-line-strong"
                 }`}
             >
@@ -109,7 +110,7 @@ export function ProductGallery({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="flex size-16 items-center justify-center rounded-xl border border-dashed border-line text-ink-soft hover:border-brand hover:text-brand cursor-pointer"
+              className="flex size-16 items-center justify-center rounded-xl border border-dashed border-line text-ink-soft hover:border-brand hover:text-brand-dark cursor-pointer"
             >
               <Plus className="size-6" />
             </button>

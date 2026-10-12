@@ -152,6 +152,7 @@ export function Browse() {
   return (
     <>
       <main className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 sm:px-8">
+        <h1 className="sr-only">Browse listings</h1>
         {authLoaded && user === null && (
           <Alert tone="info">
             You are browsing as a visitor. Products and details are public, but
@@ -332,7 +333,7 @@ export function Browse() {
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink outline-none " +
   "transition-[border-color,box-shadow] duration-200 ease-soft " +
-  "hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]";
+  "hover:border-line-strong focus:border-brand focus:shadow-focus";
 
 function Control({
   label,
