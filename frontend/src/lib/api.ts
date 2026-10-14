@@ -26,7 +26,7 @@ function readCookie(name: string) {
   return match ? decodeURIComponent(match[1]) : "";
 }
 
-const API_URL = import.meta.env.VITE_API_TARGET ?? "http://localhost:8000";
+const API_URL = import.meta.env.VITE_API_TARGET ?? "";
 
 let csrfPrimed = false;
 
