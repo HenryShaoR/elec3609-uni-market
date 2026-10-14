@@ -1,46 +1,46 @@
-.PHONY: all frontend backend services test test-backend lint build clean reset
+include .env
+export
 
-BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
+.PHONY: all dev prod lint test test-backend clean reset
 
-all: backend frontend
+COMPOSE         := docker compose
+BACKEND_FILES   := $(shell find backend -type f ! -path '*/__pycache__/*' ! -path '*/.venv/*')
+FRONTEND_FILES  := $(shell find frontend/src frontend/public frontend/index.html frontend/package.json -type f 2>/dev/null)
 
-frontend: .npm-installed
-	npm --prefix ./frontend run dev
-
-.npm-installed: frontend/package.json frontend/package-lock.json
-	npm --prefix ./frontend install
+# Installs/Builds
+.backend-built: $(BACKEND_FILES) backend/Dockerfile
+	$(COMPOSE) --profile dev build backend
 	touch $@
 
-backend: .backend-built | services
-	docker compose -f backend/docker-compose.yml up --no-deps backend
-
-services:
-	docker compose -f backend/docker-compose.yml up -d --no-recreate db mail redis
-
-.backend-built: $(BACKEND_FILES) backend/docker-compose.yml | services
-	docker compose -f backend/docker-compose.yml up --build --no-deps -d backend
+.frontend-built: $(FRONTEND_FILES) frontend/Dockerfile
+	$(COMPOSE) --profile prod build nginx-prod
 	touch $@
 
-lint: .npm-installed
+# Development
+dev: .backend-built
+	stripe listen --all-snapshot --forward-to localhost:$(HTTP_PORT)/api/payments/webhook/ &
+	$(COMPOSE) --profile dev up --build
+
+# Production
+prod: .frontend-built .backend-built
+	$(COMPOSE) --profile prod up --build -d
+	@echo "Docker compose done"
+
+# Linting and Tests
+lint:
 	npm --prefix ./frontend run lint
 
-build: .npm-installed
-	npm --prefix ./frontend run build
+test-backend:
+	$(COMPOSE) --profile dev run --rm --no-deps -e DB_HOST=db backend \
+		python manage.py test --noinput
 
-test-backend: | services
-	@if [ -f "./backend/venv/bin/python" ]; then \
-		./backend/venv/bin/python backend/manage.py test --noinput; \
-	else \
-		docker compose -f backend/docker-compose.yml run --rm --no-deps -e DB_HOST=db backend \
-			python manage.py test --noinput; \
-	fi
+test: lint test-backend
 
-test: lint build test-backend
-
+# Cleanup
 clean:
-	rm -f .npm-installed .backend-built
-	docker compose -f backend/docker-compose.yml down --remove-orphans
+	rm -f .backend-built .frontend-built
+	$(COMPOSE) --profile dev --profile prod down --remove-orphans
 
 reset:
-	rm -f .npm-installed .backend-built
-	docker compose -f backend/docker-compose.yml down --volumes --remove-orphans
+	rm -f .backend-built .frontend-built
+	$(COMPOSE) --profile dev --profile prod down --volumes --remove-orphans

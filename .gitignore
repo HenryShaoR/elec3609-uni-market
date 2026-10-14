@@ -1,5 +1,7 @@
 .npm-installed
 .backend-built
+.frontend-built
 .DS_Store
 .idea/
 .vscode/
+.env
