@@ -1,3 +1,6 @@
+include .env
+export
+
 .PHONY: all dev prod lint test test-backend clean reset
 
 COMPOSE         := docker compose
@@ -15,6 +18,7 @@ FRONTEND_FILES  := $(shell find frontend/src frontend/public frontend/index.html
 
 # Development
 dev: .backend-built
+	stripe listen --all-snapshot --forward-to localhost:$(HTTP_PORT)/api/payments/webhook/ &
 	$(COMPOSE) --profile dev up --build
 
 # Production
