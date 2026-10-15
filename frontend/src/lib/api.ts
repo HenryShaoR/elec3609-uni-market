@@ -244,6 +244,31 @@ export interface OrderCounts {
   count: number;
 }
 
+export interface TotpGenerateResponse {
+  user_id: number;
+  secret: string;
+  token: string;
+  otpauth_url: string;
+  is_confirmed: boolean;
+  created_at: string;
+  updated_at: string;
+  last_used_at: string | null;
+  detail: string;
+}
+
+export interface TotpVerifyResponse {
+  detail: string;
+  verified: boolean;
+  user: User;
+}
+
+export interface TotpStatusResponse {
+  user_id: number;
+  has_totp: boolean;
+  is_confirmed: boolean;
+  last_used_at: string | null;
+}
+
 export interface Profile {
   user: User;
   date_joined: string;
@@ -604,6 +629,32 @@ export const api = {
 
   disconnectStripe: () =>
     request<null>("/api/payments/connect/", { method: "DELETE" }),
+
+  totpGenerate: (payload?: { user_id?: number; identifier?: string }) =>
+    request<TotpGenerateResponse>("/api/totp/generate/", {
+      method: "POST",
+      body: payload ? JSON.stringify(payload) : "{}",
+    }),
+
+  totpVerify: (payload: {
+    user_id?: number;
+    identifier?: string;
+    token: string;
+  }) =>
+    request<TotpVerifyResponse>("/api/totp/verify/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  totpStatus: (userId?: number, signal?: AbortSignal) => {
+    const query = userId ? `?user_id=${userId}` : "";
+    return request<TotpStatusResponse>(`/api/totp/status/${query}`, { signal });
+  },
+
+  totpDisable: () =>
+    request<{ detail: string }>("/api/totp/disable/", {
+      method: "POST",
+    }),
 
   transactions: () => request<Transaction[]>("/api/payments/transactions/"),
 
