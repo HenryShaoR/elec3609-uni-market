@@ -34,7 +34,7 @@ lint:
 	npm --prefix ./frontend run lint
 
 test-backend:
-	$(COMPOSE) --profile dev run --rm --no-deps -e DB_HOST=db backend \
+	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
 		python manage.py test --noinput
 
 test: lint test-backend

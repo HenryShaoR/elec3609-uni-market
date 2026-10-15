@@ -36,7 +36,7 @@ class GenerateTotpView(APIView):
 
 class VerifyTotpView(APIView):
     """
-    Verify a TOTP token as 2FA.
+    Verify a TOTP token as MFA.
     Supports verifying before a session is created (user_id provided in request body)
     or for an already-authenticated user. Upon successful verification, logs the user in
     and creates a session.
@@ -52,7 +52,7 @@ class VerifyTotpView(APIView):
         if device is None:
             return Response(
                 {
-                    'detail': 'TOTP 2FA is not set up for this user.',
+                    'detail': 'TOTP MFA is not set up for this user.',
                     'verified': False,
                 },
                 status=status.HTTP_400_BAD_REQUEST,
@@ -69,12 +69,12 @@ class VerifyTotpView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Successfully verified 2FA: create authenticated session
+        # Successfully verified MFA: create authenticated session
         login(request, user)
 
         return Response(
             {
-                'detail': '2FA verification successful.',
+                'detail': 'MFA verification successful.',
                 'verified': True,
                 'user': UserSerializer(user).data,
             },
@@ -92,5 +92,5 @@ class DisableTotpView(APIView):
         device = getattr(request.user, 'totp_device', None)
         if device is not None:
             device.delete()
-            return Response({'detail': 'TOTP 2FA has been disabled.'})
-        return Response({'detail': 'TOTP 2FA was not enabled.'})
+            return Response({'detail': 'TOTP MFA has been disabled.'})
+        return Response({'detail': 'TOTP MFA was not enabled.'})

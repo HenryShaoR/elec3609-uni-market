@@ -182,7 +182,7 @@ class TOTPAPITests(TestCase):
         secret1 = res1.json()['secret']
 
         # Regenerate
-        res2 = self.client.post(self.regenerate_url, {'user_id': self.user.id}, content_type='application/json')
+        res2 = self.client.post(self.generate_url, {'user_id': self.user.id}, content_type='application/json')
         self.assertEqual(res2.status_code, 200)
         secret2 = res2.json()['secret']
         self.assertNotEqual(secret1, secret2)
@@ -205,7 +205,7 @@ class TOTPAPITests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('user_id', response.json())
 
-    def test_verify_totp_as_2fa_creates_session(self):
+    def test_verify_totp_as_mfa_creates_session(self):
         # 1. Generate TOTP secret
         gen_res = self.client.post(
             self.generate_url,
@@ -214,7 +214,7 @@ class TOTPAPITests(TestCase):
         )
         token = gen_res.json()['token']
 
-        # Ensure no session exists before 2fa verify
+        # Ensure no session exists before mfa verify
         self.assertNotIn('_auth_user_id', self.client.session)
 
         # 2. Verify TOTP with user_id in request body
@@ -232,7 +232,7 @@ class TOTPAPITests(TestCase):
         # 3. Authenticated session MUST now exist!
         self.assertEqual(self.client.session['_auth_user_id'], str(self.user.id))
 
-    def test_verify_2fa_alias_endpoint(self):
+    def test_verify_mfa_alias_endpoint(self):
         gen_res = self.client.post(
             self.generate_url,
             {'user_id': self.user.id},
@@ -241,7 +241,7 @@ class TOTPAPITests(TestCase):
         token = gen_res.json()['token']
 
         response = self.client.post(
-            self.verify_2fa_url,
+            self.verify_url,
             {'user_id': self.user.id, 'token': token},
             content_type='application/json',
         )

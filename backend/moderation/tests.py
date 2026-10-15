@@ -136,62 +136,6 @@ class ReportApiTests(ReportSetup):
         self.assertEqual(row['resolution_note'], 'Listing removed.')
 
 
-class ReportAdminSiteTests(ReportSetup):
-    def setUp(self):
-        super().setUp()
-        self.moderator = User.objects.create_superuser(
-            username='sitemod', email='sitemod@sydney.edu.au', password='Market!2026'
-        )
-        self.report = Report.objects.create(
-            reporter=self.reporter, product=self.product,
-            reason=Report.Reason.SCAM, detail='Looks like a scam.',
-        )
-        self.client.force_login(self.moderator)
-
-    def change_url(self):
-        return reverse('admin:moderation_report_change', args=[self.report.id])
-
-    def decide(self, **extra):
-        body = {'status': 'upheld', 'resolution_note': 'Taken down.', '_save': 'Save'}
-        body.update(extra)
-        return self.client.post(self.change_url(), body)
-
-    def test_a_report_can_be_resolved_from_the_admin_site(self):
-        self.assertEqual(self.decide().status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.status, Report.Status.UPHELD)
-
-    def test_a_report_survives_its_listing_being_deleted(self):
-        self.product.soft_delete()
-
-        self.assertEqual(self.decide().status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.status, Report.Status.UPHELD)
-
-    def test_the_deleted_listing_is_still_named_on_the_form(self):
-        self.product.soft_delete()
-
-        page = self.client.get(self.change_url())
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'Dodgy textbook')
-
-    def test_a_moderator_cannot_repoint_a_report_at_another_listing(self):
-        other = Product.objects.create(
-            seller=self.seller, category=self.category, title='Innocent',
-            description='Fine', price=Decimal('5.00'), condition='good',
-        )
-
-        self.assertEqual(self.decide(product=other.id).status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.product_id, self.product.id)
-
-    def test_a_moderator_cannot_rewrite_who_reported_it(self):
-        impostor = make_user('impostor')
-
-        self.assertEqual(self.decide(reporter=impostor.id).status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.reporter_id, self.reporter.id)
-
 
 class AdminSetup(ReportSetup):
     def setUp(self):

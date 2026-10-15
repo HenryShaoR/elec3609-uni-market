@@ -80,8 +80,8 @@ export function Login() {
         if (error instanceof ApiError) {
           setMfaError(
             error.fields.totp?.[0] ||
-            error.fields.totp_code?.[0] ||
-            error.message,
+              error.fields.totp_code?.[0] ||
+              error.message,
           );
         } else {
           setMfaError(

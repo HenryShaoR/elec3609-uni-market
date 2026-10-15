@@ -73,13 +73,29 @@ class CheckoutSessionTests(TestCase):
                 }
             ],
             mode='payment',
-            success_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
-            cancel_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
+            success_url=f"{settings.FRONTEND_URLS[0].rstrip('/')}/orders/{self.order.number}",
+            cancel_url=f"{settings.FRONTEND_URLS[0].rstrip('/')}/orders/{self.order.number}",
             customer_email=self.buyer.email,
             metadata={'order_number': self.order.number},
             payment_intent_data={
                 'metadata': {'order_number': self.order.number},
             },
+        )
+
+    @patch('stripe.checkout.Session.create')
+    def test_checkout_session_with_origin_header(self, mock_create):
+        mock_create.return_value.url = 'https://checkout.stripe.com/test'
+        url = reverse('payments:checkout', args=[self.order.number])
+        response = self.client.post(url, HTTP_ORIGIN='http://localhost:5173')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        call_kwargs = mock_create.call_args.kwargs
+        self.assertEqual(
+            call_kwargs['success_url'],
+            f"http://localhost:5173/orders/{self.order.number}",
+        )
+        self.assertEqual(
+            call_kwargs['cancel_url'],
+            f"http://localhost:5173/orders/{self.order.number}",
         )
 
     def test_checkout_session_not_buyer(self):
