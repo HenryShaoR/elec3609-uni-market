@@ -13,7 +13,6 @@ import { ApiError, api } from "../lib/api";
 import type {
   Profile as ProfileData,
   TotpGenerateResponse,
-  TotpStatusResponse,
   User,
 } from "../lib/api";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
@@ -119,7 +118,6 @@ export function Profile() {
     }
   }
 
-  const [totpStatus, setTotpStatus] = useState<TotpStatusResponse | null>(null);
   const [totpLoading, setTotpLoading] = useState(false);
   const [setupModalOpen, setSetupModalOpen] = useState(false);
   const [setupData, setSetupData] = useState<TotpGenerateResponse | null>(null);
@@ -153,21 +151,6 @@ export function Profile() {
     return qrCodeUrl;
   }, [setupData, addToast]);
 
-  useEffect(() => {
-    if (!user) return;
-    const controller = new AbortController();
-    api
-      .totpStatus(user.id, controller.signal)
-      .then(setTotpStatus)
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status !== 403) {
-          // Non-blocking
-        }
-      });
-    return () => controller.abort();
-  }, [user]);
-
   async function startTotpSetup() {
     setTotpLoading(true);
     setVerifyError(null);
@@ -197,15 +180,13 @@ export function Profile() {
     try {
       await api.totpVerify({ user_id: me.id, token: code });
       addToast({
-        message: "Two-factor authentication (TOTP) enabled successfully!",
+        message: "Multi-factor authentication enabled successfully!",
         tone: "success",
       });
-      setTotpStatus({
-        user_id: me.id,
-        has_totp: true,
-        is_confirmed: true,
-        last_used_at: new Date().toISOString(),
-      });
+      setProfile((prev) => (prev ? { ...prev, mfa_enabled: true } : null));
+      if (me) {
+        setUser({ ...me, mfa_enabled: true });
+      }
       setSetupModalOpen(false);
       setSetupData(null);
     } catch (error) {
@@ -226,16 +207,12 @@ export function Profile() {
     try {
       await api.totpDisable();
       addToast({
-        message: "Two-factor authentication (TOTP) disabled.",
+        message: "Multi-factor authentication disabled.",
         tone: "success",
       });
+      setProfile((prev) => (prev ? { ...prev, mfa_enabled: false } : null));
       if (me) {
-        setTotpStatus({
-          user_id: me.id,
-          has_totp: false,
-          is_confirmed: false,
-          last_used_at: null,
-        });
+        setUser({ ...me, mfa_enabled: false });
       }
       setConfirmDisableOpen(false);
     } catch (error) {
@@ -243,7 +220,7 @@ export function Profile() {
         message:
           error instanceof ApiError
             ? error.message
-            : "Could not disable two-factor authentication.",
+            : "Could not disable multi-factor authentication.",
         tone: "error",
       });
     } finally {
@@ -252,6 +229,7 @@ export function Profile() {
   }
 
   const me = profile?.user ?? user;
+  const mfaEnabled = Boolean(profile?.mfa_enabled ?? me?.mfa_enabled);
 
   return (
     <>
@@ -301,15 +279,17 @@ export function Profile() {
                 <dt className="shrink-0 text-ink-soft">Display name</dt>
                 <dd className="flex min-w-0 flex-1 items-center justify-end gap-2">
                   <span
-                    className={`truncate font-medium text-ink transition-opacity duration-200 ease-soft ${editing ? "opacity-0" : "opacity-100 delay-150"
-                      }`}
+                    className={`truncate font-medium text-ink transition-opacity duration-200 ease-soft ${
+                      editing ? "opacity-0" : "opacity-100 delay-150"
+                    }`}
                   >
                     {me.display_name || "\u2014"}
                   </span>
 
                   <div
-                    className={`relative h-9 shrink-0 overflow-hidden transition-[width] duration-250 ease-swift ${editing ? "w-40 sm:w-56" : "w-0"
-                      }`}
+                    className={`relative h-9 shrink-0 overflow-hidden transition-[width] duration-250 ease-swift ${
+                      editing ? "w-40 sm:w-56" : "w-0"
+                    }`}
                   >
                     <input
                       ref={nameInput}
@@ -324,14 +304,16 @@ export function Profile() {
                   </div>
 
                   <div
-                    className={`relative h-10.5 shrink-0 transition-[width] duration-250 ease-swift ${editing ? "w-38" : "w-15"
-                      }`}
+                    className={`relative h-10.5 shrink-0 transition-[width] duration-250 ease-swift ${
+                      editing ? "w-38" : "w-15"
+                    }`}
                   >
                     <div
-                      className={`absolute inset-y-0 right-0 flex items-center whitespace-nowrap transition-opacity duration-200 ease-soft ${editing
-                        ? "pointer-events-none opacity-0"
-                        : "opacity-100 delay-150"
-                        }`}
+                      className={`absolute inset-y-0 right-0 flex items-center whitespace-nowrap transition-opacity duration-200 ease-soft ${
+                        editing
+                          ? "pointer-events-none opacity-0"
+                          : "opacity-100 delay-150"
+                      }`}
                     >
                       <Button
                         variant="ghost"
@@ -346,10 +328,11 @@ export function Profile() {
                     </div>
 
                     <div
-                      className={`absolute inset-y-0 right-0 flex items-center gap-2 whitespace-nowrap transition-opacity duration-200 ease-soft ${editing
-                        ? "opacity-100 delay-150"
-                        : "pointer-events-none opacity-0"
-                        }`}
+                      className={`absolute inset-y-0 right-0 flex items-center gap-2 whitespace-nowrap transition-opacity duration-200 ease-soft ${
+                        editing
+                          ? "opacity-100 delay-150"
+                          : "pointer-events-none opacity-0"
+                      }`}
                     >
                       <Button
                         variant="ghost"
@@ -393,11 +376,7 @@ export function Profile() {
                 <dt className="shrink-0 text-ink-soft">MFA</dt>
                 <dd className="flex min-w-0 flex-1 items-center justify-end gap-4">
                   <span className="truncate font-medium text-ink">
-                    {totpStatus === null ? (
-                      <span className="text-xs text-ink-faint">
-                        Checking...
-                      </span>
-                    ) : totpStatus.is_confirmed ? (
+                    {mfaEnabled ? (
                       <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                         <span className="size-1.5 rounded-full bg-emerald-500" />
                         Enabled
@@ -409,13 +388,13 @@ export function Profile() {
                   <Button
                     variant="ghost"
                     onClick={
-                      totpStatus?.is_confirmed
+                      mfaEnabled
                         ? () => setConfirmDisableOpen(true)
                         : startTotpSetup
                     }
                     loading={totpLoading}
                   >
-                    {totpStatus?.is_confirmed ? "Disable" : "Enable"}
+                    {mfaEnabled ? "Disable" : "Enable"}
                   </Button>
                 </dd>
               </div>
@@ -454,10 +433,10 @@ export function Profile() {
               </div>
               <div className="flex flex-col gap-0.5">
                 <h3 className="text-lg font-semibold tracking-tight text-ink">
-                  Set up Two-Factor Authentication
+                  Set up Multi-Factor Authentication
                 </h3>
                 <p className="text-xs text-ink-soft">
-                  Setup 2FA using any standard TOTP authenticator app.
+                  Setup MFA using any standard TOTP authenticator app.
                 </p>
               </div>
             </div>
@@ -526,8 +505,8 @@ export function Profile() {
 
       {confirmDisableOpen && (
         <Modal
-          title="Disable Two-Factor Authentication"
-          content="Are you sure you want to disable TOTP two-factor authentication? Your account will no longer be protected by 2FA on login."
+          title="Disable Multi-Factor Authentication"
+          content="Are you sure you want to disable TOTP multi-factor authentication? Your account will no longer be protected by MFA on login."
           footer={
             <>
               <Button

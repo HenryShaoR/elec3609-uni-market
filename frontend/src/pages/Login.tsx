@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ShieldCheck } from "lucide-react";
 import { Alert } from "../components/Alert";
-
 import { Button } from "../components/Button";
+import { CodeInput } from "../components/CodeInput";
 import { Field, PasswordField } from "../components/Field";
 import { ApiError, api } from "../lib/api";
-import type { FieldErrors } from "../lib/api";
+import type { FieldErrors, LoginPayload } from "../lib/api";
 import { safeNext, useDocumentTitle } from "../lib/navigation";
 
 export function Login() {
@@ -22,40 +23,92 @@ export function Login() {
   const [locked, setLocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // MFA modal state
+  const [mfaModalOpen, setMfaModalOpen] = useState(false);
+  const [totpCode, setTotpCode] = useState("");
+  const [mfaError, setMfaError] = useState<string | null>(null);
+  const [mfaSubmitting, setMfaSubmitting] = useState(false);
+
   const summaryRef = useRef<HTMLDivElement>(null);
   const justVerified = params.get("verified") === "1";
   const justReset = params.get("reset") === "1";
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    setSummary(null);
-    setErrors({});
-    setSubmitting(true);
+  async function handleSubmit(inputCode?: string) {
+    const code = inputCode ? inputCode.trim() : totpCode.trim();
+
+    if (mfaModalOpen) {
+      console.log(totpCode);
+      if (code.length !== 6) {
+        setMfaError("Please enter a valid 6-digit authentication code.");
+        return;
+      }
+      setMfaError(null);
+      setMfaSubmitting(true);
+    } else {
+      setSummary(null);
+      setErrors({});
+      setSubmitting(true);
+    }
 
     try {
-      const { user } = await api.login({
+      const payload: LoginPayload = {
         identifier: identifier.trim(),
         password,
-      });
-      navigate(next ?? (user.is_staff ? "/admin" : "/products"), {
-        replace: true,
-      });
+      };
+
+      if (code) {
+        payload.totp = code;
+      }
+
+      const res = await api.login(payload);
+
+      if (res.user) {
+        if (mfaModalOpen) setMfaModalOpen(false);
+        navigate(next ?? (res.user.is_staff ? "/admin" : "/products"), {
+          replace: true,
+        });
+        return;
+      }
+
+      if (res.mfa_enabled) {
+        setTotpCode("");
+        setMfaError(null);
+        setMfaModalOpen(true);
+      }
     } catch (error) {
-      if (error instanceof ApiError) {
-        setErrors(error.fields);
-        setSummary(error.message);
-        setLocked(error.status === 429);
-        requestAnimationFrame(() => summaryRef.current?.focus());
+      if (mfaModalOpen) {
+        if (error instanceof ApiError) {
+          setMfaError(
+            error.fields.totp?.[0] ||
+            error.fields.totp_code?.[0] ||
+            error.message,
+          );
+        } else {
+          setMfaError(
+            "Verification failed. Please check your code and try again.",
+          );
+        }
       } else {
-        setSummary("Something went wrong. Please try again.");
+        if (error instanceof ApiError) {
+          setErrors(error.fields);
+          setSummary(error.message);
+          setLocked(error.status === 429);
+          requestAnimationFrame(() => summaryRef.current?.focus());
+        } else {
+          setSummary("Something went wrong. Please try again.");
+        }
       }
     } finally {
-      setSubmitting(false);
+      if (mfaModalOpen) {
+        setMfaSubmitting(false);
+      } else {
+        setSubmitting(false);
+      }
     }
   }
 
   return (
-    <>
+    <div className="relative">
       <header className="mb-7">
         <h2 className="text-2xl font-semibold tracking-tight text-ink">
           Log in to UniMarket
@@ -85,10 +138,13 @@ export function Login() {
         </div>
       )}
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
+      <div
         className="stagger flex flex-col gap-4"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !submitting && !locked) {
+            handleSubmit();
+          }
+        }}
       >
         <Field
           label="Email or username"
@@ -111,7 +167,8 @@ export function Login() {
         />
 
         <Button
-          type="submit"
+          type="button"
+          onClick={() => handleSubmit()}
           full
           loading={submitting}
           disabled={locked}
@@ -134,7 +191,7 @@ export function Login() {
             Create an account
           </Link>
         </div>
-      </form>
+      </div>
 
       <div className="my-6 flex items-center gap-3">
         <span className="h-px flex-1 bg-line" />
@@ -147,6 +204,75 @@ export function Login() {
           Continue as guest
         </Button>
       </Link>
-    </>
+
+      {mfaModalOpen && (
+        <div className="absolute -inset-2 sm:-inset-4 z-20 flex items-center justify-center rounded-3xl bg-paper/90 p-2 sm:p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm animate-rise rounded-2xl border border-line bg-paper p-6 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-tint text-brand-dark">
+                <ShieldCheck className="size-5" />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <h3 className="text-lg font-semibold tracking-tight text-ink">
+                  Two-Factor Authentication
+                </h3>
+                <p className="text-xs text-ink-soft">
+                  Enter the 6-digit code from your authenticator app to complete
+                  sign in.
+                </p>
+              </div>
+            </div>
+
+            {mfaError && (
+              <div className="mt-4">
+                <Alert tone="error">{mfaError}</Alert>
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col gap-3">
+              <div className="w-full py-1">
+                <CodeInput
+                  value={totpCode}
+                  onChange={(val) => {
+                    setTotpCode(val);
+                    setMfaError(null);
+                  }}
+                  onComplete={(val) => handleSubmit(val)}
+                  invalid={Boolean(mfaError)}
+                  disabled={mfaSubmitting}
+                  autoFocus
+                />
+              </div>
+              <p className="text-center text-xs text-ink-faint">
+                Enter the code from your authenticator app.
+              </p>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-3 border-t border-line/60 pt-4">
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  setMfaModalOpen(false);
+                  setTotpCode("");
+                  setMfaError(null);
+                }}
+                disabled={mfaSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => handleSubmit()}
+                loading={mfaSubmitting}
+                disabled={totpCode.trim().length !== 6}
+              >
+                Verify & Log in
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

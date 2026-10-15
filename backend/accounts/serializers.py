@@ -94,6 +94,8 @@ def suggest_username(taken):
 class LoginSerializer(serializers.Serializer):
     identifier = serializers.CharField(trim_whitespace=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
+    totp = serializers.CharField(required=False, allow_blank=True, max_length=16, default='')
+    totp_code = serializers.CharField(required=False, allow_blank=True, max_length=16, default='')
 
 
 class SendOtpSerializer(serializers.Serializer):
@@ -192,12 +194,18 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    mfa_enabled = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
-            'id', 'username', 'email', 'display_name', 'stripe_account_id', 'balance', 'can_trade', 'is_staff',
+            'id', 'username', 'email', 'display_name', 'stripe_account_id', 'balance', 'can_trade', 'is_staff', 'mfa_enabled',
         ]
-        read_only_fields = ['id', 'username', 'email', 'balance', 'can_trade', 'is_staff']
+        read_only_fields = ['id', 'username', 'email', 'balance', 'can_trade', 'is_staff', 'mfa_enabled']
+
+    def get_mfa_enabled(self, obj) -> bool:
+        device = getattr(obj, 'totp_device', None)
+        return device is not None and device.is_confirmed
 
 
 class PublicUserSerializer(serializers.Serializer):

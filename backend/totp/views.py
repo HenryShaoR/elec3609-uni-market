@@ -82,40 +82,6 @@ class VerifyTotpView(APIView):
         )
 
 
-class TotpStatusView(APIView):
-    """
-    Check TOTP status for a user (whether TOTP is enabled and confirmed).
-    """
-    permission_classes = [AllowAny]
-
-    def get(self, request):
-        user_id = request.query_params.get('user_id')
-        user = None
-        if user_id:
-            from django.contrib.auth import get_user_model
-            User = get_user_model()
-            user = User.objects.filter(pk=user_id, is_active=True).first()
-        elif request.user and request.user.is_authenticated:
-            user = request.user
-
-        if user is None:
-            return Response(
-                {'detail': 'User not found or unauthenticated.'},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        device = getattr(user, 'totp_device', None)
-        has_device = device is not None
-        is_confirmed = device.is_confirmed if has_device else False
-
-        return Response({
-            'user_id': user.id,
-            'has_totp': has_device,
-            'is_confirmed': is_confirmed,
-            'last_used_at': device.last_used_at if has_device else None,
-        })
-
-
 class DisableTotpView(APIView):
     """
     Disable TOTP for a user.

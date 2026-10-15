@@ -27,6 +27,9 @@ prod: .frontend-built .backend-built
 	@echo "Docker compose done"
 
 # Linting and Tests
+lint-fix:
+	npm --prefix ./frontend run lint -- --fix
+
 lint:
 	npm --prefix ./frontend run lint
 

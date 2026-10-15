@@ -140,10 +140,7 @@ class TOTPAPITests(TestCase):
             username='alice', email='alice@sydney.edu.au', password='AlicePassword123!'
         )
         self.generate_url = reverse('totp:generate')
-        self.regenerate_url = reverse('totp:regenerate')
         self.verify_url = reverse('totp:verify')
-        self.verify_2fa_url = reverse('totp:verify-2fa')
-        self.status_url = reverse('totp:status')
 
     def test_generate_totp_unauthenticated_with_user_id(self):
         response = self.client.post(
@@ -307,26 +304,6 @@ class TOTPAPITests(TestCase):
         self.assertFalse(r2.json()['verified'])
         self.assertIn('already been used', r2.json()['detail'])
 
-    def test_totp_status_endpoint(self):
-        # Before setup
-        res = self.client.get(f'{self.status_url}?user_id={self.user.id}')
-        self.assertEqual(res.status_code, 200)
-        self.assertFalse(res.json()['has_totp'])
-        self.assertFalse(res.json()['is_confirmed'])
-
-        # After generate
-        gen_res = self.client.post(self.generate_url, {'user_id': self.user.id}, content_type='application/json')
-        res = self.client.get(f'{self.status_url}?user_id={self.user.id}')
-        self.assertTrue(res.json()['has_totp'])
-        self.assertFalse(res.json()['is_confirmed'])
-
-        # After verify
-        token = gen_res.json()['token']
-        self.client.post(self.verify_url, {'user_id': self.user.id, 'token': token}, content_type='application/json')
-        res = self.client.get(f'{self.status_url}?user_id={self.user.id}')
-        self.assertTrue(res.json()['has_totp'])
-        self.assertTrue(res.json()['is_confirmed'])
-
     def test_disable_totp_endpoint(self):
         self.client.post(self.generate_url, {'user_id': self.user.id}, content_type='application/json')
         self.assertTrue(TOTPDevice.objects.filter(user=self.user).exists())
@@ -336,3 +313,82 @@ class TOTPAPITests(TestCase):
         res = self.client.post(disable_url, {}, content_type='application/json')
         self.assertEqual(res.status_code, 200)
         self.assertFalse(TOTPDevice.objects.filter(user=self.user).exists())
+
+    def test_profile_mfa_status(self):
+        profile_url = reverse('accounts:profile')
+        self.client.force_login(self.user)
+
+        # Before setup -> mfa_enabled is False
+        res = self.client.get(profile_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.json()['mfa_enabled'])
+        self.assertFalse(res.json()['user']['mfa_enabled'])
+
+        # Setup and confirm device
+        device = TOTPDevice.create_or_regenerate(self.user)
+        device.is_confirmed = True
+        device.save()
+
+        # After setup -> mfa_enabled is True
+        res = self.client.get(profile_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()['mfa_enabled'])
+        self.assertTrue(res.json()['user']['mfa_enabled'])
+
+    def test_login_flow_with_mfa(self):
+        login_url = reverse('accounts:login')
+
+        # User without MFA -> login returns mfa_enabled False
+        res = self.client.post(
+            login_url,
+            {'identifier': 'alice', 'password': 'AlicePassword123!'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.json().get('mfa_enabled'))
+        self.assertIn('user', res.json())
+        self.client.logout()
+
+        # Set up confirmed TOTP device for self.user
+        device = TOTPDevice.create_or_regenerate(self.user)
+        device.is_confirmed = True
+        device.save()
+
+        # Step 1: Login with correct credentials but no totp -> returns mfa_enabled: True
+        res = self.client.post(
+            login_url,
+            {'identifier': 'alice', 'password': 'AlicePassword123!'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json().get('mfa_enabled'))
+        self.assertNotIn('user', res.json())
+
+        # Step 2: Login with wrong totp -> 400
+        res = self.client.post(
+            login_url,
+            {'identifier': 'alice', 'password': 'AlicePassword123!', 'totp': '000000'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('totp', res.json().get('fields', {}))
+
+        # Step 3: Login with valid totp (second request with all three fields) -> 200 and session created
+        token = device.generate_token()
+        res = self.client.post(
+            login_url,
+            {'identifier': 'alice', 'password': 'AlicePassword123!', 'totp': token},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('user', res.json())
+        self.assertTrue(res.json().get('mfa_enabled'))
+        self.assertTrue(res.json()['user']['mfa_enabled'])
+        self.assertEqual(res.json()['user']['id'], self.user.id)
+
+        # Verify session is authenticated
+        me_url = reverse('accounts:me')
+        me_res = self.client.get(me_url)
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.json()['user']['id'], self.user.id)
+

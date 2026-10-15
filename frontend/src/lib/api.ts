@@ -99,6 +99,7 @@ export interface User {
   balance: string;
   can_trade: boolean;
   is_staff: boolean;
+  mfa_enabled: boolean;
 }
 
 export interface RegisterPayload {
@@ -117,6 +118,14 @@ export interface RegisterResponse {
 export interface LoginPayload {
   identifier: string;
   password: string;
+  totp?: string;
+  totp_code?: string;
+}
+
+export interface LoginResponse {
+  user?: User;
+  mfa_enabled: boolean;
+  detail?: string;
 }
 
 export interface OtpResponse {
@@ -262,13 +271,6 @@ export interface TotpVerifyResponse {
   user: User;
 }
 
-export interface TotpStatusResponse {
-  user_id: number;
-  has_totp: boolean;
-  is_confirmed: boolean;
-  last_used_at: string | null;
-}
-
 export interface Profile {
   user: User;
   date_joined: string;
@@ -276,6 +278,7 @@ export interface Profile {
   rating_count: number;
   sold_count: number;
   listing_count: number;
+  mfa_enabled: boolean;
 }
 
 export interface Review {
@@ -490,7 +493,7 @@ export const api = {
     }),
 
   login: (payload: LoginPayload) =>
-    request<{ user: User }>("/api/auth/login/", {
+    request<LoginResponse>("/api/auth/login/", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -645,11 +648,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-
-  totpStatus: (userId?: number, signal?: AbortSignal) => {
-    const query = userId ? `?user_id=${userId}` : "";
-    return request<TotpStatusResponse>(`/api/totp/status/${query}`, { signal });
-  },
 
   totpDisable: () =>
     request<{ detail: string }>("/api/totp/disable/", {
