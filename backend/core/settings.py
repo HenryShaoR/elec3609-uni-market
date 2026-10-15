@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'storage',
     'chat',
     'channels',
+    'totp',
 ]
 
 MIDDLEWARE = [

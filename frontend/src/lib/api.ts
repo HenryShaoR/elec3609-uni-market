@@ -99,6 +99,7 @@ export interface User {
   balance: string;
   can_trade: boolean;
   is_staff: boolean;
+  mfa_enabled: boolean;
 }
 
 export interface RegisterPayload {
@@ -117,6 +118,14 @@ export interface RegisterResponse {
 export interface LoginPayload {
   identifier: string;
   password: string;
+  totp?: string;
+  totp_code?: string;
+}
+
+export interface LoginResponse {
+  user?: User;
+  mfa_enabled: boolean;
+  detail?: string;
 }
 
 export interface OtpResponse {
@@ -244,6 +253,24 @@ export interface OrderCounts {
   count: number;
 }
 
+export interface TotpGenerateResponse {
+  user_id: number;
+  secret: string;
+  token: string;
+  otpauth_url: string;
+  is_confirmed: boolean;
+  created_at: string;
+  updated_at: string;
+  last_used_at: string | null;
+  detail: string;
+}
+
+export interface TotpVerifyResponse {
+  detail: string;
+  verified: boolean;
+  user: User;
+}
+
 export interface Profile {
   user: User;
   date_joined: string;
@@ -251,6 +278,7 @@ export interface Profile {
   rating_count: number;
   sold_count: number;
   listing_count: number;
+  mfa_enabled: boolean;
 }
 
 export interface Review {
@@ -465,7 +493,7 @@ export const api = {
     }),
 
   login: (payload: LoginPayload) =>
-    request<{ user: User }>("/api/auth/login/", {
+    request<LoginResponse>("/api/auth/login/", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -604,6 +632,27 @@ export const api = {
 
   disconnectStripe: () =>
     request<null>("/api/payments/connect/", { method: "DELETE" }),
+
+  totpGenerate: (payload?: { user_id?: number; identifier?: string }) =>
+    request<TotpGenerateResponse>("/api/totp/generate/", {
+      method: "POST",
+      body: payload ? JSON.stringify(payload) : "{}",
+    }),
+
+  totpVerify: (payload: {
+    user_id?: number;
+    identifier?: string;
+    token: string;
+  }) =>
+    request<TotpVerifyResponse>("/api/totp/verify/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  totpDisable: () =>
+    request<{ detail: string }>("/api/totp/disable/", {
+      method: "POST",
+    }),
 
   transactions: () => request<Transaction[]>("/api/payments/transactions/"),
 

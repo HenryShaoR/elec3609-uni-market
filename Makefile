@@ -13,7 +13,7 @@ FRONTEND_FILES  := $(shell find frontend/src frontend/public frontend/index.html
 	touch $@
 
 .frontend-built: $(FRONTEND_FILES) frontend/Dockerfile
-	$(COMPOSE) --profile prod build nginx-prod
+	$(COMPOSE) --profile prod build frontend
 	touch $@
 
 # Development
@@ -27,11 +27,15 @@ prod: .frontend-built .backend-built
 	@echo "Docker compose done"
 
 # Linting and Tests
-lint:
-	npm --prefix ./frontend run lint
+fix-lint:
+	npm --prefix ./frontend run lint -- --fix
 
-test-backend:
-	$(COMPOSE) --profile dev run --rm --no-deps -e DB_HOST=db backend \
+lint: .frontend-built
+	$(COMPOSE) --profile dev run --rm --no-deps frontend \
+		npm run lint
+
+test-backend: .backend-built
+	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
 		python manage.py test --noinput
 
 test: lint test-backend
