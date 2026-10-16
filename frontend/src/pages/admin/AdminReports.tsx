@@ -17,6 +17,7 @@ import {
 } from "../../lib/product";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
+import { ImageContainer } from "../../components/ImageContainer";
 
 export function AdminReports() {
   useDocumentTitle("Reports · Admin");
@@ -107,11 +108,10 @@ function ReportQueue({
             type="button"
             aria-pressed={state === filter.value}
             onClick={() => setState(filter.value as "unresolved" | "resolved")}
-            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${
-              state === filter.value
-                ? "border-ink bg-ink text-paper"
-                : "border-line bg-surface text-ink-soft hover:text-ink"
-            }`}
+            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${state === filter.value
+              ? "border-ink bg-ink text-paper"
+              : "border-line bg-surface text-ink-soft hover:text-ink"
+              }`}
           >
             {filter.label}
           </button>
@@ -136,73 +136,26 @@ function ReportQueue({
                 key={report.id}
                 className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-col gap-1">
-                    {report.product ? (
-                      <span className="truncate text-sm font-medium text-ink">
-                        {report.product.title}
-                      </span>
-                    ) : (
-                      <span className="text-sm font-medium text-ink-faint">
-                        Listing removed
-                      </span>
-                    )}
-                    <span className="text-xs text-ink-soft">
-                      {report.reason_label} · reported by{" "}
-                      <Link
-                        to={`/users/${report.reporter.username}`}
-                        className="underline underline-offset-2"
-                      >
-                        @{report.reporter.username}
-                      </Link>
-                      {report.seller && (
-                        <>
-                          {" "}
-                          · seller{" "}
-                          <Link
-                            to={`/users/${report.seller.username}`}
-                            className="underline underline-offset-2"
-                          >
-                            @{report.seller.username}
-                          </Link>{" "}
-                          (
-                          <Link
-                            to={`/admin/listings?seller=${encodeURIComponent(report.seller.username)}`}
-                            className="underline underline-offset-2"
-                          >
-                            their listings
-                          </Link>
-                          )
-                        </>
-                      )}{" "}
-                      · {formatDate(report.created_at)}
-                    </span>
-                    {report.reporter_order && (
-                      <span className="w-fit rounded-md bg-warn-tint px-1.5 py-0.5 text-[11px] font-medium text-warn">
-                        Reporter bought this · Order {report.reporter_order}
-                      </span>
-                    )}
-                  </div>
 
-                  {isUnresolved ? (
-                    <span className="inline-block rounded-md border border-warn bg-warn-tint px-2.5 py-0.5 text-center text-xs font-semibold text-warn">
-                      Unresolved
-                    </span>
-                  ) : report.status === "upheld" ? (
-                    <span className="inline-block rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-red-600 dark:text-red-400">
-                      {upheldLabel(report.product)}
-                    </span>
-                  ) : (
-                    <span className="inline-block rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                      {report.product && !report.product.is_deleted
-                        ? "Approved · Listing kept"
-                        : "Approved"}
-                    </span>
-                  )}
-                </div>
+                {!isUnresolved && report.resolution_note && (
+                  <div className="text-xs leading-relaxed text-ink-soft">
+                    <span className="text-lg font-semibold text-ink">Outcome: </span>
+                    <div>
+                      {report.resolution_note}
+                      {report.resolved_at && (
+                        <span className="ml-2 text-ink-faint">
+                          ({formatDate(report.resolved_at)})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {report.product && <ReportedListing product={report.product} />}
 
+                {/* Replace the following section with a list of reports, for each report: Display the reason on the first line 
+                and the reporter's username. On click, the report detail gets expanded. before the list, have a summary of the 
+                number of reports received  */}
                 <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
                   {report.detail || (
                     <span className="text-ink-faint italic">
@@ -211,50 +164,32 @@ function ReportQueue({
                   )}
                 </p>
 
-                {!isUnresolved && report.resolution_note && (
-                  <div className="rounded-xl border border-line bg-paper px-3 py-2 text-xs leading-relaxed text-ink-soft">
-                    <span className="font-semibold text-ink">Outcome: </span>
-                    {report.resolution_note}
-                    {report.resolved_at && (
-                      <span className="ml-2 text-ink-faint">
-                        ({formatDate(report.resolved_at)})
-                      </span>
-                    )}
-                  </div>
-                )}
-
                 {isUnresolved && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                    <span className="text-xs text-ink-faint">
-                      Resolve ticket:
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="ghost"
-                        className="border border-emerald-600/30 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirmAction({
-                            report,
-                            decision: "approve",
-                          })
-                        }
-                      >
-                        {decisionCopy(report.product).approve}
-                      </Button>
-                      <Button
-                        variant="danger"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirmAction({
-                            report,
-                            decision: "reject",
-                          })
-                        }
-                      >
-                        {decisionCopy(report.product).reject}
-                      </Button>
-                    </div>
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        setConfirmAction({
+                          report,
+                          decision: "approve",
+                        })
+                      }
+                    >
+                      {decisionCopy(report.product).approve}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      disabled={busy}
+                      onClick={() =>
+                        setConfirmAction({
+                          report,
+                          decision: "reject",
+                        })
+                      }
+                    >
+                      {decisionCopy(report.product).reject}
+                    </Button>
                   </div>
                 )}
               </li>
@@ -312,25 +247,14 @@ function ReportQueue({
 function ReportedListing({ product }: { product: ReportedProduct }) {
   const body = (
     <>
-      {product.cover ? (
-        <img
-          src={product.cover}
-          alt=""
-          className="size-16 shrink-0 rounded-lg border border-line object-cover"
-        />
-      ) : (
-        <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed border-line-strong text-[10px] text-ink-faint">
-          No photo
-        </span>
-      )}
+      <ImageContainer
+        src={product.cover}
+        alt=""
+        className="size-32 shrink-0 rounded-lg border border-line object-cover"
+      />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-medium tabular-nums text-ink">
-            {formatMoney(product.price, true)}
-          </span>
-          <span className="text-xs text-ink-faint">
-            {product.category.name} · {CONDITION_LABELS[product.condition]}
-          </span>
+        <span className="flex items-center gap-2 text-lg font-bold tabular-nums text-ink">
+          {product.title}
           {product.is_deleted ? (
             <span className={`${STATUS_BADGE} bg-paper text-ink-faint`}>
               {removalLabel(product.removed_by)}
@@ -342,13 +266,17 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
               {STATUS_LABELS[product.status] ?? product.status}
             </span>
           )}
-          {product.high_risk_at && (
-            <span
-              className={`${STATUS_BADGE} border-flag bg-flag-tint text-flag`}
-            >
-              High risk
-            </span>
-          )}
+        </span>
+        <Link to={`/users/${product.seller.username}`} className="text-md font-light tabular-nums text-ink hover:underline">
+          @{product.seller.display_name}
+        </Link>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-medium tabular-nums text-ink">
+            {formatMoney(product.price, true)}
+          </span>
+          <span className="text-xs text-ink-faint">
+            {product.category.name} · {CONDITION_LABELS[product.condition]}
+          </span>
         </span>
         <span className="line-clamp-2 text-xs leading-relaxed text-ink-soft">
           {product.description || "No description."}
@@ -396,32 +324,31 @@ function settledReason(product: ReportedProduct | null) {
 function decisionCopy(product: ReportedProduct | null) {
   const title = product?.title ?? "this listing";
   const kept = {
-    approve: "Approve (Keep listing)",
-    approveTitle: "Approve Ticket (Keep listing)",
-    approveBody: `Are you sure you want to approve this ticket? The listing "${title}" will remain active on the marketplace and this ticket will be closed.`,
-    confirmApprove: "Confirm Approve (Keep listing)",
-    approveNote: "Approved: Listing kept on marketplace (ticket resolved)",
+    approve: "Ignore Tickets",
+    approveTitle: "Ignore Tickets",
+    approveBody: `Are you sure you want to ignore this ticket? The listing "${title}" will remain active on the marketplace and tickets will be closed.`,
+    confirmApprove: "Confirm Ignore Tickets",
+    approveNote: "Ignored: Listing kept on marketplace (ticket resolved)",
   };
   const situation = caseOf(product);
   if (situation === "live") {
     return {
       ...kept,
-      reject: "Reject (Take down)",
-      rejectTitle: "Reject Ticket (Take down listing)",
-      rejectBody: `Are you sure you want to reject? This will immediately take down "${title}", cancel active buyer reservations, and batch reject all open tickets for this product.`,
-      confirmReject: "Confirm Reject (Take down)",
-      rejectNote:
-        "Rejected: Listing taken down due to violation (ticket resolved)",
+      reject: "Take Down",
+      rejectTitle: "Take Down Listing",
+      rejectBody: `Are you sure you want to take down? This will immediately take down "${title}", cancel active buyer reservations.`,
+      confirmReject: "Confirm Take Down",
+      rejectNote: "Take Down: Listing taken down due to violation",
     };
   }
   if (situation === "sold") {
     return {
       ...kept,
-      reject: "Reject (Mark high risk)",
-      rejectTitle: "Reject Ticket (Mark high risk)",
-      rejectBody: `"${title}" has already sold, so it will stay listed. Rejecting marks it high risk, warns its buyer so they can report the order, and closes all open tickets for this product.`,
-      confirmReject: "Confirm Reject (Mark high risk)",
-      rejectNote: "Rejected: Sold listing marked high risk (ticket resolved)",
+      reject: "Refund",
+      rejectTitle: "Refund Buyer",
+      rejectBody: `"${title}" has already sold. Do you want to refund the buyer?`,
+      confirmReject: "Confirm Refund",
+      rejectNote: "Refunded: Refunded buyer",
     };
   }
   const reason = settledReason(product);
@@ -458,11 +385,4 @@ function outcomeMessage(
     return "Tickets resolved: rejected. The listing had already sold, so it is now marked high risk, its buyer has been warned, and all related open tickets have been closed.";
   }
   return "Ticket resolved: violation upheld.";
-}
-
-function upheldLabel(product: ReportedProduct | null) {
-  if (product?.removed_by === "seller") return "Upheld · Seller had deleted it";
-  if (product?.is_deleted) return "Rejected · Listing taken down";
-  if (product?.high_risk_at) return "Rejected · Marked high risk";
-  return "Rejected";
 }
