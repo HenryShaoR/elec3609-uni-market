@@ -875,7 +875,7 @@ function RefundModal({
   const deliveryFee = Number(order.delivery_fee) || 0;
   const orderWorth = Number(order.total) || productPrice + deliveryFee;
 
-  const [amountStr, setAmountStr] = useState(orderWorth.toFixed(2));
+  const [amountStr, setAmountStr] = useState((orderWorth * 0.5).toFixed(2));
   const [note, setNote] = useState("");
 
   const amountNum = parseFloat(amountStr);
@@ -1002,47 +1002,47 @@ function RefundModal({
           </div>
 
           {/* Slider */}
-          <div className="flex flex-col gap-2 pt-1">
-            <div className="relative flex items-center w-full h-4">
-              <span
-                aria-hidden
-                className="absolute inset-x-0 h-2 rounded-full bg-line"
-              />
-              <span
-                aria-hidden
-                className="absolute left-0 h-2 rounded-full bg-brand transition-all duration-75"
-                style={{ width: `${percent}%` }}
-              />
-              <input
-                type="range"
-                min={0}
-                max={orderWorth}
-                step={0.01}
-                value={sliderValue}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  setAmountStr(val.toFixed(2));
-                }}
-                style={{
-                  background: `linear-gradient(to right, var(--color-brand) 0%, var(--color-brand) ${percent}%, var(--color-line) ${percent}%, var(--color-line) 100%)`,
-                }}
-                className="relative z-10 w-full accent-brand cursor-pointer h-2 rounded-lg appearance-none bg-transparent"
-              />
-            </div>
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="inline-flex items-center gap-1 rounded-md bg-brand-tint px-2 py-0.5 font-semibold text-brand">
-                Refund: {formatMoney(isValid ? amountNum : 0, true)}
+          <div className="flex flex-col gap-1.5 pt-1">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-brand shrink-0">
+                Buyer
               </span>
-              {order.status === "paid" && isValid && (
-                <span className="text-ink-soft font-medium">
-                  Seller keeps:{" "}
-                  <span className="text-ink font-semibold">
-                    {formatMoney(sellerPayout, true)}
-                  </span>
-                </span>
-              )}
-              <span className="font-mono text-ink-faint">
-                Max: {formatMoney(orderWorth, true)}
+              <div className="relative flex-1 flex items-center h-4">
+                <span
+                  aria-hidden
+                  className="absolute inset-x-0 h-2 rounded-full bg-line"
+                />
+                <span
+                  aria-hidden
+                  className="absolute left-0 h-2 rounded-full bg-brand transition-all duration-75"
+                  style={{ width: `${percent}%` }}
+                />
+                <input
+                  type="range"
+                  min={0.01}
+                  max={orderWorth}
+                  step={0.01}
+                  value={sliderValue}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    setAmountStr(val.toFixed(2));
+                  }}
+                  style={{
+                    background: `linear-gradient(to right, var(--color-brand) 0%, var(--color-brand) ${percent}%, var(--color-line) ${percent}%, var(--color-line) 100%)`,
+                  }}
+                  className="relative z-10 w-full accent-brand cursor-pointer h-2 rounded-lg appearance-none bg-transparent"
+                />
+              </div>
+              <span className="text-xs font-semibold text-ink-soft shrink-0">
+                Seller
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs font-mono font-semibold">
+              <span className="text-brand">
+                {formatMoney(isValid ? amountNum : 0, true)}
+              </span>
+              <span className="text-ink">
+                {formatMoney(sellerPayout, true)}
               </span>
             </div>
           </div>
