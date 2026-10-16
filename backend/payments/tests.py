@@ -129,7 +129,7 @@ class CheckoutSessionTests(TestCase):
         url = reverse('payments:checkout', args=[self.order.number])
         response = self.client.post(url)
         
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
         self.assertEqual(response.data['detail'], 'Stripe is down')
 
 class StripeWebhookTests(TestCase):

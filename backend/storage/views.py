@@ -1,9 +1,12 @@
 import boto3
+import logging
 from django.conf import settings
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+logger = logging.getLogger(__name__)
 
 def get_s3_client():
     return boto3.client(
@@ -42,7 +45,8 @@ def presigned_url(request):
         )
         return Response({'url': url, 'key': key})
     except Exception as e:
-        return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        logger.error(str(e))
+        return Response({'detail': 'Unexpected error generating presigned URL'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -64,4 +68,5 @@ def delete_file(request):
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
     except Exception as e:
-        return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        logger.error(str(e))
+        return Response({'detail': 'Unexpected error deleting file'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

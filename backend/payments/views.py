@@ -107,7 +107,8 @@ class CreateCheckoutSessionView(APIView):
             session = stripe.checkout.Session.create(**session_kwargs)
             return Response({'url': session.url})
         except Exception as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(str(e))
+            return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @method_decorator(csrf_exempt, name='dispatch')
 class StripeWebhookView(APIView):
@@ -185,7 +186,8 @@ class StripeConnectView(APIView):
                 user.stripe_account_id = account.id
                 user.save(update_fields=['stripe_account_id'])
             except Exception as e:
-                return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+                logger.error(str(e))
+                return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         try:
             frontend_url = get_frontend_url(request)
@@ -197,7 +199,8 @@ class StripeConnectView(APIView):
             )
             return Response({'url': account_link.url})
         except Exception as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(str(e))
+            return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     def delete(self, request):
         user = request.user
         if user.stripe_account_id:
@@ -248,4 +251,5 @@ class PayoutView(APIView):
             user.save(update_fields=['balance'])
             return Response({'detail': 'Transfer successful.'})
         except Exception as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(str(e))
+            return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
