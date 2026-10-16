@@ -716,6 +716,7 @@ export const api = {
     product_id: number;
     reason: string;
     detail?: string;
+    order_id?: number | string;
   }) =>
     request<Report>("/api/reports/", {
       method: "POST",
