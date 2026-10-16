@@ -293,7 +293,7 @@ export function ProductDetail() {
               )}
           </div>
 
-          <dl className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface text-sm">
+          <dl className="divide-y divide-line rounded-2xl border border-line bg-surface text-sm">
             <Row label="Category">
               <CategoryChip
                 slug={product.category.slug}
@@ -306,9 +306,9 @@ export function ProductDetail() {
             <Row label="Listed">{formatDate(product.created_at)}</Row>
             <Row label="Trade methods">
               {!owner &&
-              !guest &&
-              product.allows_pickup &&
-              product.allows_delivery ? (
+                !guest &&
+                product.allows_pickup &&
+                product.allows_delivery ? (
                 <div className="flex flex-col gap-2 mt-0.5">
                   <label className="flex items-center justify-end gap-2 cursor-pointer">
                     <span>Face-to-face</span>
