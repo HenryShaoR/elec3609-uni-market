@@ -312,10 +312,12 @@ export function OrderDetail() {
               <span className="truncate text-md font-medium text-ink">
                 {order.product.title}
               </span>
-              <CategoryChip
-                slug={order.product.category.slug}
-                name={order.product.category.name}
-              />
+              <span>
+                <CategoryChip
+                  slug={order.product.category.slug}
+                  name={order.product.category.name}
+                />
+              </span>
             </div>
           </Link>
           <div className="border-b border-line" />
@@ -370,7 +372,11 @@ export function OrderDetail() {
         )}
 
         {order.status === "paid" && buyer && (
-          <section className="flex flex-wrap gap-2 justify-end">
+          <section className="flex flex-wrap gap-2 justify-between">
+            <Button variant="ghost" onClick={() => { }}>
+              Report This Order
+            </Button>
+
             <Button onClick={() => setCompleting(true)}>
               Confirm received
             </Button>
