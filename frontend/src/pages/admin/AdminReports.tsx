@@ -886,6 +886,15 @@ function RefundModal({
       ? Math.max(0, Math.round((orderWorth - amountNum) * 100) / 100)
       : 0;
 
+  const sliderValue = isNaN(amountNum)
+    ? 0
+    : Math.min(orderWorth, Math.max(0, amountNum));
+
+  const percent = Math.min(
+    100,
+    Math.max(0, (sliderValue / (orderWorth || 1)) * 100),
+  );
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && !busy) {
@@ -963,49 +972,79 @@ function RefundModal({
           </div>
         </div>
 
-        {/* Refund Nomination Input */}
-        <div className="flex flex-col gap-2">
-          <label className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
-            Nominated Refund Amount ($0.01 – {formatMoney(orderWorth, true)})
-          </label>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-soft">
-              $
+        {/* Refund Amount: Number Input & Slider */}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
+              Refund Amount
+            </label>
+            <span className="font-mono text-xs font-semibold text-brand">
+              {((sliderValue / (orderWorth || 1)) * 100).toFixed(0)}%
             </span>
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              max={orderWorth}
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              className="w-full rounded-xl border border-line bg-paper pl-8 pr-3 py-2 text-base font-semibold text-ink outline-none transition-colors focus:border-brand"
-              placeholder="0.00"
-            />
           </div>
 
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setAmountStr(orderWorth.toFixed(2))}
-              className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
-            >
-              Full (100%)
-            </button>
-            <button
-              type="button"
-              onClick={() => setAmountStr((orderWorth * 0.5).toFixed(2))}
-              className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
-            >
-              50% Partial
-            </button>
-            <button
-              type="button"
-              onClick={() => setAmountStr((orderWorth * 0.25).toFixed(2))}
-              className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
-            >
-              25% Partial
-            </button>
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-soft">
+                $
+              </span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={orderWorth}
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                className="w-full rounded-xl border border-line bg-paper pl-8 pr-3 py-2 text-base font-semibold text-ink outline-none transition-colors focus:border-brand"
+                placeholder="0.00"
+              />
+            </div>
+          </div>
+
+          {/* Slider */}
+          <div className="flex flex-col gap-2 pt-1">
+            <div className="relative flex items-center w-full h-4">
+              <span
+                aria-hidden
+                className="absolute inset-x-0 h-2 rounded-full bg-line"
+              />
+              <span
+                aria-hidden
+                className="absolute left-0 h-2 rounded-full bg-brand transition-all duration-75"
+                style={{ width: `${percent}%` }}
+              />
+              <input
+                type="range"
+                min={0}
+                max={orderWorth}
+                step={0.01}
+                value={sliderValue}
+                onChange={(e) => {
+                  const val = parseFloat(e.target.value);
+                  setAmountStr(val.toFixed(2));
+                }}
+                style={{
+                  background: `linear-gradient(to right, var(--color-brand) 0%, var(--color-brand) ${percent}%, var(--color-line) ${percent}%, var(--color-line) 100%)`,
+                }}
+                className="relative z-10 w-full accent-brand cursor-pointer h-2 rounded-lg appearance-none bg-transparent"
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-brand-tint px-2 py-0.5 font-semibold text-brand">
+                Refund: {formatMoney(isValid ? amountNum : 0, true)}
+              </span>
+              {order.status === "paid" && isValid && (
+                <span className="text-ink-soft font-medium">
+                  Seller keeps:{" "}
+                  <span className="text-ink font-semibold">
+                    {formatMoney(sellerPayout, true)}
+                  </span>
+                </span>
+              )}
+              <span className="font-mono text-ink-faint">
+                Max: {formatMoney(orderWorth, true)}
+              </span>
+            </div>
           </div>
 
           {!isValid && amountStr && (
@@ -1015,41 +1054,6 @@ function RefundModal({
             </p>
           )}
         </div>
-
-        {/* Live Calculation Distribution */}
-        {isValid && (
-          <div className="rounded-xl border border-line bg-surface/70 p-3.5 flex flex-col gap-2 text-xs">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-              Settlement Breakdown
-            </span>
-            <div className="flex items-center justify-between">
-              <span className="text-ink-soft">Nominated refund amount:</span>
-              <span className="font-semibold text-ink">
-                {formatMoney(amountNum, true)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between border-t border-line/60 pt-1.5 font-medium">
-              <span className="text-ink font-semibold">
-                Buyer Balance Increase:
-              </span>
-              <span className="font-bold text-sm text-emerald-600">
-                +{formatMoney(buyerCredit, true)}
-              </span>
-            </div>
-
-            {order.status === "paid" && (
-              <div className="flex items-center justify-between border-t border-line/60 pt-1.5">
-                <span className="text-ink-soft">
-                  Seller Payout Remainder ({formatMoney(orderWorth, true)} -{" "}
-                  {formatMoney(amountNum, true)}):
-                </span>
-                <span className="font-bold text-sm text-brand">
-                  +{formatMoney(sellerPayout, true)}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
 
         {/* Optional Resolution Note */}
         <div className="flex flex-col gap-1.5">
