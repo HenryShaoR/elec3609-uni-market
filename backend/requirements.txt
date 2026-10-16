@@ -12,3 +12,4 @@ channels-redis
 daphne
 gunicorn
 pyotp
+coverage

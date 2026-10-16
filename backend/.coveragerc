@@ -1,0 +1,18 @@
+[run]
+source = .
+omit =
+    */migrations/*
+    */tests.py
+    */test_*.py
+    */tests/*
+    */.venv/*
+    manage.py
+    core/asgi.py
+    core/wsgi.py
+
+[report]
+show_missing = True
+skip_covered = False
+
+[html]
+directory = htmlcov

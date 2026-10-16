@@ -1,7 +1,7 @@
 include .env
 export
 
-.PHONY: all dev prod lint test test-backend clean reset
+.PHONY: all dev prod lint test test-backend coverage clean reset
 
 COMPOSE         := docker compose
 BACKEND_FILES   := $(shell find backend -type f ! -path '*/__pycache__/*' ! -path '*/.venv/*')
@@ -38,13 +38,19 @@ test-backend: .backend-built
 	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
 		python manage.py test --noinput
 
+coverage: .backend-built
+	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
+		sh -c "coverage run --rcfile=.coveragerc manage.py test --noinput && coverage report --rcfile=.coveragerc && coverage html --rcfile=.coveragerc"
+
 test: lint test-backend
 
 # Cleanup
 clean:
 	rm -f .backend-built .frontend-built
+	rm -rf backend/.coverage backend/htmlcov
 	$(COMPOSE) --profile dev --profile prod down --remove-orphans
 
 reset:
 	rm -f .backend-built .frontend-built
+	rm -rf backend/.coverage backend/htmlcov
 	$(COMPOSE) --profile dev --profile prod down --volumes --remove-orphans
