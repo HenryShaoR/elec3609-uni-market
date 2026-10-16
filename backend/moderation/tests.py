@@ -11,6 +11,7 @@ from django.utils import timezone
 from accounts.models import Notification, User
 from catalog.models import Category, Product
 from orders.models import Order
+from payments.models import Transaction
 
 from .models import Report
 
@@ -135,6 +136,59 @@ class ReportApiTests(ReportSetup):
         self.assertEqual(row['status_label'], 'Upheld')
         self.assertEqual(row['resolution_note'], 'Listing removed.')
 
+    def test_cannot_report_unavailable_listing_unless_reporter_is_buyer_who_paid(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+        self.client.force_login(self.reporter)
+        response = self.send()
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('available or the order has been paid', response.json()['detail'])
+
+    def test_reporter_can_report_sold_listing_if_they_paid_for_it(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+        Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('20.00'),
+            delivery_fee=Decimal('5.00'),
+            status=Order.Status.PAID,
+            expires_at=timezone.now(),
+        )
+        self.client.force_login(self.reporter)
+        response = self.send()
+        self.assertEqual(response.status_code, 201)
+
+    def test_reporter_cannot_report_with_unpaid_order(self):
+        order = Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('20.00'),
+            status=Order.Status.PENDING,
+            expires_at=timezone.now(),
+        )
+        self.product.status = Product.Status.RESERVED
+        self.product.save(update_fields=['status'])
+        self.client.force_login(self.reporter)
+        response = self.send(order_id=order.number)
+        self.assertEqual(response.status_code, 403)
+
+    def test_reporter_can_report_with_valid_paid_order_id(self):
+        order = Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('20.00'),
+            status=Order.Status.PAID,
+            expires_at=timezone.now(),
+        )
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+        self.client.force_login(self.reporter)
+        response = self.send(order_id=order.number)
+        self.assertEqual(response.status_code, 201)
 
 
 class AdminSetup(ReportSetup):
@@ -460,6 +514,132 @@ class AdminReportTests(AdminSetup):
         self.assertEqual(self.report.status, 'upheld')
         self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
 
+
+class AdminRefundTests(AdminSetup):
+    def setUp(self):
+        super().setUp()
+        # Item: $90, Delivery: $10 -> Total order worth: $100
+        self.product.price = Decimal('90.00')
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+        self.order = Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('90.00'),
+            delivery_fee=Decimal('10.00'),
+            status=Order.Status.PAID,
+            expires_at=timezone.now(),
+        )
+        self.reporter.balance = Decimal('0.00')
+        self.reporter.save(update_fields=['balance'])
+        self.seller.balance = Decimal('0.00')
+        self.seller.save(update_fields=['balance'])
+
+    def resolve_url(self):
+        return reverse('moderation:admin-report-resolve', args=[self.report.id])
+
+    def test_refund_requires_upheld_status(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'dismissed', 'refund_amount': '50.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_refund_amount_must_be_positive(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '0.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_refund_cannot_exceed_order_total(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '100.01'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Refund amount must be between', response.json()['detail'])
+
+    def test_partial_refund_math_and_seller_payout(self):
+        # Admin decides to refund $50 out of 100:
+        # Buyer gets $50 + 5% ($2.50) = $52.50
+        # Seller gets $100 - $50 = $50.00
+        # Order status becomes COMPLETED
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '50.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.reporter.refresh_from_db()
+        self.seller.refresh_from_db()
+        self.order.refresh_from_db()
+        self.report.refresh_from_db()
+
+        self.assertEqual(self.reporter.balance, Decimal('52.50'))
+        self.assertEqual(self.seller.balance, Decimal('50.00'))
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+        self.assertEqual(self.report.status, 'upheld')
+
+        buyer_tx = Transaction.objects.filter(user=self.reporter, type=Transaction.TransactionType.REFUND).first()
+        self.assertIsNotNone(buyer_tx)
+        self.assertEqual(buyer_tx.amount, Decimal('52.50'))
+
+        seller_tx = Transaction.objects.filter(user=self.seller, type=Transaction.TransactionType.EARNING).first()
+        self.assertIsNotNone(seller_tx)
+        self.assertEqual(seller_tx.amount, Decimal('50.00'))
+
+        self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
+        self.assertTrue(Notification.objects.filter(user=self.seller, kind=Notification.Kind.ORDER_PLACED).exists())
+
+    def test_full_refund_math_and_order_status(self):
+        # Admin decides full refund of $100:
+        # Buyer gets $100 + 5% ($5.00) = $105.00
+        # Seller gets $0.00
+        # Order status becomes REFUNDED
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '100.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.reporter.refresh_from_db()
+        self.seller.refresh_from_db()
+        self.order.refresh_from_db()
+
+        self.assertEqual(self.reporter.balance, Decimal('105.00'))
+        self.assertEqual(self.seller.balance, Decimal('0.00'))
+        self.assertEqual(self.order.status, Order.Status.REFUNDED)
+
+        # No earning transaction for seller since remainder is 0
+        self.assertFalse(Transaction.objects.filter(user=self.seller, type=Transaction.TransactionType.EARNING).exists())
+
+    def test_admin_queue_serializer_includes_order_details(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-report-list')
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        report_data = next((r for r in data if r['id'] == self.report.id), None)
+        self.assertIsNotNone(report_data)
+        self.assertIsNotNone(report_data['order'])
+        self.assertEqual(report_data['order']['number'], self.order.number)
+        self.assertEqual(report_data['order']['price'], '90.00')
+        self.assertEqual(report_data['order']['delivery_fee'], '10.00')
+        self.assertEqual(report_data['order']['total'], '100.00')
+        self.assertEqual(report_data['order']['status'], 'paid')
+        self.assertEqual(report_data['order']['buyer']['username'], self.reporter.username)
 
 
 class AdminUserTests(AdminSetup):

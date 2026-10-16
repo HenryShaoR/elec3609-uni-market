@@ -245,21 +245,23 @@ export function ProductDetail() {
                       aria-hidden
                     />
                   </IconAction>
-                  <IconAction
-                    label="Report"
-                    hoverClass="hover:text-ink"
-                    active={reporting}
-                    onClick={() => {
-                      setReported(false);
-                      setReporting(true);
-                    }}
-                  >
-                    <CircleAlert
-                      className="size-5"
-                      strokeWidth={1.8}
-                      aria-hidden
-                    />
-                  </IconAction>
+                  {product.status === "available" && (
+                    <IconAction
+                      label="Report"
+                      hoverClass="hover:text-ink"
+                      active={reporting}
+                      onClick={() => {
+                        setReported(false);
+                        setReporting(true);
+                      }}
+                    >
+                      <CircleAlert
+                        className="size-5"
+                        strokeWidth={1.8}
+                        aria-hidden
+                      />
+                    </IconAction>
+                  )}
                 </div>
               )}
               {owner && (

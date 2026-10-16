@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
@@ -15,6 +16,7 @@ from core.websockets import send_badge_update
 
 from catalog.models import Product
 from orders.models import Order
+from payments.models import Transaction
 
 from .models import Report
 from .permissions import IsAdministrator
@@ -135,6 +137,44 @@ class ReportViewSet(
                     {'detail': 'You cannot report your own listing.'},
                     status=status.HTTP_409_CONFLICT,
                 )
+
+            # Ticket can only be raised if order/listing is available or paid by the reporter
+            if data.get('order_id'):
+                order_filter = (
+                    Q(id=data['order_id'])
+                    if str(data['order_id']).isdigit()
+                    else Q(number=data['order_id'])
+                )
+                matching_order = Order.objects.filter(
+                    order_filter, product=product, buyer=request.user
+                ).first()
+                if not matching_order:
+                    return Response(
+                        {'detail': 'Specified order was not found for this listing.'},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+                if matching_order.status not in (Order.Status.PAID, Order.Status.COMPLETED):
+                    return Response(
+                        {'detail': 'A ticket can only be raised for an order that has been paid.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+            elif product.status != Product.Status.AVAILABLE:
+                has_paid_order = Order.objects.filter(
+                    product=product,
+                    buyer=request.user,
+                    status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                ).exists()
+                if not has_paid_order:
+                    return Response(
+                        {
+                            'detail': (
+                                'A ticket can only be raised if the listing is '
+                                'available or the order has been paid by you.'
+                            )
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
             if Report.objects.filter(
                 reporter=request.user, product=product, status__in=Report.OPEN_STATUSES
             ).exists():
@@ -164,7 +204,11 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             Report.objects.select_related(
                 'reporter', 'product', 'product__category', 'product__seller'
             )
-            .prefetch_related('product__images')
+            .prefetch_related(
+                'product__images',
+                'product__orders',
+                'product__orders__buyer',
+            )
             .annotate(
                 reporter_order=Subquery(bought_by_reporter()),
                 conversation_id=Subquery(conversation_by_reporter()),
@@ -243,6 +287,114 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             if data['suspend_seller']:
                 seller.is_active = False
                 seller.save(update_fields=['is_active'])
+
+            refund_amount = data.get('refund_amount')
+            if refund_amount is not None:
+                order = (
+                    Order.objects.select_for_update()
+                    .filter(
+                        product=product,
+                        buyer=report.reporter,
+                        status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                    )
+                    .first()
+                )
+                if not order and product:
+                    order = (
+                        Order.objects.select_for_update()
+                        .filter(
+                            product=product,
+                            status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                        )
+                        .first()
+                    )
+                if not order:
+                    return Response(
+                        {'detail': 'No paid or completed order found for this listing to refund.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                max_refund = order.total
+                if refund_amount <= Decimal('0') or refund_amount > max_refund:
+                    return Response(
+                        {
+                            'detail': (
+                                f'Refund amount must be between $0.01 and ${max_refund}.'
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                R = refund_amount
+                service_fee_refund = (R * Decimal('0.05')).quantize(
+                    Decimal('0.01'), rounding=ROUND_HALF_UP
+                )
+                buyer_credit = R + service_fee_refund
+
+                buyer = User.objects.select_for_update().get(pk=order.buyer_id)
+                buyer.balance += buyer_credit
+                buyer.save(update_fields=['balance'])
+
+                Transaction.objects.create(
+                    user=buyer,
+                    amount=buyer_credit,
+                    type=Transaction.TransactionType.REFUND,
+                    description=f'Refund for order {order.number} ({product.title})',
+                )
+
+                Notification.objects.create(
+                    user_id=buyer.id,
+                    kind=Notification.Kind.TICKET_RESOLVED,
+                    title=f'Refund processed for order {order.number}',
+                    body=(
+                        f'A refund of ${buyer_credit} (including service fee refund) '
+                        f'has been credited to your balance for {product.title}.'
+                    ),
+                    product=product,
+                )
+                send_badge_update(buyer.id)
+
+                if order.status == Order.Status.PAID:
+                    seller_remainder = max_refund - R
+                    if seller_remainder > Decimal('0'):
+                        seller_user = User.objects.select_for_update().get(pk=order.seller_id)
+                        seller_user.balance += seller_remainder
+                        seller_user.save(update_fields=['balance'])
+
+                        Transaction.objects.create(
+                            user=seller_user,
+                            amount=seller_remainder,
+                            type=Transaction.TransactionType.EARNING,
+                            description=f'Payout for order {order.number} ({product.title})',
+                        )
+
+                        Notification.objects.create(
+                            user_id=seller_user.id,
+                            kind=Notification.Kind.ORDER_PLACED,
+                            title=f'Payout for order {order.number}',
+                            body=(
+                                f'${seller_remainder} has been added to your balance for '
+                                f'{product.title}.'
+                            ),
+                            product=product,
+                        )
+                        send_badge_update(seller_user.id)
+
+                    order.status = (
+                        Order.Status.REFUNDED
+                        if seller_remainder == Decimal('0')
+                        else Order.Status.COMPLETED
+                    )
+                    order.closed_at = timezone.now()
+                    order.save(update_fields=['status', 'closed_at'])
+                elif order.status == Order.Status.COMPLETED and R == max_refund:
+                    order.status = Order.Status.REFUNDED
+                    order.save(update_fields=['status'])
+
+                if not data.get('note'):
+                    data['note'] = (
+                        f'Refund of ${R} (+${service_fee_refund} fee refund) issued to buyer.'
+                    )
 
             verdict = data['status']
             report.resolve(verdict, data.get('note', ''))

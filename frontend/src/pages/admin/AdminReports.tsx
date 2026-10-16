@@ -8,6 +8,7 @@ import { ApiError, api } from "../../lib/api";
 import type {
   AdminParty,
   AdminReport,
+  AdminReportOrder,
   Message,
   ReportedProduct,
 } from "../../lib/api";
@@ -66,6 +67,10 @@ function ReportQueue({
   const [confirmAction, setConfirmAction] = useState<{
     group: GroupedReport;
     decision: "approve" | "reject";
+  } | null>(null);
+  const [refundAction, setRefundAction] = useState<{
+    group: GroupedReport;
+    order: AdminReportOrder;
   } | null>(null);
   const [viewConversation, setViewConversation] = useState<{
     conversationId: number;
@@ -127,7 +132,10 @@ function ReportQueue({
     onProblem(null);
     onOutcome(null);
     try {
-      const copy = decisionCopy(group.product);
+      const hasOrder = Boolean(
+        group.reports.some((r) => r.order || r.reporter_order),
+      );
+      const copy = decisionCopy(group.product, hasOrder);
       const openReports = group.reports.filter((r) =>
         ["open", "reviewing"].includes(r.status),
       );
@@ -151,7 +159,8 @@ function ReportQueue({
           status: "upheld",
           note: copy.rejectNote,
           take_down:
-            decision === "reject" && caseOf(group.product) !== "settled",
+            decision === "reject" &&
+            caseOf(group.product, hasOrder) !== "settled",
         });
         updatedProduct = updated.product;
       }
@@ -164,6 +173,46 @@ function ReportQueue({
         error instanceof ApiError
           ? error.message
           : "Could not resolve this ticket. Please try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function executeRefund(nominatedAmount: number, note?: string) {
+    if (!refundAction) return;
+    const { group } = refundAction;
+    setBusy(true);
+    onProblem(null);
+    onOutcome(null);
+    try {
+      const openReports = group.reports.filter((r) =>
+        ["open", "reviewing"].includes(r.status),
+      );
+      const targetReport = openReports[0] || group.reports[0];
+      if (!targetReport) return;
+
+      const feeRefund = Math.round(nominatedAmount * 5) / 100;
+      const buyerTotal = nominatedAmount + feeRefund;
+      const defaultNote = `Refund of $${nominatedAmount.toFixed(2)} (+$${feeRefund.toFixed(2)} service fees) issued to buyer.`;
+
+      await api.resolveReport(targetReport.id, {
+        status: "upheld",
+        refund_amount: nominatedAmount,
+        note: note?.trim() || defaultNote,
+        take_down: caseOf(group.product, true) !== "settled",
+      });
+
+      onOutcome(
+        `Ticket resolved: refund of ${formatMoney(buyerTotal, true)} processed to buyer balance. Remainder paid to seller.`,
+      );
+      setRefundAction(null);
+      setAttempt((n) => n + 1);
+    } catch (error) {
+      onProblem(
+        error instanceof ApiError
+          ? error.message
+          : "Could not process refund. Please try again.",
       );
     } finally {
       setBusy(false);
@@ -260,80 +309,126 @@ function ReportQueue({
                   ))}
                 </div>
 
-                {isUnresolved && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                    <Button
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() =>
-                        setConfirmAction({
-                          group,
-                          decision: "approve",
-                        })
-                      }
-                    >
-                      {decisionCopy(group.product).approve}
-                    </Button>
-                    <Button
-                      variant="danger"
-                      disabled={busy}
-                      onClick={() =>
-                        setConfirmAction({
-                          group,
-                          decision: "reject",
-                        })
-                      }
-                    >
-                      {decisionCopy(group.product).reject}
-                    </Button>
-                  </div>
-                )}
+                {isUnresolved &&
+                  (() => {
+                    const hasOrder = Boolean(
+                      group.reports.some((r) => r.order || r.reporter_order),
+                    );
+                    const copy = decisionCopy(group.product, hasOrder);
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() =>
+                            setConfirmAction({
+                              group,
+                              decision: "approve",
+                            })
+                          }
+                        >
+                          {copy.approve}
+                        </Button>
+                        <Button
+                          variant="danger"
+                          disabled={busy}
+                          onClick={() => {
+                            if (copy.reject === "Refund") {
+                              const order = group.reports.find((r) => r.order)
+                                ?.order || {
+                                id: 0,
+                                number:
+                                  group.reports.find((r) => r.reporter_order)
+                                    ?.reporter_order || "N/A",
+                                price: group.product
+                                  ? String(group.product.price)
+                                  : "0.00",
+                                delivery_fee: "0.00",
+                                total: group.product
+                                  ? String(group.product.price)
+                                  : "0.00",
+                                status: "paid" as const,
+                                buyer: group.reports[0]?.reporter || null,
+                              };
+                              setRefundAction({ group, order });
+                              return;
+                            }
+                            setConfirmAction({
+                              group,
+                              decision: "reject",
+                            });
+                          }}
+                        >
+                          {copy.reject}
+                        </Button>
+                      </div>
+                    );
+                  })()}
               </li>
             );
           })}
         </ul>
       )}
 
-      {confirmAction && (
-        <Modal
-          title={
-            confirmAction.decision === "approve"
-              ? decisionCopy(confirmAction.group.product).approveTitle
-              : decisionCopy(confirmAction.group.product).rejectTitle
-          }
-          content={
-            confirmAction.decision === "approve"
-              ? decisionCopy(confirmAction.group.product).approveBody
-              : decisionCopy(confirmAction.group.product).rejectBody
-          }
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setConfirmAction(null)}
-              >
-                Cancel
-              </Button>
-              {confirmAction.decision === "approve" ? (
-                <Button
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                  loading={busy}
-                  onClick={executeDecision}
-                >
-                  {decisionCopy(confirmAction.group.product).confirmApprove}
-                </Button>
-              ) : (
-                <Button
-                  variant="danger"
-                  loading={busy}
-                  onClick={executeDecision}
-                >
-                  {decisionCopy(confirmAction.group.product).confirmReject}
-                </Button>
-              )}
-            </>
-          }
+      {confirmAction &&
+        (() => {
+          const hasOrder = Boolean(
+            confirmAction.group.reports.some(
+              (r) => r.order || r.reporter_order,
+            ),
+          );
+          const copy = decisionCopy(confirmAction.group.product, hasOrder);
+          return (
+            <Modal
+              title={
+                confirmAction.decision === "approve"
+                  ? copy.approveTitle
+                  : copy.rejectTitle
+              }
+              content={
+                confirmAction.decision === "approve"
+                  ? copy.approveBody
+                  : copy.rejectBody
+              }
+              footer={
+                <>
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setConfirmAction(null)}
+                  >
+                    Cancel
+                  </Button>
+                  {confirmAction.decision === "approve" ? (
+                    <Button
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      loading={busy}
+                      onClick={executeDecision}
+                    >
+                      {copy.confirmApprove}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="danger"
+                      loading={busy}
+                      onClick={executeDecision}
+                    >
+                      {copy.confirmReject}
+                    </Button>
+                  )}
+                </>
+              }
+            />
+          );
+        })()}
+
+      {refundAction && (
+        <RefundModal
+          group={refundAction.group}
+          order={refundAction.order}
+          busy={busy}
+          onClose={() => setRefundAction(null)}
+          onConfirm={executeRefund}
         />
       )}
 
@@ -387,7 +482,17 @@ function ReportItem({
               @{report.reporter.username}
             </Link>
           </span>
-          {report.reporter_order && (
+          {report.order ? (
+            <Link
+              to={`/orders/${report.order.number}`}
+              onClick={(e) => e.stopPropagation()}
+              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft hover:border-line-strong hover:text-ink"
+              title="View associated order"
+            >
+              Order #{report.order.number} (
+              {formatMoney(report.order.total, true)})
+            </Link>
+          ) : report.reporter_order ? (
             <Link
               to={`/orders/${report.reporter_order}`}
               onClick={(e) => e.stopPropagation()}
@@ -396,7 +501,7 @@ function ReportItem({
             >
               Order #{report.reporter_order}
             </Link>
-          )}
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -666,9 +771,12 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
 
 type TicketCase = "live" | "sold" | "settled";
 
-function caseOf(product: ReportedProduct | null): TicketCase {
+function caseOf(
+  product: ReportedProduct | null,
+  hasOrder: boolean = false,
+): TicketCase {
   if (!product || product.is_deleted || product.high_risk_at) return "settled";
-  if (product.status === "sold") return "sold";
+  if (product.status === "sold" || hasOrder) return "sold";
   return "live";
 }
 
@@ -680,7 +788,10 @@ function settledReason(product: ReportedProduct | null) {
   return "is already marked high risk";
 }
 
-function decisionCopy(product: ReportedProduct | null) {
+function decisionCopy(
+  product: ReportedProduct | null,
+  hasOrder: boolean = false,
+) {
   const title = product?.title ?? "this listing";
   const kept = {
     approve: "Ignore Tickets",
@@ -689,7 +800,7 @@ function decisionCopy(product: ReportedProduct | null) {
     confirmApprove: "Confirm Ignore Tickets",
     approveNote: "Ignored: Listing kept on marketplace (ticket resolved)",
   };
-  const situation = caseOf(product);
+  const situation = caseOf(product, hasOrder);
   if (situation === "live") {
     return {
       ...kept,
@@ -705,7 +816,7 @@ function decisionCopy(product: ReportedProduct | null) {
       ...kept,
       reject: "Refund",
       rejectTitle: "Refund Buyer",
-      rejectBody: `"${title}" has already sold. Do you want to refund the buyer?`,
+      rejectBody: `"${title}" has already sold or been ordered. Do you want to issue a refund?`,
       confirmReject: "Confirm Refund",
       rejectNote: "Refunded: Refunded buyer",
     };
@@ -744,4 +855,256 @@ function outcomeMessage(
     return "Tickets resolved: rejected. The listing had already sold, so it is now marked high risk, its buyer has been warned, and all related open tickets have been closed.";
   }
   return "Ticket resolved: violation upheld.";
+}
+
+interface RefundModalProps {
+  group: GroupedReport;
+  order: AdminReportOrder;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (amount: number, note?: string) => Promise<void>;
+}
+
+function RefundModal({
+  group,
+  order,
+  busy,
+  onClose,
+  onConfirm,
+}: RefundModalProps) {
+  const productPrice = Number(order.price) || 0;
+  const deliveryFee = Number(order.delivery_fee) || 0;
+  const orderWorth = Number(order.total) || productPrice + deliveryFee;
+
+  const [amountStr, setAmountStr] = useState(orderWorth.toFixed(2));
+  const [note, setNote] = useState("");
+
+  const amountNum = parseFloat(amountStr);
+  const isValid = !isNaN(amountNum) && amountNum > 0 && amountNum <= orderWorth;
+  const feeRefund = isValid ? Math.round(amountNum * 5) / 100 : 0;
+  const buyerCredit = isValid
+    ? Math.round((amountNum + feeRefund) * 100) / 100
+    : 0;
+  const sellerPayout =
+    isValid && order.status === "paid"
+      ? Math.max(0, Math.round((orderWorth - amountNum) * 100) / 100)
+      : 0;
+  const platformRetained = isValid
+    ? Math.max(0, Math.round((orderWorth - amountNum) * 5) / 100)
+    : 0;
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [busy, onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/20 p-4 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="refund-modal-title"
+        className="w-full max-w-lg animate-rise rounded-2xl border border-line bg-paper p-6 shadow-2xl flex flex-col gap-4 text-ink"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3
+              id="refund-modal-title"
+              className="text-lg font-bold tracking-tight text-ink"
+            >
+              Issue Order Refund
+            </h3>
+            <p className="text-xs text-ink-soft">
+              Nominate a refund amount for{" "}
+              {group.product?.title || "this listing"}.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className="rounded-lg p-1 text-ink-faint hover:bg-surface hover:text-ink transition-colors cursor-pointer"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        {/* Order Worth Details */}
+        <div className="rounded-xl border border-line bg-surface p-3.5 flex flex-col gap-2.5 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">Order</span>
+            <span className="font-mono font-medium text-ink">
+              #{order.number}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">Order Status</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px] text-brand bg-brand-tint px-2 py-0.5 rounded-md">
+              {order.status}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">Price & Delivery</span>
+            <span className="font-medium text-ink">
+              {formatMoney(productPrice, true)} (product) +{" "}
+              {formatMoney(deliveryFee, true)} (delivery)
+            </span>
+          </div>
+          <div className="border-t border-line pt-2 flex items-center justify-between text-sm font-semibold">
+            <span className="text-ink">Total Order Worth</span>
+            <span className="text-base font-bold text-ink">
+              {formatMoney(orderWorth, true)}
+            </span>
+          </div>
+          <p className="text-[11px] text-ink-faint">
+            * Excluding the 5% service fee charged at checkout. Buyer originally
+            paid {formatMoney(orderWorth * 1.05, true)}.
+          </p>
+        </div>
+
+        {/* Refund Nomination Input */}
+        <div className="flex flex-col gap-2">
+          <label className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
+            Nominated Refund Amount ($0.01 – {formatMoney(orderWorth, true)})
+          </label>
+          <div className="relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-soft">
+              $
+            </span>
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              max={orderWorth}
+              value={amountStr}
+              onChange={(e) => setAmountStr(e.target.value)}
+              className="w-full rounded-xl border border-line bg-paper pl-8 pr-3 py-2 text-base font-semibold text-ink outline-none transition-colors focus:border-brand"
+              placeholder="0.00"
+            />
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setAmountStr(orderWorth.toFixed(2))}
+              className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
+            >
+              Full (100%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setAmountStr((orderWorth * 0.5).toFixed(2))}
+              className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
+            >
+              50% Partial
+            </button>
+            <button
+              type="button"
+              onClick={() => setAmountStr((orderWorth * 0.25).toFixed(2))}
+              className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink hover:border-line-strong transition-colors cursor-pointer"
+            >
+              25% Partial
+            </button>
+          </div>
+
+          {!isValid && amountStr && (
+            <p className="text-xs text-flag font-medium">
+              Refund amount must be between $0.01 and{" "}
+              {formatMoney(orderWorth, true)}.
+            </p>
+          )}
+        </div>
+
+        {/* Live Calculation Distribution */}
+        {isValid && (
+          <div className="rounded-xl border border-line bg-surface/70 p-3.5 flex flex-col gap-2 text-xs">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
+              Settlement Breakdown
+            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-ink-soft">Nominated refund amount:</span>
+              <span className="font-semibold text-ink">
+                {formatMoney(amountNum, true)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ink-soft">+ 5% Service fee refund:</span>
+              <span className="font-semibold text-emerald-600">
+                +{formatMoney(feeRefund, true)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-line/60 pt-1.5 font-medium">
+              <span className="text-ink font-semibold">
+                Buyer Balance Increase:
+              </span>
+              <span className="font-bold text-sm text-emerald-600">
+                +{formatMoney(buyerCredit, true)}
+              </span>
+            </div>
+
+            {order.status === "paid" && (
+              <div className="flex items-center justify-between border-t border-line/60 pt-1.5">
+                <span className="text-ink-soft">
+                  Seller Payout Remainder ({formatMoney(orderWorth, true)} -{" "}
+                  {formatMoney(amountNum, true)}):
+                </span>
+                <span className="font-bold text-sm text-brand">
+                  +{formatMoney(sellerPayout, true)}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between border-t border-line/60 pt-1.5 text-ink-faint">
+              <span>Platform Keeps (remaining 5% fees):</span>
+              <span className="font-mono text-ink-soft">
+                {formatMoney(platformRetained, true)}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Optional Resolution Note */}
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
+            Resolution Note (Optional)
+          </label>
+          <textarea
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={`Refund of $${isValid ? amountNum.toFixed(2) : "0.00"} (+fee refund) issued to buyer...`}
+            className="w-full rounded-xl border border-line bg-paper p-2.5 text-xs text-ink outline-none transition-colors focus:border-brand resize-none"
+          />
+        </div>
+
+        {/* Modal Actions */}
+        <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            loading={busy}
+            disabled={!isValid || busy}
+            onClick={() => onConfirm(amountNum, note)}
+          >
+            Confirm Refund{" "}
+            {isValid ? `(${formatMoney(buyerCredit, true)})` : ""}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
 }

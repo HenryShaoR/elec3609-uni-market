@@ -75,6 +75,7 @@ class Order(models.Model):
         COMPLETED = 'completed', 'Completed'
         CANCELLED = 'cancelled', 'Cancelled'
         EXPIRED = 'expired', 'Expired'
+        REFUNDED = 'refunded', 'Refunded'
 
     number = models.CharField(max_length=16, unique=True, editable=False)
     product = models.ForeignKey(
