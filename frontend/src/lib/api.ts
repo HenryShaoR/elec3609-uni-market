@@ -304,6 +304,7 @@ export interface ReportedProduct extends ProductSummary {
   is_deleted: boolean;
   removed_by: string;
   high_risk_at: string | null;
+  images?: ProductImage[];
 }
 
 export interface Report {
@@ -317,6 +318,23 @@ export interface Report {
   resolution_note: string;
   created_at: string;
   resolved_at: string | null;
+}
+
+export interface PeerReviewTicket {
+  id: number;
+  product: ReportedProduct;
+  reason: string;
+  reason_label: string;
+  detail: string;
+  created_at: string;
+}
+
+export interface PeerVoteResult {
+  same_choice_pct: number;
+  opposite_choice_pct: number;
+  total_votes: number;
+  resolved: boolean;
+  skipped?: boolean;
 }
 
 export interface AdminParty {
@@ -735,6 +753,17 @@ export const api = {
     request<Report>("/api/reports/", {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+
+  peerReviewNext: (signal?: AbortSignal) =>
+    request<{ ticket: PeerReviewTicket | null }>("/api/peer-review/next/", {
+      signal,
+    }),
+
+  peerReviewVote: (id: number, decision: "uphold" | "dismiss" | "skip") =>
+    request<PeerVoteResult>(`/api/peer-review/${id}/vote/`, {
+      method: "POST",
+      body: JSON.stringify({ decision }),
     }),
 
   categories: () => request<Category[]>("/api/products/categories/"),

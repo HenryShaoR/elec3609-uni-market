@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate } from "react-router-dom";
 import {
   Bell,
   CreditCard,
+  Gavel,
   Heart,
   LogOut,
   MessageCircleMore,
@@ -183,6 +184,16 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
                 {saved > 99 ? "99+" : saved}
               </span>
             )}
+          </Link>
+          <Link
+            to="/peer-review"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-brand-dark cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Gavel className="size-4" />
+              <span>Community Review</span>
+            </div>
           </Link>
           <div className="my-1 border-t border-line" />
           <Link

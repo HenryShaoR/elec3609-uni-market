@@ -2,18 +2,20 @@ from rest_framework import serializers
 
 from catalog.models import Product
 from orders.models import Order
-from catalog.serializers import ProductListSerializer
+from catalog.serializers import ProductImageSerializer, ProductListSerializer
 
 from accounts.models import User
 from accounts.serializers import PublicUserSerializer
 
-from .models import Report
+from .models import PeerReviewVote, Report
 
 
 class ReportedProductSerializer(ProductListSerializer):
+    images = ProductImageSerializer(many=True, read_only=True)
+
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + [
-            'description', 'is_deleted', 'removed_by', 'high_risk_at',
+            'description', 'is_deleted', 'removed_by', 'high_risk_at', 'images',
         ]
 
 
@@ -170,3 +172,26 @@ class AdminProductSerializer(serializers.ModelSerializer):
             'id', 'title', 'price', 'status', 'category', 'seller',
             'open_reports', 'is_deleted', 'removed_by', 'high_risk_at', 'created_at',
         ]
+
+
+class PeerReviewTicketSerializer(serializers.ModelSerializer):
+    product = ReportedProductSerializer(read_only=True)
+    reason_label = serializers.CharField(source='get_reason_display', read_only=True)
+
+    class Meta:
+        model = Report
+        fields = [
+            'id', 'product', 'reason', 'reason_label', 'detail', 'created_at',
+        ]
+
+
+class PeerReviewVoteCreateSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=PeerReviewVote.Decision.choices)
+
+
+class PeerReviewVoteResultSerializer(serializers.Serializer):
+    same_choice_pct = serializers.IntegerField()
+    opposite_choice_pct = serializers.IntegerField()
+    total_votes = serializers.IntegerField()
+    resolved = serializers.BooleanField()
+    skipped = serializers.BooleanField(required=False, default=False)

@@ -2,7 +2,7 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -18,12 +18,15 @@ from catalog.models import Product
 from orders.models import Order
 from payments.models import Transaction
 
-from .models import Report
+from .models import PeerReviewVote, Report
 from .permissions import IsAdministrator
 from .serializers import (
     AdminProductSerializer,
     AdminReportSerializer,
     AdminUserSerializer,
+    PeerReviewTicketSerializer,
+    PeerReviewVoteCreateSerializer,
+    PeerReviewVoteResultSerializer,
     ReportCreateSerializer,
     ReportSerializer,
     ResolveReportSerializer,
@@ -762,3 +765,186 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 )
             product.restore()
         return Response(self.get_serializer(product).data)
+
+
+class PeerReviewViewSet(viewsets.GenericViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = PeerReviewTicketSerializer
+
+    PEER_REVIEW_VOTES_REQUIRED = 3
+    PEER_REVIEW_THRESHOLD = 0.66
+
+    @action(detail=False, methods=['get'])
+    def next(self, request):
+        user = request.user
+        voted_report_ids = PeerReviewVote.objects.filter(user=user).values_list('report_id', flat=True)
+
+        reports_with_orders = Order.objects.filter(
+            product=OuterRef('product'),
+            buyer=OuterRef('reporter'),
+            status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+        )
+
+        candidates = (
+            Report.objects.filter(
+                status=Report.Status.OPEN,
+                product__is_deleted=False,
+                product__status=Product.Status.AVAILABLE,
+            )
+            .exclude(reporter=user)
+            .exclude(product__seller=user)
+            .exclude(id__in=voted_report_ids)
+            .annotate(has_order=Exists(reports_with_orders))
+            .filter(has_order=False)
+            .select_related('product', 'product__category', 'product__seller')
+            .prefetch_related('product__images')
+        )
+
+        ticket = candidates.order_by('?').first()
+        if not ticket:
+            return Response({'ticket': None})
+
+        return Response({'ticket': self.get_serializer(ticket).data})
+
+    @action(detail=True, methods=['post'])
+    def vote(self, request, pk=None):
+        payload = PeerReviewVoteCreateSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        decision = payload.validated_data['decision']
+        user = request.user
+
+        with transaction.atomic():
+            report = (
+                Report.objects.select_for_update()
+                .select_related('product', 'product__seller')
+                .filter(pk=pk)
+                .first()
+            )
+
+            if not report:
+                return Response(
+                    {'detail': 'Report not found or no longer available.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            existing_vote = PeerReviewVote.objects.filter(report=report, user=user).first()
+            if existing_vote:
+                stats = self._calculate_stats(report, existing_vote.decision)
+                return Response(stats)
+
+            PeerReviewVote.objects.create(
+                report=report,
+                user=user,
+                decision=decision,
+            )
+
+            if decision == PeerReviewVote.Decision.SKIP:
+                return Response({
+                    'same_choice_pct': 0,
+                    'opposite_choice_pct': 0,
+                    'total_votes': 0,
+                    'resolved': False,
+                    'skipped': True,
+                })
+
+            if not report.is_open or not report.product or report.product.is_deleted:
+                stats = self._calculate_stats(report, decision)
+                return Response(stats)
+
+            votes = list(PeerReviewVote.objects.filter(
+                report=report,
+                decision__in=[PeerReviewVote.Decision.UPHOLD, PeerReviewVote.Decision.DISMISS]
+            ))
+            uphold_count = sum(1 for v in votes if v.decision == PeerReviewVote.Decision.UPHOLD)
+            dismiss_count = sum(1 for v in votes if v.decision == PeerReviewVote.Decision.DISMISS)
+            total_votes = uphold_count + dismiss_count
+
+            resolved = False
+            if total_votes >= self.PEER_REVIEW_VOTES_REQUIRED:
+                product = report.product
+                seller = product.seller if product else None
+                uphold_ratio = uphold_count / total_votes
+                dismiss_ratio = dismiss_count / total_votes
+
+                if uphold_ratio >= self.PEER_REVIEW_THRESHOLD:
+                    outcome = product.take_down()
+                    note = f'Resolved by peer review: {uphold_count}/{total_votes} votes to remove.'
+                    report.resolve(Report.Status.UPHELD, note)
+                    what = describe_outcome(product, outcome)
+
+                    batch_note = f'{note} {batch_suffix(product, outcome, report.pk)}'.strip()[:500]
+                    others = list(
+                        Report.objects.select_for_update()
+                        .filter(product=product, status__in=Report.OPEN_STATUSES)
+                        .exclude(pk=report.pk)
+                    )
+                    if others:
+                        Report.objects.filter(pk__in=[o.pk for o in others]).update(
+                            status=Report.Status.UPHELD,
+                            resolution_note=batch_note,
+                            resolved_at=timezone.now(),
+                        )
+
+                    notify(
+                        report.reporter_id,
+                        f'Report resolved: {product.title}',
+                        f'Your report has been upheld by community review. {what} {note}',
+                        product,
+                    )
+                    for other in others:
+                        notify(
+                            other.reporter_id,
+                            f'Report resolved: {product.title}',
+                            f'Your report was resolved together with ticket #{report.pk}. {what}',
+                            product,
+                        )
+                    if seller:
+                        seller_body = f'A report about your listing was upheld by community review. {what} {note}'
+                        notify(seller.id, seller_title(product, outcome), seller_body, product)
+                    resolved = True
+
+                elif dismiss_ratio >= self.PEER_REVIEW_THRESHOLD:
+                    note = f'Resolved by peer review: {dismiss_count}/{total_votes} votes to dismiss.'
+                    report.resolve(Report.Status.DISMISSED, note)
+                    notify(
+                        report.reporter_id,
+                        f'Report resolved: {product.title}',
+                        f'Your report was reviewed by community peers and no action was taken. {note}',
+                        product,
+                    )
+                    if seller:
+                        seller_body = 'A report about your listing was reviewed by community peers and dismissed.'
+                        notify(seller.id, seller_title(product, Product.TakeDown.UNCHANGED), seller_body, product)
+                    resolved = True
+
+                else:
+                    note = f'Peer review inconclusive ({uphold_count} remove vs {dismiss_count} keep). Escalated to administrator.'
+                    report.resolve(Report.Status.REVIEWING, note)
+                    resolved = False
+
+            stats = self._calculate_stats(report, decision, resolved=resolved)
+            return Response(stats)
+
+    def _calculate_stats(self, report, decision, resolved=False):
+        votes = list(PeerReviewVote.objects.filter(
+            report=report,
+            decision__in=[PeerReviewVote.Decision.UPHOLD, PeerReviewVote.Decision.DISMISS]
+        ))
+        total = len(votes)
+        if total == 0:
+            return {
+                'same_choice_pct': 100,
+                'opposite_choice_pct': 0,
+                'total_votes': 0,
+                'resolved': resolved,
+                'skipped': False,
+            }
+        same_count = sum(1 for v in votes if v.decision == decision)
+        same_pct = round((same_count / total) * 100)
+        return {
+            'same_choice_pct': same_pct,
+            'opposite_choice_pct': 100 - same_pct,
+            'total_votes': total,
+            'resolved': resolved or not report.is_open,
+            'skipped': False,
+        }

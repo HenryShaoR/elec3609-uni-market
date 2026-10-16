@@ -10,6 +10,7 @@ import { Notifications } from "./pages/Notifications";
 import { Profile } from "./pages/Profile";
 import { Balance } from "./pages/Balance";
 import { Reports } from "./pages/Reports";
+import { PeerReview } from "./pages/PeerReview";
 import { UserProfile } from "./pages/UserProfile";
 import { EditListing } from "./pages/EditListing";
 import { Orders } from "./pages/Orders";
@@ -47,6 +48,7 @@ export default function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/balance" element={<Balance />} />
             <Route path="/reports" element={<Reports />} />
+            <Route path="/peer-review" element={<PeerReview />} />
             <Route path="/users/:username" element={<UserProfile />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/orders/:number" element={<OrderDetail />} />

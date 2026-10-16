@@ -13,7 +13,7 @@ from catalog.models import Category, Product
 from orders.models import Order
 from payments.models import Transaction
 
-from .models import Report
+from .models import PeerReviewVote, Report
 
 
 def make_user(name):
@@ -1430,3 +1430,224 @@ class SimultaneousTakeDownTests(TransactionTestCase):
                 product=self.product, status__in=Report.OPEN_STATUSES
             ).exists()
         )
+
+
+class PeerReviewTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('reviewseller')
+        self.reporter = make_user('reviewreporter')
+        self.voter1 = make_user('voter1')
+        self.voter2 = make_user('voter2')
+        self.voter3 = make_user('voter3')
+        self.voter4 = make_user('voter4')
+        self.admin = make_user('reviewadmin')
+        self.admin.is_staff = True
+        self.admin.save(update_fields=['is_staff'])
+
+        self.category = Category.objects.get_or_create(name='Tech')[0]
+        self.product = Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            title='Suspicious Laptop',
+            description='Cheap macbook',
+            price=Decimal('150.00'),
+            condition='good',
+        )
+        self.report = Report.objects.create(
+            reporter=self.reporter,
+            product=self.product,
+            reason=Report.Reason.SCAM,
+            detail='Serial number is fake',
+        )
+        self.next_url = reverse('moderation:peer-review-next')
+        self.vote_url = lambda pk: reverse('moderation:peer-review-vote', args=[pk])
+
+    def test_next_returns_anonymous_ticket_details(self):
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn('ticket', data)
+        ticket = data['ticket']
+        self.assertIsNotNone(ticket)
+        self.assertEqual(ticket['id'], self.report.id)
+        self.assertEqual(ticket['product']['title'], 'Suspicious Laptop')
+        self.assertEqual(ticket['reason'], 'scam')
+        self.assertEqual(ticket['detail'], 'Serial number is fake')
+        self.assertNotIn('reporter', ticket)
+
+    def test_next_excludes_reporter_and_seller(self):
+        client = Client()
+        client.force_login(self.reporter)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()['ticket'])
+
+        client.force_login(self.seller)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()['ticket'])
+
+    def test_next_excludes_reports_with_paid_orders(self):
+        Order.objects.create(
+            number='ORD-PR-1',
+            buyer=self.reporter,
+            seller=self.seller,
+            product=self.product,
+            amount=Decimal('150.00'),
+            total=Decimal('150.00'),
+            status=Order.Status.PAID,
+        )
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()['ticket'])
+
+    def test_skip_ticket(self):
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.post(
+            self.vote_url(self.report.id),
+            {'decision': 'skip'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json().get('skipped'))
+
+        res_next = client.get(self.next_url)
+        self.assertEqual(res_next.status_code, 200)
+        self.assertIsNone(res_next.json()['ticket'])
+
+        self.report.refresh_from_db()
+        self.assertTrue(self.report.is_open)
+
+    def test_uphold_consensus_takes_down_listing(self):
+        c1, c2, c3 = Client(), Client(), Client()
+        c1.force_login(self.voter1)
+        c2.force_login(self.voter2)
+        c3.force_login(self.voter3)
+
+        res1 = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res1.json()['total_votes'], 1)
+        self.assertEqual(res1.json()['same_choice_pct'], 100)
+        self.assertFalse(res1.json()['resolved'])
+
+        res2 = c2.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.json()['total_votes'], 2)
+        self.assertFalse(res2.json()['resolved'])
+
+        res3 = c3.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res3.status_code, 200)
+        self.assertEqual(res3.json()['total_votes'], 3)
+        self.assertTrue(res3.json()['resolved'])
+
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, Report.Status.UPHELD)
+        self.assertIn('Resolved by peer review: 3/3', self.report.resolution_note)
+
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.is_deleted)
+
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.seller, kind=Notification.Kind.TICKET_RESOLVED
+            ).exists()
+        )
+
+    def test_dismiss_consensus_keeps_listing_active(self):
+        c1, c2, c3 = Client(), Client(), Client()
+        c1.force_login(self.voter1)
+        c2.force_login(self.voter2)
+        c3.force_login(self.voter3)
+
+        for c in (c1, c2, c3):
+            c.post(
+                self.vote_url(self.report.id),
+                {'decision': 'dismiss'},
+                content_type='application/json',
+            )
+
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, Report.Status.DISMISSED)
+        self.assertIn('Resolved by peer review: 3/3 votes to dismiss', self.report.resolution_note)
+
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_deleted)
+        self.assertEqual(self.product.status, Product.Status.AVAILABLE)
+
+    def test_inconclusive_vote_escalates_to_admin(self):
+        c1, c2, c3, c4 = Client(), Client(), Client(), Client()
+        c1.force_login(self.voter1)
+        c2.force_login(self.voter2)
+        c3.force_login(self.voter3)
+        c4.force_login(self.voter4)
+
+        from .views import PeerReviewViewSet
+        original_n = PeerReviewViewSet.PEER_REVIEW_VOTES_REQUIRED
+        PeerReviewViewSet.PEER_REVIEW_VOTES_REQUIRED = 4
+        try:
+            c1.post(self.vote_url(self.report.id), {'decision': 'uphold'}, content_type='application/json')
+            c2.post(self.vote_url(self.report.id), {'decision': 'uphold'}, content_type='application/json')
+            c3.post(self.vote_url(self.report.id), {'decision': 'dismiss'}, content_type='application/json')
+            c4.post(self.vote_url(self.report.id), {'decision': 'dismiss'}, content_type='application/json')
+
+            self.report.refresh_from_db()
+            self.assertEqual(self.report.status, Report.Status.REVIEWING)
+            self.assertIn('Peer review inconclusive', self.report.resolution_note)
+        finally:
+            PeerReviewViewSet.PEER_REVIEW_VOTES_REQUIRED = original_n
+
+    def test_duplicate_vote_returns_existing_stats(self):
+        c1 = Client()
+        c1.force_login(self.voter1)
+        res1 = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res1.status_code, 200)
+
+        res2 = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.json()['total_votes'], 1)
+        self.assertEqual(PeerReviewVote.objects.filter(report=self.report).count(), 1)
+
+    def test_vote_on_already_resolved_report_is_handled_silently(self):
+        self.report.resolve(Report.Status.DISMISSED, 'Admin reviewed')
+
+        c1 = Client()
+        c1.force_login(self.voter1)
+        res = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, Report.Status.DISMISSED)
+        self.assertEqual(self.report.resolution_note, 'Admin reviewed')
