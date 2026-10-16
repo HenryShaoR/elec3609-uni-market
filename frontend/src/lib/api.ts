@@ -320,6 +320,14 @@ export interface Report {
   resolved_at: string | null;
 }
 
+export interface PeerReviewMessage {
+  id: number;
+  sender_role: "reporter" | "seller";
+  type: "text" | "image";
+  text: string;
+  created_at: string;
+}
+
 export interface PeerReviewTicket {
   id: number;
   product: ReportedProduct;
@@ -327,6 +335,7 @@ export interface PeerReviewTicket {
   reason_label: string;
   detail: string;
   created_at: string;
+  conversation?: PeerReviewMessage[] | null;
 }
 
 export interface PeerVoteResult {

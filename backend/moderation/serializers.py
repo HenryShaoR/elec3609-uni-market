@@ -174,15 +174,60 @@ class AdminProductSerializer(serializers.ModelSerializer):
         ]
 
 
+class PeerReviewMessageSerializer(serializers.ModelSerializer):
+    sender_role = serializers.SerializerMethodField()
+
+    class Meta:
+        from chat.models import Message
+        model = Message
+        fields = ['id', 'sender_role', 'type', 'text', 'created_at']
+
+    def get_sender_role(self, message):
+        buyer_id = self.context.get('buyer_id')
+        if buyer_id is not None:
+            return 'reporter' if message.sender_id == buyer_id else 'seller'
+        if message.sender_id == message.conversation.buyer_id:
+            return 'reporter'
+        return 'seller'
+
+    def to_representation(self, instance):
+        from chat.models import Message
+        ret = super().to_representation(instance)
+        if instance.type == Message.Type.IMAGE and instance.text:
+            from catalog.serializers import get_s3_url
+            ret['text'] = get_s3_url(instance.text)
+        return ret
+
+
 class PeerReviewTicketSerializer(serializers.ModelSerializer):
     product = ReportedProductSerializer(read_only=True)
     reason_label = serializers.CharField(source='get_reason_display', read_only=True)
+    conversation = serializers.SerializerMethodField()
 
     class Meta:
         model = Report
         fields = [
-            'id', 'product', 'reason', 'reason_label', 'detail', 'created_at',
+            'id', 'product', 'reason', 'reason_label', 'detail', 'created_at', 'conversation',
         ]
+
+    def get_conversation(self, report):
+        if not report.product_id or not report.reporter_id:
+            return None
+        from chat.models import Conversation
+        convo = (
+            Conversation.objects.filter(
+                product_id=report.product_id,
+                buyer_id=report.reporter_id,
+            )
+            .prefetch_related('messages')
+            .first()
+        )
+        if not convo:
+            return None
+        messages = convo.messages.all()
+        return PeerReviewMessageSerializer(
+            messages, many=True, context={'buyer_id': convo.buyer_id}
+        ).data
 
 
 class PeerReviewVoteCreateSerializer(serializers.Serializer):

@@ -1495,8 +1495,8 @@ class PeerReviewTests(TestCase):
             buyer=self.reporter,
             seller=self.seller,
             product=self.product,
-            amount=Decimal('150.00'),
-            total=Decimal('150.00'),
+            price=Decimal('150.00'),
+            expires_at=timezone.now() + timezone.timedelta(hours=1),
             status=Order.Status.PAID,
         )
         client = Client()
@@ -1651,3 +1651,56 @@ class PeerReviewTests(TestCase):
         self.report.refresh_from_db()
         self.assertEqual(self.report.status, Report.Status.DISMISSED)
         self.assertEqual(self.report.resolution_note, 'Admin reviewed')
+
+    def test_peer_review_includes_anonymized_conversation_messages(self):
+        from chat.models import Conversation, Message
+
+        convo = Conversation.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+        )
+        Message.objects.create(
+            conversation=convo,
+            sender=self.reporter,
+            type=Message.Type.TEXT,
+            text='Is this authentic?',
+        )
+        Message.objects.create(
+            conversation=convo,
+            sender=self.seller,
+            type=Message.Type.TEXT,
+            text='Yes, guaranteed 100% genuine.',
+        )
+        Message.objects.create(
+            conversation=convo,
+            sender=self.reporter,
+            type=Message.Type.IMAGE,
+            text='products/fake_label.png',
+        )
+
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        ticket = res.json()['ticket']
+        self.assertIsNotNone(ticket)
+        convo_data = ticket.get('conversation')
+        self.assertIsNotNone(convo_data)
+        self.assertEqual(len(convo_data), 3)
+
+        self.assertEqual(convo_data[0]['sender_role'], 'reporter')
+        self.assertEqual(convo_data[0]['text'], 'Is this authentic?')
+
+        self.assertEqual(convo_data[1]['sender_role'], 'seller')
+        self.assertEqual(convo_data[1]['text'], 'Yes, guaranteed 100% genuine.')
+
+        self.assertEqual(convo_data[2]['sender_role'], 'reporter')
+        self.assertEqual(convo_data[2]['type'], 'image')
+        self.assertIn('fake_label.png', convo_data[2]['text'])
+
+        for m in convo_data:
+            self.assertNotIn('sender', m)
+            self.assertNotIn('sender_id', m)
+            self.assertNotIn(self.reporter.username, str(m))
+            self.assertNotIn(self.seller.username, str(m))
+

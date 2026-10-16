@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Gavel,
+  MessageCircleMore,
   ShieldAlert,
   ShieldCheck,
   SkipForward,
@@ -17,9 +18,10 @@ import { Button } from "../components/Button";
 import { ProductGallery } from "../components/ProductGallery";
 import { ConditionMeter } from "../components/ConditionMeter";
 import { CategoryChip } from "../components/CategoryChip";
+import { ConversationModal } from "../components/ConversationModal";
 import { ApiError, api } from "../lib/api";
 import type { PeerReviewTicket, PeerVoteResult, User } from "../lib/api";
-import { formatMoney } from "../lib/product";
+import { formatDateTime, formatMoney } from "../lib/product";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
 
 export function PeerReview() {
@@ -34,6 +36,7 @@ export function PeerReview() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [ticket, setTicket] = useState<PeerReviewTicket | null>(null);
+  const [showConversation, setShowConversation] = useState(false);
   const [result, setResult] = useState<PeerVoteResult | null>(null);
   const [userChoice, setUserChoice] = useState<"uphold" | "dismiss" | null>(
     null,
@@ -46,20 +49,20 @@ export function PeerReview() {
     }
   }, [loaded, user, navigate]);
 
-  const fetchNext = (signal?: AbortSignal) => {
+  const fetchNext = () => {
     setLoading(true);
     setError(null);
     setResult(null);
     setUserChoice(null);
+    setShowConversation(false);
 
     api
-      .peerReviewNext(signal)
+      .peerReviewNext()
       .then((data) => {
         setTicket(data.ticket);
         setLoading(false);
       })
       .catch((err) => {
-        if (signal?.aborted) return;
         setLoading(false);
         if (err instanceof ApiError && err.status !== 403) {
           setError(err.message);
@@ -71,7 +74,21 @@ export function PeerReview() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchNext(controller.signal);
+    api
+      .peerReviewNext(controller.signal)
+      .then((data) => {
+        setTicket(data.ticket);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        if (err instanceof ApiError && err.status !== 403) {
+          setError(err.message);
+        } else {
+          setError("Failed to load review ticket.");
+        }
+      });
     return () => controller.abort();
   }, []);
 
@@ -211,12 +228,19 @@ export function PeerReview() {
                 </div>
 
                 <div className="mt-4 flex flex-1 flex-col min-h-0 border-t border-line/60 pt-3">
-                  <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider shrink-0">
-                    Reporter Explanation
-                  </span>
+                  <div className="flex items-center justify-between shrink-0 mb-1">
+                    <span className="text-xs font-semibold text-ink-soft uppercase tracking-wider">
+                      Reporter Explanation
+                    </span>
+                    {ticket.created_at && (
+                      <span className="text-[11px] text-ink-faint">
+                        Reported {formatDateTime(ticket.created_at)}
+                      </span>
+                    )}
+                  </div>
                   <div className="mt-2 flex-1 min-h-0 max-h-60 lg:max-h-none overflow-y-auto overscroll-contain pr-2">
                     {ticket.detail ? (
-                      <p className="text-sm text-ink whitespace-pre-line">
+                      <p className="text-sm text-ink whitespace-pre-line leading-relaxed">
                         {ticket.detail}
                       </p>
                     ) : (
@@ -225,6 +249,23 @@ export function PeerReview() {
                       </p>
                     )}
                   </div>
+
+                  {ticket.conversation && ticket.conversation.length > 0 && (
+                    <div className="mt-3 pt-3 border-t border-line/60 shrink-0">
+                      <Button
+                        variant="ghost"
+                        onClick={() => setShowConversation(true)}
+                        full
+                        className="flex items-center gap-2 justify-between py-2.5"
+                      >
+                        <MessageCircleMore className="size-4 text-brand" />
+                        <span className="font-semibold text-xs">
+                          View Conversation
+                        </span>
+                        <ChevronRight className="size-4 text-ink-soft" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -259,9 +300,7 @@ export function PeerReview() {
                   <div className="mt-2.5 h-3 w-full overflow-hidden rounded-full bg-line flex">
                     <div
                       style={{ width: `${result.same_choice_pct}%` }}
-                      className={`h-full transition-all duration-500 ${userChoice === "uphold"
-                        ? "bg-flag"
-                        : "bg-brand"
+                      className={`h-full transition-all duration-500 ${userChoice === "uphold" ? "bg-flag" : "bg-brand"
                         }`}
                     />
                     <div
@@ -286,11 +325,7 @@ export function PeerReview() {
                   </div>
                 </div>
 
-                <Button
-                  onClick={() => fetchNext()}
-                  full
-                  className="mt-2"
-                >
+                <Button onClick={() => fetchNext()} full className="mt-2">
                   <span>Next Ticket</span>
                   <ChevronRight className="size-4" />
                 </Button>
@@ -332,6 +367,13 @@ export function PeerReview() {
             )}
           </div>
         </div>
+      )}
+
+      {showConversation && ticket?.conversation && (
+        <ConversationModal
+          messages={ticket.conversation}
+          onClose={() => setShowConversation(false)}
+        />
       )}
     </main>
   );
