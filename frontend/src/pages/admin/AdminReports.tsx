@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
@@ -37,6 +38,15 @@ export function AdminReports() {
   );
 }
 
+interface GroupedReport {
+  key: string;
+  product: ReportedProduct | null;
+  reports: AdminReport[];
+  isUnresolved: boolean;
+  resolution_note?: string;
+  resolved_at?: string | null;
+}
+
 function ReportQueue({
   onProblem,
   onOutcome,
@@ -49,7 +59,7 @@ function ReportQueue({
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{
-    report: AdminReport;
+    group: GroupedReport;
     decision: "approve" | "reject";
   } | null>(null);
 
@@ -68,21 +78,74 @@ function ReportQueue({
     return () => controller.abort();
   }, [state, attempt, onProblem]);
 
+  const groups = useMemo(() => {
+    if (!rows) return null;
+    const map = new Map<string, GroupedReport>();
+    for (const report of rows) {
+      const key = report.product
+        ? `product-${report.product.id}`
+        : `report-${report.id}`;
+      let group = map.get(key);
+      if (!group) {
+        group = {
+          key,
+          product: report.product,
+          reports: [],
+          isUnresolved: false,
+          resolution_note: report.resolution_note,
+          resolved_at: report.resolved_at,
+        };
+        map.set(key, group);
+      }
+      group.reports.push(report);
+      if (["open", "reviewing"].includes(report.status)) {
+        group.isUnresolved = true;
+      }
+      if (!group.resolution_note && report.resolution_note) {
+        group.resolution_note = report.resolution_note;
+        group.resolved_at = report.resolved_at;
+      }
+    }
+    return Array.from(map.values());
+  }, [rows]);
+
   async function executeDecision() {
     if (!confirmAction) return;
-    const { report, decision } = confirmAction;
+    const { group, decision } = confirmAction;
     setBusy(true);
     onProblem(null);
     onOutcome(null);
     try {
-      const copy = decisionCopy(report.product);
-      const updated = await api.resolveReport(report.id, {
-        status: decision === "approve" ? "dismissed" : "upheld",
-        note: decision === "approve" ? copy.approveNote : copy.rejectNote,
-        take_down:
-          decision === "reject" && caseOf(report.product) !== "settled",
-      });
-      onOutcome(outcomeMessage(decision, updated.product));
+      const copy = decisionCopy(group.product);
+      const openReports = group.reports.filter((r) =>
+        ["open", "reviewing"].includes(r.status),
+      );
+      const targetReport = openReports[0] || group.reports[0];
+      if (!targetReport) return;
+
+      let updatedProduct = group.product;
+
+      if (decision === "approve") {
+        await Promise.all(
+          openReports.map((r) =>
+            api.resolveReport(r.id, {
+              status: "dismissed",
+              note: copy.approveNote,
+              take_down: false,
+            }),
+          ),
+        );
+      } else {
+        const updated = await api.resolveReport(targetReport.id, {
+          status: "upheld",
+          note: copy.rejectNote,
+          take_down:
+            decision === "reject" && caseOf(group.product) !== "settled",
+        });
+        updatedProduct = updated.product;
+      }
+
+      onOutcome(outcomeMessage(decision, updatedProduct));
       setConfirmAction(null);
       setAttempt((n) => n + 1);
     } catch (error) {
@@ -118,9 +181,9 @@ function ReportQueue({
         ))}
       </div>
 
-      {rows === null ? (
+      {groups === null ? (
         <ListSkeleton />
-      ) : rows.length === 0 ? (
+      ) : groups.length === 0 ? (
         <ListEmpty>
           {state === "unresolved"
             ? "Great! There are no unresolved tickets right now."
@@ -128,41 +191,50 @@ function ReportQueue({
         </ListEmpty>
       ) : (
         <ul className="stagger flex flex-col gap-3">
-          {rows.map((report) => {
-            const isUnresolved = ["open", "reviewing"].includes(report.status);
+          {groups.map((group) => {
+            const isUnresolved = group.isUnresolved;
 
             return (
               <li
-                key={report.id}
+                key={group.key}
                 className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
               >
-
-                {!isUnresolved && report.resolution_note && (
+                {!isUnresolved && group.resolution_note && (
                   <div className="text-xs leading-relaxed text-ink-soft">
-                    <span className="text-lg font-semibold text-ink">Outcome: </span>
+                    <span className="text-lg font-semibold text-ink">
+                      Outcome:{" "}
+                    </span>
                     <div>
-                      {report.resolution_note}
-                      {report.resolved_at && (
+                      {group.resolution_note}
+                      {group.resolved_at && (
                         <span className="ml-2 text-ink-faint">
-                          ({formatDate(report.resolved_at)})
+                          ({formatDate(group.resolved_at)})
                         </span>
                       )}
                     </div>
                   </div>
                 )}
 
-                {report.product && <ReportedListing product={report.product} />}
+                {group.product && <ReportedListing product={group.product} />}
 
-                {/* Replace the following section with a list of reports, for each report: Display the reason on the first line 
-                and the reporter's username. On click, the report detail gets expanded. before the list, have a summary of the 
-                number of reports received  */}
-                <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
-                  {report.detail || (
-                    <span className="text-ink-faint italic">
-                      The reporter did not describe the problem.
-                    </span>
-                  )}
-                </p>
+                {/* Summary of number of reports received */}
+                <div className="flex w-full gap-2 items-center justify-between px-0.5 text-xs text-ink-soft">
+                  <div className="border-b border-line w-full" />
+                  <span className="shrink-0">
+                    <span className="font-semibold text-ink">
+                      {group.reports.length}
+                    </span>{" "}
+                    {group.reports.length === 1 ? "report" : "reports"} received
+                  </span>
+                  <div className="border-b border-line w-full" />
+                </div>
+
+                {/* List of reports for this product */}
+                <div className="flex flex-col divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
+                  {group.reports.map((report) => (
+                    <ReportItem key={report.id} report={report} />
+                  ))}
+                </div>
 
                 {isUnresolved && (
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
@@ -171,24 +243,24 @@ function ReportQueue({
                       disabled={busy}
                       onClick={() =>
                         setConfirmAction({
-                          report,
+                          group,
                           decision: "approve",
                         })
                       }
                     >
-                      {decisionCopy(report.product).approve}
+                      {decisionCopy(group.product).approve}
                     </Button>
                     <Button
                       variant="danger"
                       disabled={busy}
                       onClick={() =>
                         setConfirmAction({
-                          report,
+                          group,
                           decision: "reject",
                         })
                       }
                     >
-                      {decisionCopy(report.product).reject}
+                      {decisionCopy(group.product).reject}
                     </Button>
                   </div>
                 )}
@@ -202,13 +274,13 @@ function ReportQueue({
         <Modal
           title={
             confirmAction.decision === "approve"
-              ? decisionCopy(confirmAction.report.product).approveTitle
-              : decisionCopy(confirmAction.report.product).rejectTitle
+              ? decisionCopy(confirmAction.group.product).approveTitle
+              : decisionCopy(confirmAction.group.product).rejectTitle
           }
           content={
             confirmAction.decision === "approve"
-              ? decisionCopy(confirmAction.report.product).approveBody
-              : decisionCopy(confirmAction.report.product).rejectBody
+              ? decisionCopy(confirmAction.group.product).approveBody
+              : decisionCopy(confirmAction.group.product).rejectBody
           }
           footer={
             <>
@@ -225,7 +297,7 @@ function ReportQueue({
                   loading={busy}
                   onClick={executeDecision}
                 >
-                  {decisionCopy(confirmAction.report.product).confirmApprove}
+                  {decisionCopy(confirmAction.group.product).confirmApprove}
                 </Button>
               ) : (
                 <Button
@@ -233,7 +305,7 @@ function ReportQueue({
                   loading={busy}
                   onClick={executeDecision}
                 >
-                  {decisionCopy(confirmAction.report.product).confirmReject}
+                  {decisionCopy(confirmAction.group.product).confirmReject}
                 </Button>
               )}
             </>
@@ -241,6 +313,80 @@ function ReportQueue({
         />
       )}
     </>
+  );
+}
+
+function ReportItem({ report }: { report: AdminReport }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="flex flex-col">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-surface/60"
+        aria-expanded={expanded}
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-semibold text-ink">
+            {report.reason_label || report.reason}
+          </span>
+          <span className="text-xs text-ink-soft">
+            by{" "}
+            <Link
+              to={`/users/${report.reporter.username}`}
+              onClick={(e) => e.stopPropagation()}
+              className="font-medium text-ink hover:underline"
+            >
+              @{report.reporter.username}
+            </Link>
+          </span>
+          {report.reporter_order && (
+            <Link
+              to={`/orders/${report.reporter_order}`}
+              onClick={(e) => e.stopPropagation()}
+              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft hover:border-line-strong hover:text-ink"
+              title="View associated order"
+            >
+              Order #{report.reporter_order}
+            </Link>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs tabular-nums text-ink-faint">
+            {formatDate(report.created_at)}
+          </span>
+          <ChevronDown
+            className={`size-4 text-ink-faint transition-transform duration-200 ${expanded ? "rotate-180" : ""
+              }`}
+          />
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="border-t border-line/60 bg-surface/40 px-3.5 py-2.5 text-xs text-ink-soft">
+          <p className="text-sm leading-relaxed text-ink">
+            {report.detail || (
+              <span className="italic text-ink-faint">
+                The reporter did not describe the problem.
+              </span>
+            )}
+          </p>
+          {report.resolution_note && (
+            <div className="mt-2 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs text-ink-soft">
+              <span className="font-semibold text-ink">Outcome: </span>
+              {report.resolution_note}
+              {report.resolved_at && (
+                <span className="ml-1 text-ink-faint">
+                  ({formatDate(report.resolved_at)})
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
