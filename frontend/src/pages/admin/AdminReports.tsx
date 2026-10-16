@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, MessageCircleMore, X } from "lucide-react";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { ApiError, api } from "../../lib/api";
-import type { AdminReport, ReportedProduct } from "../../lib/api";
+import type {
+  AdminParty,
+  AdminReport,
+  Message,
+  ReportedProduct,
+} from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
 import {
   CONDITION_LABELS,
@@ -61,6 +66,12 @@ function ReportQueue({
   const [confirmAction, setConfirmAction] = useState<{
     group: GroupedReport;
     decision: "approve" | "reject";
+  } | null>(null);
+  const [viewConversation, setViewConversation] = useState<{
+    conversationId: number;
+    reporter: AdminParty;
+    seller: AdminParty | null;
+    productTitle?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -171,10 +182,11 @@ function ReportQueue({
             type="button"
             aria-pressed={state === filter.value}
             onClick={() => setState(filter.value as "unresolved" | "resolved")}
-            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${state === filter.value
-              ? "border-ink bg-ink text-paper"
-              : "border-line bg-surface text-ink-soft hover:text-ink"
-              }`}
+            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${
+              state === filter.value
+                ? "border-ink bg-ink text-paper"
+                : "border-line bg-surface text-ink-soft hover:text-ink"
+            }`}
           >
             {filter.label}
           </button>
@@ -232,7 +244,19 @@ function ReportQueue({
                 {/* List of reports for this product */}
                 <div className="flex flex-col divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
                   {group.reports.map((report) => (
-                    <ReportItem key={report.id} report={report} />
+                    <ReportItem
+                      key={report.id}
+                      report={report}
+                      seller={group.product?.seller ?? null}
+                      onViewConversation={(conversationId, reporter, seller) =>
+                        setViewConversation({
+                          conversationId,
+                          reporter,
+                          seller,
+                          productTitle: group.product?.title,
+                        })
+                      }
+                    />
                   ))}
                 </div>
 
@@ -312,11 +336,33 @@ function ReportQueue({
           }
         />
       )}
+
+      {viewConversation && (
+        <ConversationModal
+          conversationId={viewConversation.conversationId}
+          reporter={viewConversation.reporter}
+          seller={viewConversation.seller}
+          productTitle={viewConversation.productTitle}
+          onClose={() => setViewConversation(null)}
+        />
+      )}
     </>
   );
 }
 
-function ReportItem({ report }: { report: AdminReport }) {
+function ReportItem({
+  report,
+  seller,
+  onViewConversation,
+}: {
+  report: AdminReport;
+  seller: AdminParty | null;
+  onViewConversation?: (
+    conversationId: number,
+    reporter: AdminParty,
+    seller: AdminParty | null,
+  ) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -358,8 +404,9 @@ function ReportItem({ report }: { report: AdminReport }) {
             {formatDate(report.created_at)}
           </span>
           <ChevronDown
-            className={`size-4 text-ink-faint transition-transform duration-200 ${expanded ? "rotate-180" : ""
-              }`}
+            className={`size-4 text-ink-faint transition-transform duration-200 ${
+              expanded ? "rotate-180" : ""
+            }`}
           />
         </div>
       </button>
@@ -373,19 +420,182 @@ function ReportItem({ report }: { report: AdminReport }) {
               </span>
             )}
           </p>
-          {report.resolution_note && (
-            <div className="mt-2 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs text-ink-soft">
-              <span className="font-semibold text-ink">Outcome: </span>
-              {report.resolution_note}
-              {report.resolved_at && (
-                <span className="ml-1 text-ink-faint">
-                  ({formatDate(report.resolved_at)})
-                </span>
-              )}
+          {report.conversation_id && (
+            <div className="mt-2.5 flex items-center">
+              <button
+                type="button"
+                onClick={() =>
+                  onViewConversation?.(
+                    report.conversation_id!,
+                    report.reporter,
+                    seller,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand hover:text-brand hover:bg-brand-tint/30 cursor-pointer"
+              >
+                <MessageCircleMore className="size-3.5" />
+                <span>View Conversation History</span>
+              </button>
             </div>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function ConversationModal({
+  conversationId,
+  reporter,
+  seller,
+  productTitle,
+  onClose,
+}: {
+  conversationId: number;
+  reporter: AdminParty;
+  seller: AdminParty | null;
+  productTitle?: string;
+  onClose: () => void;
+}) {
+  const [messages, setMessages] = useState<Message[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const loading = messages === null && !error;
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .messages(conversationId)
+      .then((data) => {
+        if (active) setMessages(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof ApiError ? err.message : "Could not load messages.",
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [conversationId]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4 backdrop-blur-sm animate-rise">
+      <div className="flex w-full max-w-xl flex-col gap-4 rounded-2xl border border-line bg-surface p-6 shadow-xl max-h-[85vh]">
+        <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+          <div className="flex flex-col gap-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <MessageCircleMore className="size-5 text-brand shrink-0" />
+              <h3 className="text-base font-semibold text-ink">
+                Conversation History
+              </h3>
+            </div>
+            <p className="text-xs text-ink-soft truncate">
+              Between{" "}
+              <span className="font-semibold text-ink">
+                @{reporter.username}
+              </span>{" "}
+              (Reporter) and{" "}
+              <span className="font-semibold text-ink">
+                @{seller?.username ?? "Seller"}
+              </span>{" "}
+              (Seller)
+              {productTitle ? ` · ${productTitle}` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-ink-soft transition-colors hover:bg-paper hover:text-ink cursor-pointer"
+            aria-label="Close"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        {error && <Alert tone="error">{error}</Alert>}
+
+        <div className="flex-1 min-h-[200px] overflow-y-auto flex flex-col gap-3 pr-1">
+          {loading ? (
+            <div className="flex h-48 items-center justify-center">
+              <span className="text-xs text-ink-faint">
+                Loading conversation...
+              </span>
+            </div>
+          ) : !messages || messages.length === 0 ? (
+            <div className="flex h-48 flex-col items-center justify-center gap-2 text-ink-faint">
+              <MessageCircleMore className="size-8 opacity-40" />
+              <span className="text-sm">No messages have been sent yet.</span>
+            </div>
+          ) : (
+            messages.map((msg) => {
+              const isReporter = msg.sender === reporter.id;
+              const senderTag = isReporter ? `Reporter` : `Seller`;
+
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${
+                    isReporter ? "items-end" : "items-start"
+                  }`}
+                >
+                  <span
+                    className={`text-[11px] font-medium mb-1 ${
+                      isReporter ? "text-brand" : "text-ink-soft"
+                    }`}
+                  >
+                    {senderTag}
+                  </span>
+                  <div
+                    className={`max-w-[80%] rounded-2xl ${
+                      msg.type === "image"
+                        ? "overflow-hidden p-1"
+                        : "px-3.5 py-2 text-sm leading-relaxed"
+                    } ${
+                      isReporter
+                        ? "bg-brand-tint text-ink border border-brand/20 rounded-tr-sm"
+                        : "bg-paper text-ink border border-line rounded-tl-sm"
+                    }`}
+                  >
+                    {msg.type === "image" ? (
+                      <ImageContainer
+                        src={msg.text}
+                        alt="Shared image"
+                        className="max-h-60 rounded-lg object-contain"
+                      />
+                    ) : (
+                      <p className="whitespace-pre-wrap break-words">
+                        {msg.text}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-ink-faint tabular-nums mt-0.5">
+                    {formatDate(msg.created_at)}
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="flex justify-end border-t border-line pt-3">
+          <Button variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -413,7 +623,10 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
             </span>
           )}
         </span>
-        <Link to={`/users/${product.seller.username}`} className="text-md font-light tabular-nums text-ink hover:underline">
+        <Link
+          to={`/users/${product.seller.username}`}
+          className="text-md font-light tabular-nums text-ink hover:underline"
+        >
           @{product.seller.display_name}
         </Link>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

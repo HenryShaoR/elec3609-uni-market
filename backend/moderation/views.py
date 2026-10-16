@@ -37,6 +37,14 @@ def bought_by_reporter():
     ).values('number')[:1]
 
 
+def conversation_by_reporter():
+    from chat.models import Conversation
+    return Conversation.objects.filter(
+        product=OuterRef('product'),
+        buyer=OuterRef('reporter'),
+    ).values('id')[:1]
+
+
 def batch_suffix(product, outcome, ticket):
     if outcome == Product.TakeDown.REMOVED:
         return f'(Batch-resolved: listing was taken down via ticket #{ticket})'
@@ -157,7 +165,10 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 'reporter', 'product', 'product__category', 'product__seller'
             )
             .prefetch_related('product__images')
-            .annotate(reporter_order=Subquery(bought_by_reporter()))
+            .annotate(
+                reporter_order=Subquery(bought_by_reporter()),
+                conversation_id=Subquery(conversation_by_reporter()),
+            )
         )
         state = self.request.query_params.get('status', '').strip()
         if state in ('open', 'unresolved'):

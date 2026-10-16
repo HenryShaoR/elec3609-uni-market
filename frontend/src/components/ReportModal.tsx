@@ -159,6 +159,11 @@ export function ReportModal({
           />
         </label>
 
+        <span className="text-xs">
+          By submitting the report, you consent to share the conversation
+          between you and the seller (if applicable) to the decision takers.
+        </span>
+
         <div className="mt-2 flex flex-wrap justify-end gap-2">
           <Button variant="ghost" onClick={onClose} disabled={reportBusy}>
             Cancel

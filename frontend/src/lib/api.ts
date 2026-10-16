@@ -329,6 +329,7 @@ export interface AdminReport extends Report {
   reporter: AdminParty;
   seller: AdminParty | null;
   reporter_order: string | null;
+  conversation_id: number | null;
 }
 
 export interface AdminMember {

@@ -54,9 +54,27 @@ class AdminReportSerializer(ReportSerializer):
     reporter = ReporterSerializer(read_only=True)
     seller = serializers.SerializerMethodField()
     reporter_order = serializers.SerializerMethodField()
+    conversation_id = serializers.SerializerMethodField()
 
     class Meta(ReportSerializer.Meta):
-        fields = ReportSerializer.Meta.fields + ['reporter', 'seller', 'reporter_order']
+        fields = ReportSerializer.Meta.fields + [
+            'reporter', 'seller', 'reporter_order', 'conversation_id',
+        ]
+
+    def get_conversation_id(self, report):
+        if hasattr(report, 'conversation_id') and report.conversation_id is not None:
+            return report.conversation_id
+        if not report.product_id or not report.reporter_id:
+            return None
+        from chat.models import Conversation
+        return (
+            Conversation.objects.filter(
+                product_id=report.product_id,
+                buyer_id=report.reporter_id,
+            )
+            .values_list('id', flat=True)
+            .first()
+        )
 
     def get_reporter_order(self, report):
         if hasattr(report, 'reporter_order'):

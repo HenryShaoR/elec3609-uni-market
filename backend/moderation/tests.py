@@ -181,6 +181,14 @@ class AdminReportTests(AdminSetup):
 
         self.assertEqual(row['reporter']['username'], 'reporter')
         self.assertEqual(row['seller']['username'], 'reported')
+        self.assertIsNone(row['conversation_id'])
+
+    def test_the_queue_shows_conversation_id_if_conversation_exists(self):
+        from chat.models import Conversation
+        conv = Conversation.objects.create(product=self.product, buyer=self.reporter)
+        self.client.force_login(self.admin)
+        row = self.client.get(reverse('moderation:admin-report-list')).json()[0]
+        self.assertEqual(row['conversation_id'], conv.id)
 
     def test_the_queue_can_be_narrowed_to_open_reports(self):
         self.report.resolve(Report.Status.DISMISSED)
