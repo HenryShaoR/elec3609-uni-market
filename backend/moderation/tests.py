@@ -569,7 +569,8 @@ class AdminRefundTests(AdminSetup):
 
     def test_partial_refund_math_and_seller_payout(self):
         # Admin decides to refund $50 out of 100:
-        # Buyer gets $50 + 5% ($2.50) = $52.50
+        # Service fees are not refunded:
+        # Buyer gets $50.00
         # Seller gets $100 - $50 = $50.00
         # Order status becomes COMPLETED
         self.client.force_login(self.admin)
@@ -585,14 +586,14 @@ class AdminRefundTests(AdminSetup):
         self.order.refresh_from_db()
         self.report.refresh_from_db()
 
-        self.assertEqual(self.reporter.balance, Decimal('52.50'))
+        self.assertEqual(self.reporter.balance, Decimal('50.00'))
         self.assertEqual(self.seller.balance, Decimal('50.00'))
         self.assertEqual(self.order.status, Order.Status.COMPLETED)
         self.assertEqual(self.report.status, 'upheld')
 
         buyer_tx = Transaction.objects.filter(user=self.reporter, type=Transaction.TransactionType.REFUND).first()
         self.assertIsNotNone(buyer_tx)
-        self.assertEqual(buyer_tx.amount, Decimal('52.50'))
+        self.assertEqual(buyer_tx.amount, Decimal('50.00'))
 
         seller_tx = Transaction.objects.filter(user=self.seller, type=Transaction.TransactionType.EARNING).first()
         self.assertIsNotNone(seller_tx)
@@ -603,7 +604,8 @@ class AdminRefundTests(AdminSetup):
 
     def test_full_refund_math_and_order_status(self):
         # Admin decides full refund of $100:
-        # Buyer gets $100 + 5% ($5.00) = $105.00
+        # Service fees are not refunded:
+        # Buyer gets $100.00
         # Seller gets $0.00
         # Order status becomes REFUNDED
         self.client.force_login(self.admin)
@@ -618,7 +620,7 @@ class AdminRefundTests(AdminSetup):
         self.seller.refresh_from_db()
         self.order.refresh_from_db()
 
-        self.assertEqual(self.reporter.balance, Decimal('105.00'))
+        self.assertEqual(self.reporter.balance, Decimal('100.00'))
         self.assertEqual(self.seller.balance, Decimal('0.00'))
         self.assertEqual(self.order.status, Order.Status.REFUNDED)
 

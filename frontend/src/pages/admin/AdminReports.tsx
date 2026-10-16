@@ -192,9 +192,8 @@ function ReportQueue({
       const targetReport = openReports[0] || group.reports[0];
       if (!targetReport) return;
 
-      const feeRefund = Math.round(nominatedAmount * 5) / 100;
-      const buyerTotal = nominatedAmount + feeRefund;
-      const defaultNote = `Refund of $${nominatedAmount.toFixed(2)} (+$${feeRefund.toFixed(2)} service fees) issued to buyer.`;
+      const buyerTotal = nominatedAmount;
+      const defaultNote = `Refund of $${nominatedAmount.toFixed(2)} issued to buyer.`;
 
       await api.resolveReport(targetReport.id, {
         status: "upheld",
@@ -881,17 +880,11 @@ function RefundModal({
 
   const amountNum = parseFloat(amountStr);
   const isValid = !isNaN(amountNum) && amountNum > 0 && amountNum <= orderWorth;
-  const feeRefund = isValid ? Math.round(amountNum * 5) / 100 : 0;
-  const buyerCredit = isValid
-    ? Math.round((amountNum + feeRefund) * 100) / 100
-    : 0;
+  const buyerCredit = isValid ? amountNum : 0;
   const sellerPayout =
     isValid && order.status === "paid"
       ? Math.max(0, Math.round((orderWorth - amountNum) * 100) / 100)
       : 0;
-  const platformRetained = isValid
-    ? Math.max(0, Math.round((orderWorth - amountNum) * 5) / 100)
-    : 0;
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -968,10 +961,6 @@ function RefundModal({
               {formatMoney(orderWorth, true)}
             </span>
           </div>
-          <p className="text-[11px] text-ink-faint">
-            * Excluding the 5% service fee charged at checkout. Buyer originally
-            paid {formatMoney(orderWorth * 1.05, true)}.
-          </p>
         </div>
 
         {/* Refund Nomination Input */}
@@ -1039,12 +1028,6 @@ function RefundModal({
                 {formatMoney(amountNum, true)}
               </span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-ink-soft">+ 5% Service fee refund:</span>
-              <span className="font-semibold text-emerald-600">
-                +{formatMoney(feeRefund, true)}
-              </span>
-            </div>
             <div className="flex items-center justify-between border-t border-line/60 pt-1.5 font-medium">
               <span className="text-ink font-semibold">
                 Buyer Balance Increase:
@@ -1065,13 +1048,6 @@ function RefundModal({
                 </span>
               </div>
             )}
-
-            <div className="flex items-center justify-between border-t border-line/60 pt-1.5 text-ink-faint">
-              <span>Platform Keeps (remaining 5% fees):</span>
-              <span className="font-mono text-ink-soft">
-                {formatMoney(platformRetained, true)}
-              </span>
-            </div>
           </div>
         )}
 
@@ -1084,7 +1060,7 @@ function RefundModal({
             rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder={`Refund of $${isValid ? amountNum.toFixed(2) : "0.00"} (+fee refund) issued to buyer...`}
+            placeholder={`Refund of $${isValid ? amountNum.toFixed(2) : "0.00"} issued to buyer...`}
             className="w-full rounded-xl border border-line bg-paper p-2.5 text-xs text-ink outline-none transition-colors focus:border-brand resize-none"
           />
         </div>

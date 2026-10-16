@@ -325,19 +325,13 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-                R = refund_amount
-                service_fee_refund = (R * Decimal('0.05')).quantize(
-                    Decimal('0.01'), rounding=ROUND_HALF_UP
-                )
-                buyer_credit = R + service_fee_refund
-
                 buyer = User.objects.select_for_update().get(pk=order.buyer_id)
-                buyer.balance += buyer_credit
+                buyer.balance += refund_amount
                 buyer.save(update_fields=['balance'])
 
                 Transaction.objects.create(
                     user=buyer,
-                    amount=buyer_credit,
+                    amount=refund_amount,
                     type=Transaction.TransactionType.REFUND,
                     description=f'Refund for order {order.number} ({product.title})',
                 )
@@ -347,15 +341,15 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     kind=Notification.Kind.TICKET_RESOLVED,
                     title=f'Refund processed for order {order.number}',
                     body=(
-                        f'A refund of ${buyer_credit} (including service fee refund) '
-                        f'has been credited to your balance for {product.title}.'
+                        f'A refund of ${refund_amount} has been credited to your balance '
+                        f'for {product.title}.'
                     ),
                     product=product,
                 )
                 send_badge_update(buyer.id)
 
                 if order.status == Order.Status.PAID:
-                    seller_remainder = max_refund - R
+                    seller_remainder = max_refund - refund_amount
                     if seller_remainder > Decimal('0'):
                         seller_user = User.objects.select_for_update().get(pk=order.seller_id)
                         seller_user.balance += seller_remainder
@@ -387,14 +381,12 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     )
                     order.closed_at = timezone.now()
                     order.save(update_fields=['status', 'closed_at'])
-                elif order.status == Order.Status.COMPLETED and R == max_refund:
+                elif order.status == Order.Status.COMPLETED and refund_amount == max_refund:
                     order.status = Order.Status.REFUNDED
                     order.save(update_fields=['status'])
 
                 if not data.get('note'):
-                    data['note'] = (
-                        f'Refund of ${R} (+${service_fee_refund} fee refund) issued to buyer.'
-                    )
+                    data['note'] = f'Refund of ${refund_amount} issued to buyer.'
 
             verdict = data['status']
             report.resolve(verdict, data.get('note', ''))
