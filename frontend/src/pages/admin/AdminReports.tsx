@@ -234,10 +234,11 @@ function ReportQueue({
             type="button"
             aria-pressed={state === filter.value}
             onClick={() => setState(filter.value as "unresolved" | "resolved")}
-            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${state === filter.value
-              ? "border-ink bg-ink text-paper"
-              : "border-line bg-surface text-ink-soft hover:text-ink"
-              }`}
+            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${
+              state === filter.value
+                ? "border-ink bg-ink text-paper"
+                : "border-line bg-surface text-ink-soft hover:text-ink"
+            }`}
           >
             {filter.label}
           </button>
@@ -521,8 +522,9 @@ function ReportItem({
             {formatDate(report.created_at)}
           </span>
           <ChevronDown
-            className={`size-4 text-ink-faint transition-transform duration-200 ${expanded ? "rotate-180" : ""
-              }`}
+            className={`size-4 text-ink-faint transition-transform duration-200 ${
+              expanded ? "rotate-180" : ""
+            }`}
           />
         </div>
       </button>
