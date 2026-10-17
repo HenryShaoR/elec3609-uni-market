@@ -6,12 +6,14 @@ import { ImageContainer } from "./ImageContainer.tsx";
 export function ProductGallery({
   images,
   title,
+  aspect = "aspect-4/3",
   editable = false,
   onAdd,
   onRemove,
 }: {
   images: ProductImage[];
   title: string;
+  aspect?: string;
   editable?: boolean;
   onAdd?: (files: File[]) => void;
   onRemove?: (index: number) => void;
@@ -35,7 +37,7 @@ export function ProductGallery({
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
-        className="flex aspect-4/3 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-surface transition-colors hover:border-brand hover:bg-brand-tint/30 text-ink-soft"
+        className={`flex ${aspect} w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line bg-surface transition-colors hover:border-brand hover:bg-brand-tint/30 text-ink-soft`}
       >
         <UploadCloud className="size-8" />
         <span className="text-sm font-medium">
@@ -58,14 +60,14 @@ export function ProductGallery({
   return (
     <div className="flex flex-col gap-3">
       <div
-        className="group relative aspect-4/3 overflow-hidden rounded-2xl border border-line"
+        className={`group relative ${aspect} overflow-hidden rounded-2xl border border-line`}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
         <ImageContainer
           src={current?.url}
           alt={title}
-          className="aspect-4/3 rounded-2xl size-full animate-rise object-cover [animation-duration:0.35s]"
+          className={`${aspect} rounded-2xl size-full animate-rise object-cover [animation-duration:0.35s]`}
         />
 
         {editable && current && onRemove && (

@@ -63,3 +63,35 @@ class Report(models.Model):
         self.resolved_at = None if status in self.OPEN_STATUSES else timezone.now()
         self.save(update_fields=['status', 'resolution_note', 'resolved_at'])
         return self
+
+
+class PeerReviewVote(models.Model):
+    class Decision(models.TextChoices):
+        UPHOLD = 'uphold', 'Violates Rules'
+        DISMISS = 'dismiss', 'Looks Good'
+        SKIP = 'skip', 'Skip'
+
+    report = models.ForeignKey(
+        Report, on_delete=models.CASCADE, related_name='peer_votes'
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='peer_votes'
+    )
+    decision = models.CharField(max_length=10, choices=Decision.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['report', 'decision']),
+            models.Index(fields=['user', '-created_at']),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['report', 'user'],
+                name='unique_peer_vote_per_user',
+            )
+        ]
+
+    def __str__(self):
+        return f'{self.user_id} -> {self.report_id}: {self.decision}'
