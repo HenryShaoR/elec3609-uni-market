@@ -184,3 +184,18 @@ class UnreadCountEndpointTests(TestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]['type'], 'image')
         self.assertEqual(response.data[0]['text'], 'https://fake-s3-url.com/presigned-image-key')
+
+    def test_staff_can_view_conversation_messages_without_affecting_read_count(self):
+        admin = User.objects.create_user(
+            username='staff_admin', email='staff@sydney.edu.au', password='Market!2026', is_staff=True
+        )
+        Message.objects.create(conversation=self.conv, sender=self.seller, text='Hello buyer')
+        self.client.force_authenticate(user=admin)
+        response = self.client.get(self.message_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]['text'], 'Hello buyer')
+        self.conv.refresh_from_db()
+        self.assertEqual(self.conv.buyer_read_count, 0)
+        self.assertEqual(self.conv.seller_read_count, 0)
+

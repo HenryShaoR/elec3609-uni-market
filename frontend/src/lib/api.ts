@@ -325,10 +325,23 @@ export interface AdminParty {
   display_name: string;
 }
 
+export interface AdminReportOrder {
+  id: number;
+  number: string;
+  price: string;
+  delivery_fee: string;
+  total: string;
+  status:
+    "pending" | "paid" | "completed" | "cancelled" | "expired" | "refunded";
+  buyer?: AdminParty | null;
+}
+
 export interface AdminReport extends Report {
   reporter: AdminParty;
   seller: AdminParty | null;
   reporter_order: string | null;
+  conversation_id: number | null;
+  order?: AdminReportOrder | null;
 }
 
 export interface AdminMember {
@@ -683,6 +696,7 @@ export const api = {
       note?: string;
       take_down?: boolean;
       suspend_seller?: boolean;
+      refund_amount?: number | string | null;
     },
   ) =>
     request<AdminReport>(`/api/admin/reports/${id}/resolve/`, {
@@ -716,6 +730,7 @@ export const api = {
     product_id: number;
     reason: string;
     detail?: string;
+    order_id?: number | string;
   }) =>
     request<Report>("/api/reports/", {
       method: "POST",

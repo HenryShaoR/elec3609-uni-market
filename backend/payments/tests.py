@@ -127,10 +127,12 @@ class CheckoutSessionTests(TestCase):
         mock_create.side_effect = stripe.error.StripeError('Stripe is down')
         
         url = reverse('payments:checkout', args=[self.order.number])
-        response = self.client.post(url)
+        with self.assertLogs('payments.views', level='ERROR') as logs:
+            response = self.client.post(url)
         
         self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
-        self.assertEqual(response.data['detail'], 'Stripe is down')
+        self.assertEqual(response.data['detail'], 'Unexpected error when communicating with Stripe.')
+        self.assertIn('Stripe is down', logs.output[0])
 
 class StripeWebhookTests(TestCase):
     def setUp(self):

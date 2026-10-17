@@ -57,6 +57,8 @@ class ConversationDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         user = self.request.user
+        if user.is_staff:
+            return Conversation.objects.all().select_related('product', 'buyer', 'product__seller')
         return Conversation.objects.filter(
             Q(buyer=user) | Q(product__seller=user)
         ).select_related('product', 'buyer', 'product__seller')
@@ -69,8 +71,14 @@ class MessageListView(generics.ListCreateAPIView):
     def get_queryset(self):
         conversation_id = self.kwargs['pk']
         user = self.request.user
-        # Verify the user is part of the conversation
-        conversation = get_object_or_404(Conversation.objects.filter(Q(buyer=user) | Q(product__seller=user)), id=conversation_id)
+        # Verify the user is part of the conversation or is staff
+        if user.is_staff:
+            conversation = get_object_or_404(Conversation, id=conversation_id)
+        else:
+            conversation = get_object_or_404(
+                Conversation.objects.filter(Q(buyer=user) | Q(product__seller=user)),
+                id=conversation_id
+            )
         
         messages = Message.objects.filter(conversation=conversation)
         total_messages = messages.count()

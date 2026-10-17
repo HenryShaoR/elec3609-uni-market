@@ -22,6 +22,7 @@ import {
 } from "../lib/orders";
 import { formatDateTime, formatMoney } from "../lib/product";
 import { Modal } from "../components/Modal";
+import { ReportModal } from "../components/ReportModal";
 import { ArrowRight, MessageCircleMore } from "lucide-react";
 import { CategoryChip } from "../components/CategoryChip.tsx";
 import { Avatar } from "../components/Avatar.tsx";
@@ -56,6 +57,7 @@ export function OrderDetail() {
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [paying, setPaying] = useState(false);
 
   useDocumentTitle(number ? `Order ${number}` : "Order");
@@ -312,10 +314,12 @@ export function OrderDetail() {
               <span className="truncate text-md font-medium text-ink">
                 {order.product.title}
               </span>
-              <CategoryChip
-                slug={order.product.category.slug}
-                name={order.product.category.name}
-              />
+              <span>
+                <CategoryChip
+                  slug={order.product.category.slug}
+                  name={order.product.category.name}
+                />
+              </span>
             </div>
           </Link>
           <div className="border-b border-line" />
@@ -370,7 +374,11 @@ export function OrderDetail() {
         )}
 
         {order.status === "paid" && buyer && (
-          <section className="flex flex-wrap gap-2 justify-end">
+          <section className="flex flex-wrap gap-2 justify-between">
+            <Button variant="ghost" onClick={() => setReporting(true)}>
+              Report This Order
+            </Button>
+
             <Button onClick={() => setCompleting(true)}>
               Confirm received
             </Button>
@@ -412,6 +420,16 @@ export function OrderDetail() {
                 </Button>
               </>
             }
+          />
+        )}
+
+        {reporting && (
+          <ReportModal
+            productId={order.product.id}
+            productTitle={order.product.title}
+            orderId={order.id}
+            orderNumber={order.number}
+            onClose={() => setReporting(false)}
           />
         )}
       </main>

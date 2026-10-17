@@ -35,6 +35,7 @@ class ReportCreateSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     reason = serializers.ChoiceField(choices=Report.Reason.choices)
     detail = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    order_id = serializers.CharField(max_length=64, required=False, allow_null=True, allow_blank=True)
 
     def validate_detail(self, value):
         return value.strip()
@@ -54,9 +55,28 @@ class AdminReportSerializer(ReportSerializer):
     reporter = ReporterSerializer(read_only=True)
     seller = serializers.SerializerMethodField()
     reporter_order = serializers.SerializerMethodField()
+    conversation_id = serializers.SerializerMethodField()
+    order = serializers.SerializerMethodField()
 
     class Meta(ReportSerializer.Meta):
-        fields = ReportSerializer.Meta.fields + ['reporter', 'seller', 'reporter_order']
+        fields = ReportSerializer.Meta.fields + [
+            'reporter', 'seller', 'reporter_order', 'conversation_id', 'order',
+        ]
+
+    def get_conversation_id(self, report):
+        if hasattr(report, 'conversation_id') and report.conversation_id is not None:
+            return report.conversation_id
+        if not report.product_id or not report.reporter_id:
+            return None
+        from chat.models import Conversation
+        return (
+            Conversation.objects.filter(
+                product_id=report.product_id,
+                buyer_id=report.reporter_id,
+            )
+            .values_list('id', flat=True)
+            .first()
+        )
 
     def get_reporter_order(self, report):
         if hasattr(report, 'reporter_order'):
@@ -65,11 +85,37 @@ class AdminReportSerializer(ReportSerializer):
             Order.objects.filter(
                 product_id=report.product_id,
                 buyer_id=report.reporter_id,
-                status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                status__in=[Order.Status.PAID, Order.Status.COMPLETED, Order.Status.REFUNDED],
             )
             .values_list('number', flat=True)
             .first()
         )
+
+    def get_order(self, report):
+        if not report.product:
+            return None
+        orders = [
+            o for o in report.product.orders.all()
+            if o.status in (Order.Status.PAID, Order.Status.COMPLETED, Order.Status.REFUNDED)
+        ]
+        order = next((o for o in orders if o.buyer_id == report.reporter_id), None)
+        if not order and orders:
+            order = orders[0]
+        if not order:
+            return None
+        return {
+            'id': order.id,
+            'number': order.number,
+            'price': str(order.price),
+            'delivery_fee': str(order.delivery_fee) if order.delivery_fee is not None else '0.00',
+            'total': str(order.total),
+            'status': order.status,
+            'buyer': {
+                'id': order.buyer_id,
+                'username': order.buyer.username,
+                'display_name': order.buyer.display_name,
+            },
+        }
 
     def get_seller(self, report):
         seller = report.product.seller if report.product else None
@@ -83,13 +129,20 @@ class ResolveReportSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=500, required=False, allow_blank=True)
     take_down = serializers.BooleanField(required=False, default=False)
     suspend_seller = serializers.BooleanField(required=False, default=False)
+    refund_amount = serializers.DecimalField(
+        max_digits=9, decimal_places=2, required=False, allow_null=True
+    )
 
     def validate(self, attrs):
         if attrs['status'] != Report.Status.UPHELD and (
-            attrs.get('take_down') or attrs.get('suspend_seller')
+            attrs.get('take_down') or attrs.get('suspend_seller') or attrs.get('refund_amount')
         ):
             raise serializers.ValidationError(
-                'Only an upheld report can take a listing down or suspend a seller.'
+                'Only an upheld report can take a listing down, suspend a seller, or issue a refund.'
+            )
+        if attrs.get('refund_amount') is not None and attrs['refund_amount'] <= 0:
+            raise serializers.ValidationError(
+                {'refund_amount': ['Refund amount must be greater than 0.']}
             )
         return attrs
 
