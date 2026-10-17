@@ -15,13 +15,11 @@ import {
 import { Alert } from "../components/Alert";
 import { BackLink } from "../components/BackLink";
 import { Button } from "../components/Button";
-import { ProductGallery } from "../components/ProductGallery";
-import { ConditionMeter } from "../components/ConditionMeter";
-import { CategoryChip } from "../components/CategoryChip";
+import { ReportedProductView } from "../components/ReportedProductView";
 import { ConversationModal } from "../components/ConversationModal";
 import { ApiError, api } from "../lib/api";
 import type { PeerReviewTicket, PeerVoteResult, User } from "../lib/api";
-import { formatDateTime, formatMoney } from "../lib/product";
+import { formatDateTime } from "../lib/product";
 import { loginPath, useDocumentTitle } from "../lib/navigation";
 
 export function PeerReview() {
@@ -171,49 +169,7 @@ export function PeerReview() {
         <div className="grid grid-cols-1 items-start lg:items-stretch gap-8 lg:h-[calc(100vh-14rem)] lg:grid-cols-12">
           {/* Left column: Product details directly on page, scrollable */}
           <div className="lg:col-span-7 flex flex-col gap-5 lg:h-full lg:overflow-y-auto lg:pr-4 lg:pb-4">
-            <div className="shrink-0 w-full">
-              <ProductGallery
-                images={ticket.product.images ?? []}
-                title={ticket.product.title}
-                aspect="aspect-video"
-              />
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="text-2xl font-bold tracking-tight text-ink">
-                  {ticket.product.title}
-                </h2>
-                <span className="text-2xl font-extrabold text-brand-dark">
-                  {formatMoney(ticket.product.price)}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                {ticket.product.category && (
-                  <CategoryChip
-                    slug={ticket.product.category.slug}
-                    name={ticket.product.category.name}
-                  />
-                )}
-                {ticket.product.condition && (
-                  <ConditionMeter condition={ticket.product.condition} />
-                )}
-              </div>
-
-              <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-soft mb-2">
-                  Description
-                </h3>
-                <div className="text-sm leading-relaxed text-ink whitespace-pre-line">
-                  {ticket.product.description || (
-                    <span className="italic text-ink-faint">
-                      No description provided by seller.
-                    </span>
-                  )}
-                </div>
-              </section>
-            </div>
+            <ReportedProductView product={ticket.product} />
           </div>
 
           {/* Right column: Report context & voting */}

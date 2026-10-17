@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
-  ShieldCheck,
   Users,
 } from "lucide-react";
 import { Logo } from "../components/Logo";
@@ -91,10 +90,9 @@ export function AdminLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `${item} font-medium ${
-                  isActive
-                    ? "bg-brand-tint text-brand-dark"
-                    : "text-ink-soft hover:bg-paper hover:text-ink"
+                `${item} font-medium ${isActive
+                  ? "bg-brand-tint text-brand-dark"
+                  : "text-ink-soft hover:bg-paper hover:text-ink"
                 }`
               }
             >
@@ -119,12 +117,6 @@ export function AdminLayout() {
               Sign out
             </button>
           </div>
-          <p className="mt-2 flex items-center gap-2 px-3 text-xs text-ink-faint">
-            <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">
-              {user.display_name || user.username}
-            </span>
-          </p>
         </div>
       </aside>
 

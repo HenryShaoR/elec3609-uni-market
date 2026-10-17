@@ -25,6 +25,7 @@ import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
 import { ImageContainer } from "../../components/ImageContainer";
 import { ConversationModal } from "../../components/ConversationModal";
+import { AdminProductModal } from "../../components/AdminProductModal";
 
 export function AdminReports() {
   useDocumentTitle("Reports · Admin");
@@ -78,6 +79,9 @@ function ReportQueue({
     seller: AdminParty | null;
     productTitle?: string;
   } | null>(null);
+  const [inspectProduct, setInspectProduct] = useState<ReportedProduct | null>(
+    null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -230,11 +234,10 @@ function ReportQueue({
             type="button"
             aria-pressed={state === filter.value}
             onClick={() => setState(filter.value as "unresolved" | "resolved")}
-            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${
-              state === filter.value
-                ? "border-ink bg-ink text-paper"
-                : "border-line bg-surface text-ink-soft hover:text-ink"
-            }`}
+            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${state === filter.value
+              ? "border-ink bg-ink text-paper"
+              : "border-line bg-surface text-ink-soft hover:text-ink"
+              }`}
           >
             {filter.label}
           </button>
@@ -275,7 +278,12 @@ function ReportQueue({
                   </div>
                 )}
 
-                {group.product && <ReportedListing product={group.product} />}
+                {group.product && (
+                  <ReportedListing
+                    product={group.product}
+                    onInspect={(p) => setInspectProduct(p)}
+                  />
+                )}
 
                 {/* Summary of number of reports received */}
                 <div className="flex w-full gap-2 items-center justify-between px-0.5 text-xs text-ink-soft">
@@ -438,6 +446,13 @@ function ReportQueue({
           onClose={() => setViewConversation(null)}
         />
       )}
+
+      {inspectProduct && (
+        <AdminProductModal
+          product={inspectProduct}
+          onClose={() => setInspectProduct(null)}
+        />
+      )}
     </>
   );
 }
@@ -472,32 +487,29 @@ function ReportItem({
           <span className="text-xs text-ink-soft">
             by{" "}
             <Link
-              to={`/users/${report.reporter.username}`}
+              to={`/admin/listings?seller=${encodeURIComponent(report.reporter.username)}`}
               onClick={(e) => e.stopPropagation()}
-              className="font-medium text-ink hover:underline"
+              className="font-medium text-ink hover:underline hover:text-brand"
+              title="View reporter's listings in Products"
             >
               @{report.reporter.username}
             </Link>
           </span>
           {report.order ? (
-            <Link
-              to={`/orders/${report.order.number}`}
-              onClick={(e) => e.stopPropagation()}
-              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft hover:border-line-strong hover:text-ink"
-              title="View associated order"
+            <span
+              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft"
+              title="Associated order"
             >
               Order #{report.order.number} (
               {formatMoney(report.order.total, true)})
-            </Link>
+            </span>
           ) : report.reporter_order ? (
-            <Link
-              to={`/orders/${report.reporter_order}`}
-              onClick={(e) => e.stopPropagation()}
-              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft hover:border-line-strong hover:text-ink"
-              title="View associated order"
+            <span
+              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft"
+              title="Associated order"
             >
               Order #{report.reporter_order}
-            </Link>
+            </span>
           ) : null}
         </div>
 
@@ -506,9 +518,8 @@ function ReportItem({
             {formatDate(report.created_at)}
           </span>
           <ChevronDown
-            className={`size-4 text-ink-faint transition-transform duration-200 ${
-              expanded ? "rotate-180" : ""
-            }`}
+            className={`size-4 text-ink-faint transition-transform duration-200 ${expanded ? "rotate-180" : ""
+              }`}
           />
         </div>
       </button>
@@ -546,7 +557,13 @@ function ReportItem({
   );
 }
 
-function ReportedListing({ product }: { product: ReportedProduct }) {
+function ReportedListing({
+  product,
+  onInspect,
+}: {
+  product: ReportedProduct;
+  onInspect?: (product: ReportedProduct) => void;
+}) {
   const body = (
     <>
       <ImageContainer
@@ -570,8 +587,10 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
           )}
         </span>
         <Link
-          to={`/users/${product.seller.username}`}
-          className="text-md font-light tabular-nums text-ink hover:underline"
+          to={`/admin/listings?seller=${encodeURIComponent(product.seller.username)}`}
+          onClick={(e) => e.stopPropagation()}
+          className="w-fit text-md font-light tabular-nums text-ink hover:underline hover:text-brand"
+          title="View seller's listings in Products"
         >
           @{product.seller.display_name}
         </Link>
@@ -593,20 +612,15 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
   const shell =
     "flex items-start gap-3 rounded-xl border border-line bg-paper p-2.5";
 
-  if (product.is_deleted) {
-    return (
-      <div className={shell} title="This listing is off the market">
-        {body}
-      </div>
-    );
-  }
   return (
-    <Link
-      to={`/products/${product.id}`}
-      className={`${shell} transition-colors duration-200 hover:border-line-strong`}
+    <button
+      type="button"
+      onClick={() => onInspect?.(product)}
+      className={`${shell} w-full text-left cursor-pointer transition-colors duration-200 hover:border-line-strong`}
+      title="Click to view listing audit details"
     >
       {body}
-    </Link>
+    </button>
   );
 }
 
