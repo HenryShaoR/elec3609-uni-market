@@ -14,6 +14,7 @@ import {
   PanelLeftOpen,
   X,
   ChevronRight,
+  UploadCloud,
 } from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { Button } from "../components/Button";
@@ -23,6 +24,7 @@ import { useSocket } from "../lib/socket";
 import { ImageContainer } from "../components/ImageContainer.tsx";
 import { formatTime } from "../lib/date";
 import { formatMoney } from "../lib/product";
+import { useToast } from "../contexts/ToastContext";
 
 export function Messages() {
   const { user } = useOutletContext<{ user: User | null }>();
@@ -45,6 +47,9 @@ export function Messages() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { subscribe, send } = useSocket();
   const navigate = useNavigate();
+  const { addToast } = useToast();
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragCounter = useRef(0);
 
   const MIN_WIDTH = 220;
   const MAX_WIDTH = 480;
@@ -192,19 +197,19 @@ export function Messages() {
             prev.map((c) =>
               c.id === data.conversation_id
                 ? {
-                    ...c,
-                    last_message: data.message.text,
-                    updated_at: data.message.created_at,
-                    unread_count: (() => {
-                      if (
-                        c.id === activeConvId ||
-                        data.message.sender === user?.id
-                      ) {
-                        return c.unread_count;
-                      }
-                      return c.unread_count + 1;
-                    })(),
-                  }
+                  ...c,
+                  last_message: data.message.text,
+                  updated_at: data.message.created_at,
+                  unread_count: (() => {
+                    if (
+                      c.id === activeConvId ||
+                      data.message.sender === user?.id
+                    ) {
+                      return c.unread_count;
+                    }
+                    return c.unread_count + 1;
+                  })(),
+                }
                 : c,
             ),
           );
@@ -242,16 +247,24 @@ export function Messages() {
     setInput("");
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeConvId) return;
+  const uploadImageFile = async (file: File) => {
+    if (!activeConvId || !user) return;
 
+    if (!file.type.startsWith("image/")) {
+      addToast({
+        message: "Only image files are supported.",
+        tone: "warn",
+      });
+      return;
+    }
+
+    const tempId = Date.now() + Math.random();
     const objectUrl = URL.createObjectURL(file);
     setPendingMessages((prev) => [
       ...prev,
       {
-        id: Date.now(),
-        sender: user!.id,
+        id: tempId,
+        sender: user.id,
         type: "image",
         text: objectUrl,
         created_at: new Date().toISOString(),
@@ -275,6 +288,78 @@ export function Messages() {
       });
     } catch (err) {
       console.error("Failed to upload image", err);
+      setPendingMessages((prev) => prev.filter((p) => p.id !== tempId));
+      addToast({
+        message: "Failed to upload image. Please try again.",
+        tone: "error",
+      });
+    }
+  };
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!activeConvId) return;
+    if (
+      e.dataTransfer.types &&
+      Array.from(e.dataTransfer.types).includes("Files")
+    ) {
+      dragCounter.current += 1;
+      setIsDragOver(true);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!activeConvId) return;
+    e.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current -= 1;
+    if (dragCounter.current <= 0) {
+      dragCounter.current = 0;
+      setIsDragOver(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current = 0;
+    setIsDragOver(false);
+
+    if (!activeConvId) return;
+
+    const files = Array.from(e.dataTransfer.files);
+    if (!files.length) return;
+
+    let hasImage = false;
+    files.forEach((file) => {
+      if (file.type.startsWith("image/")) {
+        hasImage = true;
+        uploadImageFile(file);
+      }
+    });
+
+    if (!hasImage) {
+      addToast({
+        message: "Only image files are supported.",
+        tone: "warn",
+      });
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    if (!e.clipboardData.files || e.clipboardData.files.length === 0) return;
+    const files = Array.from(e.clipboardData.files);
+    const imageFiles = files.filter((f) => f.type.startsWith("image/"));
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      imageFiles.forEach(uploadImageFile);
     }
   };
 
@@ -309,9 +394,8 @@ export function Messages() {
               <Link
                 key={conv.id}
                 to={`/messages?c=${conv.id}`}
-                className={`flex gap-3 m-4 p-4 rounded-lg items-center transition-colors duration-200 hover:bg-surface ${
-                  activeConvId === conv.id ? "bg-surface" : ""
-                }`}
+                className={`flex gap-3 m-4 p-4 rounded-lg items-center transition-colors duration-200 hover:bg-surface ${activeConvId === conv.id ? "bg-surface" : ""
+                  }`}
               >
                 {conv.product.cover_url ? (
                   <ImageContainer
@@ -383,9 +467,26 @@ export function Messages() {
       )}
 
       {/* Chat Area */}
-      <div className="flex-1 min-w-0 overflow-hidden flex flex-col bg-surface">
+      <div
+        className="relative flex-1 min-w-0 overflow-hidden flex flex-col bg-surface"
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
         {activeConv ? (
           <>
+            {isDragOver && (
+              <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-surface/90 backdrop-blur-xs border-2 border-dashed border-brand m-3 rounded-2xl pointer-events-none transition-all">
+                <UploadCloud className="size-12 text-brand animate-bounce" />
+                <p className="mt-3 text-base font-semibold text-ink">
+                  Drop image here to send
+                </p>
+                <p className="text-xs text-ink-soft">
+                  Supports PNG, JPG, WebP, GIF
+                </p>
+              </div>
+            )}
             {/* Chat Header */}
             <div className="flex items-center justify-between border-b border-line px-4 py-2">
               <Link
@@ -481,15 +582,14 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
-                          isMe
-                            ? msg.type === "image"
-                              ? "rounded-br-sm"
-                              : "bg-brand text-white rounded-br-sm"
-                            : msg.type === "image"
-                              ? "rounded-bl-sm border border-line"
-                              : "bg-paper text-ink border border-line rounded-bl-sm"
-                        }`}
+                        className={`max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${isMe
+                          ? msg.type === "image"
+                            ? "rounded-br-sm"
+                            : "bg-brand text-white rounded-br-sm"
+                          : msg.type === "image"
+                            ? "rounded-bl-sm border border-line"
+                            : "bg-paper text-ink border border-line rounded-bl-sm"
+                          }`}
                       >
                         {msg.type === "image" ? (
                           <ImageContainer
@@ -521,11 +621,10 @@ export function Messages() {
                   className="flex flex-col items-end opacity-60"
                 >
                   <div
-                    className={`max-w-[70%] wrap-break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
-                      msg.type === "image"
-                        ? "rounded-br-sm"
-                        : "bg-brand text-white rounded-br-sm"
-                    }`}
+                    className={`max-w-[70%] wrap-break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${msg.type === "image"
+                      ? "rounded-br-sm"
+                      : "bg-brand text-white rounded-br-sm"
+                      }`}
                   >
                     {msg.type === "image" ? (
                       <ImageContainer
@@ -553,7 +652,13 @@ export function Messages() {
                 accept="image/*"
                 className="hidden"
                 ref={fileInputRef}
-                onChange={handleImageUpload}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    uploadImageFile(file);
+                  }
+                  e.target.value = "";
+                }}
               />
               <button
                 type="button"
@@ -574,6 +679,7 @@ export function Messages() {
                     handleSend();
                   }
                 }}
+                onPaste={handlePaste}
               />
               <Button
                 disabled={!input.trim()}
