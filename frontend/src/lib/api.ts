@@ -26,7 +26,7 @@ function readCookie(name: string) {
   return match ? decodeURIComponent(match[1]) : "";
 }
 
-const API_URL = import.meta.env.VITE_API_TARGET ?? "http://localhost:8000";
+const API_URL = import.meta.env.VITE_API_TARGET ?? "";
 
 let csrfPrimed = false;
 
@@ -99,6 +99,7 @@ export interface User {
   balance: string;
   can_trade: boolean;
   is_staff: boolean;
+  mfa_enabled: boolean;
 }
 
 export interface RegisterPayload {
@@ -117,6 +118,14 @@ export interface RegisterResponse {
 export interface LoginPayload {
   identifier: string;
   password: string;
+  totp?: string;
+  totp_code?: string;
+}
+
+export interface LoginResponse {
+  user?: User;
+  mfa_enabled: boolean;
+  detail?: string;
 }
 
 export interface OtpResponse {
@@ -170,6 +179,7 @@ export interface Product {
   status: string;
   category: Category;
   tags: Tag[];
+  tag_names?: string[];
   images: ProductImage[];
   allows_pickup: boolean;
   allows_delivery: boolean;
@@ -244,6 +254,24 @@ export interface OrderCounts {
   count: number;
 }
 
+export interface TotpGenerateResponse {
+  user_id: number;
+  secret: string;
+  token: string;
+  otpauth_url: string;
+  is_confirmed: boolean;
+  created_at: string;
+  updated_at: string;
+  last_used_at: string | null;
+  detail: string;
+}
+
+export interface TotpVerifyResponse {
+  detail: string;
+  verified: boolean;
+  user: User;
+}
+
 export interface Profile {
   user: User;
   date_joined: string;
@@ -251,6 +279,7 @@ export interface Profile {
   rating_count: number;
   sold_count: number;
   listing_count: number;
+  mfa_enabled: boolean;
 }
 
 export interface Review {
@@ -276,6 +305,7 @@ export interface ReportedProduct extends ProductSummary {
   is_deleted: boolean;
   removed_by: string;
   high_risk_at: string | null;
+  images?: ProductImage[];
 }
 
 export interface Report {
@@ -291,16 +321,55 @@ export interface Report {
   resolved_at: string | null;
 }
 
+export interface PeerReviewMessage {
+  id: number;
+  sender_role: "reporter" | "seller";
+  type: "text" | "image";
+  text: string;
+  created_at: string;
+}
+
+export interface PeerReviewTicket {
+  id: number;
+  product: ReportedProduct;
+  reason: string;
+  reason_label: string;
+  detail: string;
+  created_at: string;
+  conversation?: PeerReviewMessage[] | null;
+}
+
+export interface PeerVoteResult {
+  same_choice_pct: number;
+  opposite_choice_pct: number;
+  total_votes: number;
+  resolved: boolean;
+  skipped?: boolean;
+}
+
 export interface AdminParty {
   id: number;
   username: string;
   display_name: string;
 }
 
+export interface AdminReportOrder {
+  id: number;
+  number: string;
+  price: string;
+  delivery_fee: string;
+  total: string;
+  status:
+    "pending" | "paid" | "completed" | "cancelled" | "expired" | "refunded";
+  buyer?: AdminParty | null;
+}
+
 export interface AdminReport extends Report {
   reporter: AdminParty;
   seller: AdminParty | null;
   reporter_order: string | null;
+  conversation_id: number | null;
+  order?: AdminReportOrder | null;
 }
 
 export interface AdminMember {
@@ -465,7 +534,7 @@ export const api = {
     }),
 
   login: (payload: LoginPayload) =>
-    request<{ user: User }>("/api/auth/login/", {
+    request<LoginResponse>("/api/auth/login/", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -526,13 +595,16 @@ export const api = {
   product: (id: string | number, signal?: AbortSignal) =>
     request<Product>(`/api/products/${id}/`, { signal }),
 
-  createProduct: (payload: Partial<Product>) =>
+  createProduct: (payload: Partial<Product> | Record<string, unknown>) =>
     request<Product>("/api/products/", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  updateProduct: (id: string | number, patch: Partial<Product>) =>
+  updateProduct: (
+    id: string | number,
+    patch: Partial<Product> | Record<string, unknown>,
+  ) =>
     request<Product>(`/api/products/${id}/`, {
       method: "PATCH",
       body: JSON.stringify(patch),
@@ -605,6 +677,27 @@ export const api = {
   disconnectStripe: () =>
     request<null>("/api/payments/connect/", { method: "DELETE" }),
 
+  totpGenerate: (payload?: { user_id?: number; identifier?: string }) =>
+    request<TotpGenerateResponse>("/api/totp/generate/", {
+      method: "POST",
+      body: payload ? JSON.stringify(payload) : "{}",
+    }),
+
+  totpVerify: (payload: {
+    user_id?: number;
+    identifier?: string;
+    token: string;
+  }) =>
+    request<TotpVerifyResponse>("/api/totp/verify/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  totpDisable: () =>
+    request<{ detail: string }>("/api/totp/disable/", {
+      method: "POST",
+    }),
+
   transactions: () => request<Transaction[]>("/api/payments/transactions/"),
 
   payout: () =>
@@ -634,6 +727,7 @@ export const api = {
       note?: string;
       take_down?: boolean;
       suspend_seller?: boolean;
+      refund_amount?: number | string | null;
     },
   ) =>
     request<AdminReport>(`/api/admin/reports/${id}/resolve/`, {
@@ -667,10 +761,22 @@ export const api = {
     product_id: number;
     reason: string;
     detail?: string;
+    order_id?: number | string;
   }) =>
     request<Report>("/api/reports/", {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+
+  peerReviewNext: (signal?: AbortSignal) =>
+    request<{ ticket: PeerReviewTicket | null }>("/api/peer-review/next/", {
+      signal,
+    }),
+
+  peerReviewVote: (id: number, decision: "uphold" | "dismiss" | "skip") =>
+    request<PeerVoteResult>(`/api/peer-review/${id}/vote/`, {
+      method: "POST",
+      body: JSON.stringify({ decision }),
     }),
 
   categories: () => request<Category[]>("/api/products/categories/"),

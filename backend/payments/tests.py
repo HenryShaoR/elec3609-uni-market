@@ -73,13 +73,29 @@ class CheckoutSessionTests(TestCase):
                 }
             ],
             mode='payment',
-            success_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
-            cancel_url=f"{settings.FRONTEND_URL}/orders/{self.order.number}",
+            success_url=f"{settings.FRONTEND_URLS[0].rstrip('/')}/orders/{self.order.number}",
+            cancel_url=f"{settings.FRONTEND_URLS[0].rstrip('/')}/orders/{self.order.number}",
             customer_email=self.buyer.email,
             metadata={'order_number': self.order.number},
             payment_intent_data={
                 'metadata': {'order_number': self.order.number},
             },
+        )
+
+    @patch('stripe.checkout.Session.create')
+    def test_checkout_session_with_origin_header(self, mock_create):
+        mock_create.return_value.url = 'https://checkout.stripe.com/test'
+        url = reverse('payments:checkout', args=[self.order.number])
+        response = self.client.post(url, HTTP_ORIGIN='http://localhost:5173')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        call_kwargs = mock_create.call_args.kwargs
+        self.assertEqual(
+            call_kwargs['success_url'],
+            f"http://localhost:5173/orders/{self.order.number}",
+        )
+        self.assertEqual(
+            call_kwargs['cancel_url'],
+            f"http://localhost:5173/orders/{self.order.number}",
         )
 
     def test_checkout_session_not_buyer(self):
@@ -111,10 +127,12 @@ class CheckoutSessionTests(TestCase):
         mock_create.side_effect = stripe.error.StripeError('Stripe is down')
         
         url = reverse('payments:checkout', args=[self.order.number])
-        response = self.client.post(url)
+        with self.assertLogs('payments.views', level='ERROR') as logs:
+            response = self.client.post(url)
         
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], 'Stripe is down')
+        self.assertEqual(response.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertEqual(response.data['detail'], 'Unexpected error when communicating with Stripe.')
+        self.assertIn('Stripe is down', logs.output[0])
 
 class StripeWebhookTests(TestCase):
     def setUp(self):

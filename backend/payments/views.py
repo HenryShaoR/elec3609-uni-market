@@ -11,13 +11,30 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from decimal import Decimal
 
+from core.permissions import IsNotStaff
 from orders.models import Order, ReservationError
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
 logger = logging.getLogger(__name__)
 
+
+def get_frontend_url(request):
+    """
+    Dynamically resolve the frontend URL from the request's Origin header
+    if it matches an allowed frontend origin; otherwise fall back to the default.
+    """
+    origin = request.headers.get('origin')
+    if origin:
+        normalized_origin = origin.rstrip('/')
+        allowed = [url.rstrip('/') for url in settings.FRONTEND_URLS]
+        if normalized_origin in allowed:
+            return normalized_origin
+
+    return settings.FRONTEND_URLS[0].rstrip('/') if settings.FRONTEND_URLS else 'http://localhost:5173'
+
+
 class CreateCheckoutSessionView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def post(self, request, number):
         try:
@@ -69,12 +86,13 @@ class CreateCheckoutSessionView(APIView):
                 'quantity': 1,
             })
 
+            frontend_url = get_frontend_url(request)
             session_kwargs = {
                 'payment_method_types': ['card'],
                 'line_items': line_items,
                 'mode': 'payment',
-                'success_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
-                'cancel_url': f"{settings.FRONTEND_URL}/orders/{order.number}",
+                'success_url': f"{frontend_url}/orders/{order.number}",
+                'cancel_url': f"{frontend_url}/orders/{order.number}",
                 'customer_email': request.user.email,
                 'metadata': {'order_number': order.number},
                 'payment_intent_data': {
@@ -90,7 +108,8 @@ class CreateCheckoutSessionView(APIView):
             session = stripe.checkout.Session.create(**session_kwargs)
             return Response({'url': session.url})
         except Exception as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(str(e))
+            return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 @method_decorator(csrf_exempt, name='dispatch')
 class StripeWebhookView(APIView):
@@ -152,7 +171,7 @@ class StripeWebhookView(APIView):
         return HttpResponse(status=200)
 
 class StripeConnectView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def post(self, request):
         user = request.user
@@ -168,18 +187,21 @@ class StripeConnectView(APIView):
                 user.stripe_account_id = account.id
                 user.save(update_fields=['stripe_account_id'])
             except Exception as e:
-                return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+                logger.error(str(e))
+                return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         try:
+            frontend_url = get_frontend_url(request)
             account_link = stripe.AccountLink.create(
                 account=user.stripe_account_id,
-                refresh_url=f"{settings.FRONTEND_URL}/profile",
-                return_url=f"{settings.FRONTEND_URL}/profile",
+                refresh_url=f"{frontend_url}/profile",
+                return_url=f"{frontend_url}/profile",
                 type="account_onboarding",
             )
             return Response({'url': account_link.url})
         except Exception as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(str(e))
+            return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     def delete(self, request):
         user = request.user
         if user.stripe_account_id:
@@ -195,7 +217,7 @@ from .models import Transaction
 from .serializers import TransactionSerializer
 
 class TransactionListView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def get(self, request):
         transactions = Transaction.objects.filter(user=request.user)
@@ -203,7 +225,7 @@ class TransactionListView(APIView):
         return Response(serializer.data)
 
 class PayoutView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def post(self, request):
         user = request.user
@@ -230,4 +252,5 @@ class PayoutView(APIView):
             user.save(update_fields=['balance'])
             return Response({'detail': 'Transfer successful.'})
         except Exception as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(str(e))
+            return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

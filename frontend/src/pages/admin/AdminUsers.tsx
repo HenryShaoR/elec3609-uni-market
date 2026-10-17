@@ -98,8 +98,9 @@ function MemberList({
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
                   <Link
-                    to={`/users/${member.username}`}
+                    to={`/admin/listings?seller=${encodeURIComponent(member.username)}`}
                     className="truncate text-sm font-medium text-ink transition-colors duration-200 hover:text-brand-dark"
+                    title="View member's listings in Products"
                   >
                     {member.display_name || member.username}
                   </Link>

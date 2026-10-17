@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { SocketContext } from "../lib/socket";
 import { useBadges } from "../lib/badges";
 
-const API_URL = import.meta.env.VITE_API_TARGET ?? "http://localhost:8000";
+const API_URL = import.meta.env.VITE_API_TARGET ?? window.location.origin;
 const WS_URL = API_URL.replace(/^http/, "ws");
 
 export function SocketProvider({

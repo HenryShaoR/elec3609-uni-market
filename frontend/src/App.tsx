@@ -58,6 +58,10 @@ const Reports = page(
   () => import("./pages/Reports"),
   (m) => m.Reports,
 );
+const PeerReview = page(
+  () => import("./pages/PeerReview"),
+  (m) => m.PeerReview,
+);
 const UserProfile = page(
   () => import("./pages/UserProfile"),
   (m) => m.UserProfile,
@@ -113,6 +117,7 @@ export default function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/balance" element={<Balance />} />
             <Route path="/reports" element={<Reports />} />
+            <Route path="/peer-review" element={<PeerReview />} />
             <Route path="/users/:username" element={<UserProfile />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/orders/:number" element={<OrderDetail />} />

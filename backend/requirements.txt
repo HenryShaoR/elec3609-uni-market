@@ -10,3 +10,6 @@ stripe==15.6.1
 channels
 channels-redis
 daphne
+gunicorn
+pyotp
+coverage

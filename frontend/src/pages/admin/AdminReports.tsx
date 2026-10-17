@@ -1,10 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { ChevronDown, MessageCircleMore, X } from "lucide-react";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { ApiError, api } from "../../lib/api";
-import type { AdminReport, ReportedProduct } from "../../lib/api";
+import type {
+  AdminParty,
+  AdminReport,
+  AdminReportOrder,
+  ReportedProduct,
+} from "../../lib/api";
 import { useDocumentTitle } from "../../lib/navigation";
 import {
   CONDITION_LABELS,
@@ -17,6 +23,9 @@ import {
 } from "../../lib/product";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
+import { ImageContainer } from "../../components/ImageContainer";
+import { ConversationModal } from "../../components/ConversationModal";
+import { AdminProductModal } from "../../components/AdminProductModal";
 
 export function AdminReports() {
   useDocumentTitle("Reports · Admin");
@@ -36,6 +45,15 @@ export function AdminReports() {
   );
 }
 
+interface GroupedReport {
+  key: string;
+  product: ReportedProduct | null;
+  reports: AdminReport[];
+  isUnresolved: boolean;
+  resolution_note?: string;
+  resolved_at?: string | null;
+}
+
 function ReportQueue({
   onProblem,
   onOutcome,
@@ -48,9 +66,22 @@ function ReportQueue({
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{
-    report: AdminReport;
+    group: GroupedReport;
     decision: "approve" | "reject";
   } | null>(null);
+  const [refundAction, setRefundAction] = useState<{
+    group: GroupedReport;
+    order: AdminReportOrder;
+  } | null>(null);
+  const [viewConversation, setViewConversation] = useState<{
+    conversationId: number;
+    reporter: AdminParty;
+    seller: AdminParty | null;
+    productTitle?: string;
+  } | null>(null);
+  const [inspectProduct, setInspectProduct] = useState<ReportedProduct | null>(
+    null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,21 +98,78 @@ function ReportQueue({
     return () => controller.abort();
   }, [state, attempt, onProblem]);
 
+  const groups = useMemo(() => {
+    if (!rows) return null;
+    const map = new Map<string, GroupedReport>();
+    for (const report of rows) {
+      const key = report.product
+        ? `product-${report.product.id}`
+        : `report-${report.id}`;
+      let group = map.get(key);
+      if (!group) {
+        group = {
+          key,
+          product: report.product,
+          reports: [],
+          isUnresolved: false,
+          resolution_note: report.resolution_note,
+          resolved_at: report.resolved_at,
+        };
+        map.set(key, group);
+      }
+      group.reports.push(report);
+      if (["open", "reviewing"].includes(report.status)) {
+        group.isUnresolved = true;
+      }
+      if (!group.resolution_note && report.resolution_note) {
+        group.resolution_note = report.resolution_note;
+        group.resolved_at = report.resolved_at;
+      }
+    }
+    return Array.from(map.values());
+  }, [rows]);
+
   async function executeDecision() {
     if (!confirmAction) return;
-    const { report, decision } = confirmAction;
+    const { group, decision } = confirmAction;
     setBusy(true);
     onProblem(null);
     onOutcome(null);
     try {
-      const copy = decisionCopy(report.product);
-      const updated = await api.resolveReport(report.id, {
-        status: decision === "approve" ? "dismissed" : "upheld",
-        note: decision === "approve" ? copy.approveNote : copy.rejectNote,
-        take_down:
-          decision === "reject" && caseOf(report.product) !== "settled",
-      });
-      onOutcome(outcomeMessage(decision, updated.product));
+      const hasOrder = Boolean(
+        group.reports.some((r) => r.order || r.reporter_order),
+      );
+      const copy = decisionCopy(group.product, hasOrder);
+      const openReports = group.reports.filter((r) =>
+        ["open", "reviewing"].includes(r.status),
+      );
+      const targetReport = openReports[0] || group.reports[0];
+      if (!targetReport) return;
+
+      let updatedProduct = group.product;
+
+      if (decision === "approve") {
+        await Promise.all(
+          openReports.map((r) =>
+            api.resolveReport(r.id, {
+              status: "dismissed",
+              note: copy.approveNote,
+              take_down: false,
+            }),
+          ),
+        );
+      } else {
+        const updated = await api.resolveReport(targetReport.id, {
+          status: "upheld",
+          note: copy.rejectNote,
+          take_down:
+            decision === "reject" &&
+            caseOf(group.product, hasOrder) !== "settled",
+        });
+        updatedProduct = updated.product;
+      }
+
+      onOutcome(outcomeMessage(decision, updatedProduct));
       setConfirmAction(null);
       setAttempt((n) => n + 1);
     } catch (error) {
@@ -89,6 +177,45 @@ function ReportQueue({
         error instanceof ApiError
           ? error.message
           : "Could not resolve this ticket. Please try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function executeRefund(nominatedAmount: number, note?: string) {
+    if (!refundAction) return;
+    const { group } = refundAction;
+    setBusy(true);
+    onProblem(null);
+    onOutcome(null);
+    try {
+      const openReports = group.reports.filter((r) =>
+        ["open", "reviewing"].includes(r.status),
+      );
+      const targetReport = openReports[0] || group.reports[0];
+      if (!targetReport) return;
+
+      const buyerTotal = nominatedAmount;
+      const defaultNote = `Refund of $${nominatedAmount.toFixed(2)} issued to buyer.`;
+
+      await api.resolveReport(targetReport.id, {
+        status: "upheld",
+        refund_amount: nominatedAmount,
+        note: note?.trim() || defaultNote,
+        take_down: caseOf(group.product, true) !== "settled",
+      });
+
+      onOutcome(
+        `Ticket resolved: refund of ${formatMoney(buyerTotal, true)} processed to buyer balance. Remainder paid to seller.`,
+      );
+      setRefundAction(null);
+      setAttempt((n) => n + 1);
+    } catch (error) {
+      onProblem(
+        error instanceof ApiError
+          ? error.message
+          : "Could not process refund. Please try again.",
       );
     } finally {
       setBusy(false);
@@ -107,20 +234,19 @@ function ReportQueue({
             type="button"
             aria-pressed={state === filter.value}
             onClick={() => setState(filter.value as "unresolved" | "resolved")}
-            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${
-              state === filter.value
-                ? "border-ink bg-ink text-paper"
-                : "border-line bg-surface text-ink-soft hover:text-ink"
-            }`}
+            className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-200 ${state === filter.value
+              ? "border-ink bg-ink text-paper"
+              : "border-line bg-surface text-ink-soft hover:text-ink"
+              }`}
           >
             {filter.label}
           </button>
         ))}
       </div>
 
-      {rows === null ? (
+      {groups === null ? (
         <ListSkeleton />
-      ) : rows.length === 0 ? (
+      ) : groups.length === 0 ? (
         <ListEmpty>
           {state === "unresolved"
             ? "Great! There are no unresolved tickets right now."
@@ -128,207 +254,329 @@ function ReportQueue({
         </ListEmpty>
       ) : (
         <ul className="stagger flex flex-col gap-3">
-          {rows.map((report) => {
-            const isUnresolved = ["open", "reviewing"].includes(report.status);
+          {groups.map((group) => {
+            const isUnresolved = group.isUnresolved;
 
             return (
               <li
-                key={report.id}
+                key={group.key}
                 className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-col gap-1">
-                    {report.product ? (
-                      <span className="truncate text-sm font-medium text-ink">
-                        {report.product.title}
-                      </span>
-                    ) : (
-                      <span className="text-sm font-medium text-ink-faint">
-                        Listing removed
-                      </span>
-                    )}
-                    <span className="text-xs text-ink-soft">
-                      {report.reason_label} · reported by{" "}
-                      <Link
-                        to={`/users/${report.reporter.username}`}
-                        className="underline underline-offset-2"
-                      >
-                        @{report.reporter.username}
-                      </Link>
-                      {report.seller && (
-                        <>
-                          {" "}
-                          · seller{" "}
-                          <Link
-                            to={`/users/${report.seller.username}`}
-                            className="underline underline-offset-2"
-                          >
-                            @{report.seller.username}
-                          </Link>{" "}
-                          (
-                          <Link
-                            to={`/admin/listings?seller=${encodeURIComponent(report.seller.username)}`}
-                            className="underline underline-offset-2"
-                          >
-                            their listings
-                          </Link>
-                          )
-                        </>
-                      )}{" "}
-                      · {formatDate(report.created_at)}
+                {!isUnresolved && group.resolution_note && (
+                  <div className="text-xs leading-relaxed text-ink-soft">
+                    <span className="text-lg font-semibold text-ink">
+                      Outcome:{" "}
                     </span>
-                    {report.reporter_order && (
-                      <span className="w-fit rounded-md bg-warn-tint px-1.5 py-0.5 text-[11px] font-medium text-warn-dark">
-                        Reporter bought this · Order {report.reporter_order}
-                      </span>
-                    )}
-                  </div>
-
-                  {isUnresolved ? (
-                    <span className="inline-block rounded-md border border-warn bg-warn-tint px-2.5 py-0.5 text-center text-xs font-semibold text-warn-dark">
-                      Unresolved
-                    </span>
-                  ) : report.status === "upheld" ? (
-                    <span className="inline-block rounded-md border border-flag/30 bg-flag-tint px-2.5 py-0.5 text-center text-xs font-semibold text-flag">
-                      {upheldLabel(report.product)}
-                    </span>
-                  ) : (
-                    <span className="inline-block rounded-md border border-brand/30 bg-brand-tint px-2.5 py-0.5 text-center text-xs font-semibold text-brand-dark">
-                      {report.product && !report.product.is_deleted
-                        ? "Approved · Listing kept"
-                        : "Approved"}
-                    </span>
-                  )}
-                </div>
-
-                {report.product && <ReportedListing product={report.product} />}
-
-                <p className="rounded-xl border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-soft">
-                  {report.detail || (
-                    <span className="text-ink-faint italic">
-                      The reporter did not describe the problem.
-                    </span>
-                  )}
-                </p>
-
-                {!isUnresolved && report.resolution_note && (
-                  <div className="rounded-xl border border-line bg-paper px-3 py-2 text-xs leading-relaxed text-ink-soft">
-                    <span className="font-semibold text-ink">Outcome: </span>
-                    {report.resolution_note}
-                    {report.resolved_at && (
-                      <span className="ml-2 text-ink-faint">
-                        ({formatDate(report.resolved_at)})
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {isUnresolved && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                    <span className="text-xs text-ink-faint">
-                      Resolve ticket:
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="success"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirmAction({
-                            report,
-                            decision: "approve",
-                          })
-                        }
-                      >
-                        {decisionCopy(report.product).approve}
-                      </Button>
-                      <Button
-                        variant="danger"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirmAction({
-                            report,
-                            decision: "reject",
-                          })
-                        }
-                      >
-                        {decisionCopy(report.product).reject}
-                      </Button>
+                    <div>
+                      {group.resolution_note}
+                      {group.resolved_at && (
+                        <span className="ml-2 text-ink-faint">
+                          ({formatDate(group.resolved_at)})
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
+
+                {group.product && (
+                  <ReportedListing
+                    product={group.product}
+                    onInspect={(p) => setInspectProduct(p)}
+                  />
+                )}
+
+                {/* Summary of number of reports received */}
+                <div className="flex w-full gap-2 items-center justify-between px-0.5 text-xs text-ink-soft">
+                  <div className="border-b border-line w-full" />
+                  <span className="shrink-0">
+                    <span className="font-semibold text-ink">
+                      {group.reports.length}
+                    </span>{" "}
+                    {group.reports.length === 1 ? "report" : "reports"} received
+                  </span>
+                  <div className="border-b border-line w-full" />
+                </div>
+
+                {/* List of reports for this product */}
+                <div className="flex flex-col divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper">
+                  {group.reports.map((report) => (
+                    <ReportItem
+                      key={report.id}
+                      report={report}
+                      seller={group.product?.seller ?? null}
+                      onViewConversation={(conversationId, reporter, seller) =>
+                        setViewConversation({
+                          conversationId,
+                          reporter,
+                          seller,
+                          productTitle: group.product?.title,
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+
+                {isUnresolved &&
+                  (() => {
+                    const hasOrder = Boolean(
+                      group.reports.some((r) => r.order || r.reporter_order),
+                    );
+                    const copy = decisionCopy(group.product, hasOrder);
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() =>
+                            setConfirmAction({
+                              group,
+                              decision: "approve",
+                            })
+                          }
+                        >
+                          {copy.approve}
+                        </Button>
+                        <Button
+                          variant="danger"
+                          disabled={busy}
+                          onClick={() => {
+                            if (copy.reject === "Refund") {
+                              const order = group.reports.find((r) => r.order)
+                                ?.order || {
+                                id: 0,
+                                number:
+                                  group.reports.find((r) => r.reporter_order)
+                                    ?.reporter_order || "N/A",
+                                price: group.product
+                                  ? String(group.product.price)
+                                  : "0.00",
+                                delivery_fee: "0.00",
+                                total: group.product
+                                  ? String(group.product.price)
+                                  : "0.00",
+                                status: "paid" as const,
+                                buyer: group.reports[0]?.reporter || null,
+                              };
+                              setRefundAction({ group, order });
+                              return;
+                            }
+                            setConfirmAction({
+                              group,
+                              decision: "reject",
+                            });
+                          }}
+                        >
+                          {copy.reject}
+                        </Button>
+                      </div>
+                    );
+                  })()}
               </li>
             );
           })}
         </ul>
       )}
 
-      {confirmAction && (
-        <Modal
-          onClose={() => {
-            if (!busy) setConfirmAction(null);
-          }}
-          title={
-            confirmAction.decision === "approve"
-              ? decisionCopy(confirmAction.report.product).approveTitle
-              : decisionCopy(confirmAction.report.product).rejectTitle
-          }
-          content={
-            confirmAction.decision === "approve"
-              ? decisionCopy(confirmAction.report.product).approveBody
-              : decisionCopy(confirmAction.report.product).rejectBody
-          }
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setConfirmAction(null)}
-              >
-                Cancel
-              </Button>
-              {confirmAction.decision === "approve" ? (
-                <Button loading={busy} onClick={executeDecision}>
-                  {decisionCopy(confirmAction.report.product).confirmApprove}
-                </Button>
-              ) : (
-                <Button
-                  variant="danger"
-                  loading={busy}
-                  onClick={executeDecision}
-                >
-                  {decisionCopy(confirmAction.report.product).confirmReject}
-                </Button>
-              )}
-            </>
-          }
+      {confirmAction &&
+        (() => {
+          const hasOrder = Boolean(
+            confirmAction.group.reports.some(
+              (r) => r.order || r.reporter_order,
+            ),
+          );
+          const copy = decisionCopy(confirmAction.group.product, hasOrder);
+          return (
+            <Modal
+              onClose={() => {
+                if (!busy) setConfirmAction(null);
+              }}
+              title={
+                confirmAction.decision === "approve"
+                  ? copy.approveTitle
+                  : copy.rejectTitle
+              }
+              content={
+                confirmAction.decision === "approve"
+                  ? copy.approveBody
+                  : copy.rejectBody
+              }
+              footer={
+                <>
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setConfirmAction(null)}
+                  >
+                    Cancel
+                  </Button>
+                  {confirmAction.decision === "approve" ? (
+                    <Button
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      loading={busy}
+                      onClick={executeDecision}
+                    >
+                      {copy.confirmApprove}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="danger"
+                      loading={busy}
+                      onClick={executeDecision}
+                    >
+                      {copy.confirmReject}
+                    </Button>
+                  )}
+                </>
+              }
+            />
+          );
+        })()}
+
+      {refundAction && (
+        <RefundModal
+          group={refundAction.group}
+          order={refundAction.order}
+          busy={busy}
+          onClose={() => setRefundAction(null)}
+          onConfirm={executeRefund}
+        />
+      )}
+
+      {viewConversation && (
+        <ConversationModal
+          conversationId={viewConversation.conversationId}
+          reporter={viewConversation.reporter}
+          onClose={() => setViewConversation(null)}
+        />
+      )}
+
+      {inspectProduct && (
+        <AdminProductModal
+          product={inspectProduct}
+          onClose={() => setInspectProduct(null)}
         />
       )}
     </>
   );
 }
 
-function ReportedListing({ product }: { product: ReportedProduct }) {
+function ReportItem({
+  report,
+  seller,
+  onViewConversation,
+}: {
+  report: AdminReport;
+  seller: AdminParty | null;
+  onViewConversation?: (
+    conversationId: number,
+    reporter: AdminParty,
+    seller: AdminParty | null,
+  ) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="flex flex-col">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-surface/60"
+        aria-expanded={expanded}
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-semibold text-ink">
+            {report.reason_label || report.reason}
+          </span>
+          <span className="text-xs text-ink-soft">
+            by{" "}
+            <Link
+              to={`/admin/listings?seller=${encodeURIComponent(report.reporter.username)}`}
+              onClick={(e) => e.stopPropagation()}
+              className="font-medium text-ink hover:underline hover:text-brand"
+              title="View reporter's listings in Products"
+            >
+              @{report.reporter.username}
+            </Link>
+          </span>
+          {report.order ? (
+            <span
+              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft"
+              title="Associated order"
+            >
+              Order #{report.order.number} (
+              {formatMoney(report.order.total, true)})
+            </span>
+          ) : report.reporter_order ? (
+            <span
+              className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink-soft"
+              title="Associated order"
+            >
+              Order #{report.reporter_order}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs tabular-nums text-ink-faint">
+            {formatDate(report.created_at)}
+          </span>
+          <ChevronDown
+            className={`size-4 text-ink-faint transition-transform duration-200 ${expanded ? "rotate-180" : ""
+              }`}
+          />
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="border-t border-line/60 bg-surface/40 px-3.5 py-2.5 text-xs text-ink-soft">
+          <p className="text-sm leading-relaxed text-ink">
+            {report.detail || (
+              <span className="italic text-ink-faint">
+                The reporter did not describe the problem.
+              </span>
+            )}
+          </p>
+          {report.conversation_id && (
+            <div className="mt-2.5 flex items-center">
+              <button
+                type="button"
+                onClick={() =>
+                  onViewConversation?.(
+                    report.conversation_id!,
+                    report.reporter,
+                    seller,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand hover:text-brand hover:bg-brand-tint/30 cursor-pointer"
+              >
+                <MessageCircleMore className="size-3.5" />
+                <span>View Conversation History</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReportedListing({
+  product,
+  onInspect,
+}: {
+  product: ReportedProduct;
+  onInspect?: (product: ReportedProduct) => void;
+}) {
   const body = (
     <>
-      {product.cover ? (
-        <img
-          src={product.cover}
-          alt=""
-          className="size-16 shrink-0 rounded-lg border border-line object-cover"
-        />
-      ) : (
-        <span className="grid size-16 shrink-0 place-items-center rounded-lg border border-dashed border-line-strong text-[11px] text-ink-faint">
-          No photo
-        </span>
-      )}
+      <ImageContainer
+        src={product.cover}
+        alt=""
+        className="size-32 shrink-0 rounded-lg border border-line object-cover"
+      />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-medium tabular-nums text-ink">
-            {formatMoney(product.price, true)}
-          </span>
-          <span className="text-xs text-ink-faint">
-            {product.category.name} · {CONDITION_LABELS[product.condition]}
-          </span>
+        <span className="flex items-center gap-2 text-lg font-bold tabular-nums text-ink">
+          {product.title}
           {product.is_deleted ? (
             <span className={`${STATUS_BADGE} bg-paper text-ink-faint`}>
               {removalLabel(product.removed_by)}
@@ -340,13 +588,22 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
               {STATUS_LABELS[product.status] ?? product.status}
             </span>
           )}
-          {product.high_risk_at && (
-            <span
-              className={`${STATUS_BADGE} border-flag bg-flag-tint text-flag`}
-            >
-              High risk
-            </span>
-          )}
+        </span>
+        <Link
+          to={`/admin/listings?seller=${encodeURIComponent(product.seller.username)}`}
+          onClick={(e) => e.stopPropagation()}
+          className="w-fit text-md font-light tabular-nums text-ink hover:underline hover:text-brand"
+          title="View seller's listings in Products"
+        >
+          @{product.seller.display_name}
+        </Link>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-medium tabular-nums text-ink">
+            {formatMoney(product.price, true)}
+          </span>
+          <span className="text-xs text-ink-faint">
+            {product.category.name} · {CONDITION_LABELS[product.condition]}
+          </span>
         </span>
         <span className="line-clamp-2 text-xs leading-relaxed text-ink-soft">
           {product.description || "No description."}
@@ -358,28 +615,26 @@ function ReportedListing({ product }: { product: ReportedProduct }) {
   const shell =
     "flex items-start gap-3 rounded-xl border border-line bg-paper p-2.5";
 
-  if (product.is_deleted) {
-    return (
-      <div className={shell} title="This listing is off the market">
-        {body}
-      </div>
-    );
-  }
   return (
-    <Link
-      to={`/products/${product.id}`}
-      className={`${shell} transition-colors duration-200 hover:border-line-strong`}
+    <button
+      type="button"
+      onClick={() => onInspect?.(product)}
+      className={`${shell} w-full text-left cursor-pointer transition-colors duration-200 hover:border-line-strong`}
+      title="Click to view listing audit details"
     >
       {body}
-    </Link>
+    </button>
   );
 }
 
 type TicketCase = "live" | "sold" | "settled";
 
-function caseOf(product: ReportedProduct | null): TicketCase {
+function caseOf(
+  product: ReportedProduct | null,
+  hasOrder: boolean = false,
+): TicketCase {
   if (!product || product.is_deleted || product.high_risk_at) return "settled";
-  if (product.status === "sold") return "sold";
+  if (product.status === "sold" || hasOrder) return "sold";
   return "live";
 }
 
@@ -391,35 +646,37 @@ function settledReason(product: ReportedProduct | null) {
   return "is already marked high risk";
 }
 
-function decisionCopy(product: ReportedProduct | null) {
+function decisionCopy(
+  product: ReportedProduct | null,
+  hasOrder: boolean = false,
+) {
   const title = product?.title ?? "this listing";
   const kept = {
-    approve: "Approve (Keep listing)",
-    approveTitle: "Approve Ticket (Keep listing)",
-    approveBody: `Are you sure you want to approve this ticket? The listing "${title}" will remain active on the marketplace and this ticket will be closed.`,
-    confirmApprove: "Confirm Approve (Keep listing)",
-    approveNote: "Approved: Listing kept on marketplace (ticket resolved)",
+    approve: "Ignore Tickets",
+    approveTitle: "Ignore Tickets",
+    approveBody: `Are you sure you want to ignore this ticket? The listing "${title}" will remain active on the marketplace and tickets will be closed.`,
+    confirmApprove: "Confirm Ignore Tickets",
+    approveNote: "Ignored: Listing kept on marketplace (ticket resolved)",
   };
-  const situation = caseOf(product);
+  const situation = caseOf(product, hasOrder);
   if (situation === "live") {
     return {
       ...kept,
-      reject: "Reject (Take down)",
-      rejectTitle: "Reject Ticket (Take down listing)",
-      rejectBody: `Are you sure you want to reject? This will immediately take down "${title}", cancel active buyer reservations, and batch reject all open tickets for this product.`,
-      confirmReject: "Confirm Reject (Take down)",
-      rejectNote:
-        "Rejected: Listing taken down due to violation (ticket resolved)",
+      reject: "Take Down",
+      rejectTitle: "Take Down Listing",
+      rejectBody: `Are you sure you want to take down? This will immediately take down "${title}", cancel active buyer reservations.`,
+      confirmReject: "Confirm Take Down",
+      rejectNote: "Take Down: Listing taken down due to violation",
     };
   }
   if (situation === "sold") {
     return {
       ...kept,
-      reject: "Reject (Mark high risk)",
-      rejectTitle: "Reject Ticket (Mark high risk)",
-      rejectBody: `"${title}" has already sold, so it will stay listed. Rejecting marks it high risk, warns its buyer so they can report the order, and closes all open tickets for this product.`,
-      confirmReject: "Confirm Reject (Mark high risk)",
-      rejectNote: "Rejected: Sold listing marked high risk (ticket resolved)",
+      reject: "Refund",
+      rejectTitle: "Refund Buyer",
+      rejectBody: `"${title}" has already sold or been ordered. Do you want to issue a refund?`,
+      confirmReject: "Confirm Refund",
+      rejectNote: "Refunded: Refunded buyer",
     };
   }
   const reason = settledReason(product);
@@ -458,9 +715,235 @@ function outcomeMessage(
   return "Ticket resolved: violation upheld.";
 }
 
-function upheldLabel(product: ReportedProduct | null) {
-  if (product?.removed_by === "seller") return "Upheld · Seller had deleted it";
-  if (product?.is_deleted) return "Rejected · Listing taken down";
-  if (product?.high_risk_at) return "Rejected · Marked high risk";
-  return "Rejected";
+interface RefundModalProps {
+  group: GroupedReport;
+  order: AdminReportOrder;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (amount: number, note?: string) => Promise<void>;
+}
+
+function RefundModal({
+  group,
+  order,
+  busy,
+  onClose,
+  onConfirm,
+}: RefundModalProps) {
+  const productPrice = Number(order.price) || 0;
+  const deliveryFee = Number(order.delivery_fee) || 0;
+  const orderWorth = Number(order.total) || productPrice + deliveryFee;
+
+  const [amountStr, setAmountStr] = useState((orderWorth * 0.5).toFixed(2));
+  const [note, setNote] = useState("");
+
+  const amountNum = parseFloat(amountStr);
+  const isValid = !isNaN(amountNum) && amountNum > 0 && amountNum <= orderWorth;
+  const buyerCredit = isValid ? amountNum : 0;
+  const sellerPayout =
+    isValid && order.status === "paid"
+      ? Math.max(0, Math.round((orderWorth - amountNum) * 100) / 100)
+      : 0;
+
+  const sliderValue = isNaN(amountNum)
+    ? 0
+    : Math.min(orderWorth, Math.max(0, amountNum));
+
+  const percent = Math.min(
+    100,
+    Math.max(0, (sliderValue / (orderWorth || 1)) * 100),
+  );
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [busy, onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/20 p-4 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="refund-modal-title"
+        className="w-full max-w-lg animate-rise rounded-2xl border border-line bg-paper p-6 shadow-2xl flex flex-col gap-4 text-ink"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3
+              id="refund-modal-title"
+              className="text-lg font-bold tracking-tight text-ink"
+            >
+              Issue Order Refund
+            </h3>
+            <p className="text-xs text-ink-soft">
+              Nominate a refund amount for{" "}
+              {group.product?.title || "this listing"}.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className="rounded-lg p-1 text-ink-faint hover:bg-surface hover:text-ink transition-colors cursor-pointer"
+          >
+            <X className="size-5" />
+          </button>
+        </div>
+
+        {/* Order Worth Details */}
+        <div className="rounded-xl border border-line bg-surface p-3.5 flex flex-col gap-2.5 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">Order</span>
+            <span className="font-mono font-medium text-ink">
+              #{order.number}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">Order Status</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px] text-brand bg-brand-tint px-2 py-0.5 rounded-md">
+              {order.status}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-soft">Price & Delivery</span>
+            <span className="font-medium text-ink">
+              {formatMoney(productPrice, true)} (product) +{" "}
+              {formatMoney(deliveryFee, true)} (delivery)
+            </span>
+          </div>
+          <div className="border-t border-line pt-2 flex items-center justify-between text-sm font-semibold">
+            <span className="text-ink">Total Order Worth</span>
+            <span className="text-base font-bold text-ink">
+              {formatMoney(orderWorth, true)}
+            </span>
+          </div>
+        </div>
+
+        {/* Refund Amount: Number Input & Slider */}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
+              Refund Amount
+            </label>
+            <span className="font-mono text-xs font-semibold text-brand">
+              {((sliderValue / (orderWorth || 1)) * 100).toFixed(0)}%
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-soft">
+                $
+              </span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={orderWorth}
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                className="w-full rounded-xl border border-line bg-paper pl-8 pr-3 py-2 text-base font-semibold text-ink outline-none transition-colors focus:border-brand"
+                placeholder="0.00"
+              />
+            </div>
+          </div>
+
+          {/* Slider */}
+          <div className="flex flex-col gap-1.5 pt-1">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-brand shrink-0">
+                Buyer
+              </span>
+              <div className="relative flex-1 flex items-center h-4">
+                <span
+                  aria-hidden
+                  className="absolute inset-x-0 h-2 rounded-full bg-line"
+                />
+                <span
+                  aria-hidden
+                  className="absolute left-0 h-2 rounded-full bg-brand transition-all duration-75"
+                  style={{ width: `${percent}%` }}
+                />
+                <input
+                  type="range"
+                  min={0.01}
+                  max={orderWorth}
+                  step={0.01}
+                  value={sliderValue}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
+                    setAmountStr(val.toFixed(2));
+                  }}
+                  style={{
+                    background: `linear-gradient(to right, var(--color-brand) 0%, var(--color-brand) ${percent}%, var(--color-line) ${percent}%, var(--color-line) 100%)`,
+                  }}
+                  className="relative z-10 w-full accent-brand cursor-pointer h-2 rounded-lg appearance-none bg-transparent"
+                />
+              </div>
+              <span className="text-xs font-semibold text-ink-soft shrink-0">
+                Seller
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-xs font-mono font-semibold">
+              <span className="text-brand">
+                {formatMoney(isValid ? amountNum : 0, true)}
+              </span>
+              <span className="text-ink">
+                {formatMoney(sellerPayout, true)}
+              </span>
+            </div>
+          </div>
+
+          {!isValid && amountStr && (
+            <p className="text-xs text-flag font-medium">
+              Refund amount must be between $0.01 and{" "}
+              {formatMoney(orderWorth, true)}.
+            </p>
+          )}
+        </div>
+
+        {/* Optional Resolution Note */}
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
+            Resolution Note (Optional)
+          </label>
+          <textarea
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={`Refund of $${isValid ? amountNum.toFixed(2) : "0.00"} issued to buyer...`}
+            className="w-full rounded-xl border border-line bg-paper p-2.5 text-xs text-ink outline-none transition-colors focus:border-brand resize-none"
+          />
+        </div>
+
+        {/* Modal Actions */}
+        <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            loading={busy}
+            disabled={!isValid || busy}
+            onClick={() => onConfirm(amountNum, note)}
+          >
+            Confirm Refund{" "}
+            {isValid ? `(${formatMoney(buyerCredit, true)})` : ""}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
 }

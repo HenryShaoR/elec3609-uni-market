@@ -8,6 +8,7 @@ import { Select } from "../components/Select";
 import { Checkbox } from "../components/Checkbox";
 import { Alert } from "../components/Alert";
 import { ProductGallery } from "../components/ProductGallery";
+import { TagInput } from "../components/TagInput";
 import { useDocumentTitle } from "../lib/navigation";
 import { compressImage } from "../lib/image";
 
@@ -22,6 +23,7 @@ export function EditListing() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [price, setPrice] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [condition, setCondition] = useState("");
@@ -48,6 +50,7 @@ export function EditListing() {
       api.product(id).then((product) => {
         setTitle(product.title);
         setDescription(product.description);
+        setTags((product.tags || []).map((t) => t.name));
         setPrice(product.price);
         setCategoryId(String(product.category.id));
         setCondition(product.condition);
@@ -123,6 +126,7 @@ export function EditListing() {
 
       const finalPayload = {
         ...payload,
+        tags,
         images: processedImages as ProductImage[],
       };
 
@@ -257,6 +261,12 @@ export function EditListing() {
               )}
             </div>
           </div>
+
+          <TagInput
+            tags={tags}
+            onChange={setTags}
+            errors={errors.tags || errors.tag_names}
+          />
 
           <hr className="my-2 border-t border-line" />
 

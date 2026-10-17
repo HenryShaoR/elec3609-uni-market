@@ -4,13 +4,13 @@ import { RouteFallback } from "../components/RouteFallback";
 import {
   Bell,
   CreditCard,
+  Gavel,
   Heart,
   LogOut,
   MessageCircleMore,
   MoreVertical,
   Plus,
   ReceiptText,
-  ShieldCheck,
   UserCircle,
 } from "lucide-react";
 import { BadgeProvider } from "../components/BadgeProvider.tsx";
@@ -34,9 +34,20 @@ export function Layout() {
       .finally(() => setLoaded(true));
   }, []);
 
+  useEffect(() => {
+    if (!loaded) return;
+    if (user?.is_staff) {
+      navigate("/admin", { replace: true });
+    }
+  }, [loaded, user, navigate]);
+
   async function signOut() {
     await api.logout().catch(() => undefined);
     navigate("/login", { replace: true });
+  }
+
+  if (loaded && user?.is_staff) {
+    return null;
   }
 
   return (
@@ -114,19 +125,16 @@ function UserDropdown({ user, signOut }: { user: User; signOut: () => void }) {
 
       {open && (
         <div className="absolute right-0 top-full z-20 mt-2 w-48 origin-top-right animate-pop rounded-xl border border-line bg-surface p-1 shadow-float [animation-duration:0.18s]">
-          {user.is_staff && (
-            <>
-              <Link
-                to="/admin"
-                onClick={() => setOpen(false)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper cursor-pointer hover:text-flag"
-              >
-                <ShieldCheck className="size-4" />
-                <span>Administration</span>
-              </Link>
-              <div className="my-1 border-t border-line" />
-            </>
-          )}
+          <Link
+            to="/peer-review"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition-colors hover:bg-paper hover:text-brand-dark cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Gavel className="size-4" />
+              <span>Community Review</span>
+            </div>
+          </Link>
           <Link
             to="/messages"
             onClick={() => setOpen(false)}

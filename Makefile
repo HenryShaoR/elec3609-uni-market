@@ -1,46 +1,56 @@
-.PHONY: all frontend backend services test test-backend lint build clean reset
+include .env
+export
 
-BACKEND_FILES := $(shell find backend -type f ! -path '*/__pycache__/*')
+.PHONY: all dev prod lint test test-backend coverage clean reset
 
-all: backend frontend
+COMPOSE         := docker compose
+BACKEND_FILES   := $(shell find backend -type f ! -path '*/__pycache__/*' ! -path '*/.venv/*')
+FRONTEND_FILES  := $(shell find frontend/src frontend/public frontend/index.html frontend/package.json -type f 2>/dev/null)
 
-frontend: .npm-installed
-	npm --prefix ./frontend run dev
-
-.npm-installed: frontend/package.json frontend/package-lock.json
-	npm --prefix ./frontend install
+# Installs/Builds
+.backend-built: $(BACKEND_FILES) backend/Dockerfile
+	$(COMPOSE) --profile dev build backend
 	touch $@
 
-backend: .backend-built | services
-	docker compose -f backend/docker-compose.yml up --no-deps backend
-
-services:
-	docker compose -f backend/docker-compose.yml up -d --no-recreate db mail redis
-
-.backend-built: $(BACKEND_FILES) backend/docker-compose.yml | services
-	docker compose -f backend/docker-compose.yml up --build --no-deps -d backend
+.frontend-built: $(FRONTEND_FILES) frontend/Dockerfile
+	$(COMPOSE) --profile prod build frontend
 	touch $@
 
-lint: .npm-installed
-	npm --prefix ./frontend run lint
+# Development
+dev: .backend-built
+	stripe listen --all-snapshot --forward-to localhost:$(HTTP_PORT)/api/payments/webhook/ &
+	$(COMPOSE) --profile dev up --build
 
-build: .npm-installed
-	npm --prefix ./frontend run build
+# Production
+prod: .frontend-built .backend-built
+	$(COMPOSE) --profile prod up --build -d
+	@echo "Docker compose done"
 
-test-backend: | services
-	@if [ -f "./backend/venv/bin/python" ]; then \
-		./backend/venv/bin/python backend/manage.py test --noinput; \
-	else \
-		docker compose -f backend/docker-compose.yml run --rm --no-deps -e DB_HOST=db backend \
-			python manage.py test --noinput; \
-	fi
+# Linting and Tests
+fix-lint:
+	npm --prefix ./frontend run lint -- --fix
 
-test: lint build test-backend
+lint: .frontend-built
+	$(COMPOSE) --profile dev run --rm --no-deps frontend \
+		npm run lint
 
+test-backend: .backend-built
+	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
+		python manage.py test --noinput
+
+coverage: .backend-built
+	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
+		sh -c "coverage run --rcfile=.coveragerc manage.py test --noinput && coverage report --rcfile=.coveragerc && coverage html --rcfile=.coveragerc"
+
+test: lint test-backend
+
+# Cleanup
 clean:
-	rm -f .npm-installed .backend-built
-	docker compose -f backend/docker-compose.yml down --remove-orphans
+	rm -f .backend-built .frontend-built
+	rm -rf backend/.coverage backend/htmlcov
+	$(COMPOSE) --profile dev --profile prod down --remove-orphans
 
 reset:
-	rm -f .npm-installed .backend-built
-	docker compose -f backend/docker-compose.yml down --volumes --remove-orphans
+	rm -f .backend-built .frontend-built
+	rm -rf backend/.coverage backend/htmlcov
+	$(COMPOSE) --profile dev --profile prod down --volumes --remove-orphans

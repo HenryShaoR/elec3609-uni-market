@@ -16,11 +16,9 @@ Including another URLconf
 """
 from django.conf import settings
 from django.conf.urls.static import static
-from django.contrib import admin
 from django.urls import include, path
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('api/auth/', include('accounts.urls')),
     path('api/users/', include('accounts.public_urls')),
     path('api/products/', include('catalog.urls')),
@@ -28,6 +26,7 @@ urlpatterns = [
     path('api/payments/', include('payments.urls')),
     path('api/storage/', include('storage.urls')),
     path('api/messages/', include('chat.urls')),
+    path('api/totp/', include('totp.urls')),
     path('api/', include('moderation.urls')),
 ]
 

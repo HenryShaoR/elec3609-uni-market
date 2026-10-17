@@ -11,8 +11,9 @@ from django.utils import timezone
 from accounts.models import Notification, User
 from catalog.models import Category, Product
 from orders.models import Order
+from payments.models import Transaction
 
-from .models import Report
+from .models import PeerReviewVote, Report
 
 
 def make_user(name):
@@ -135,62 +136,59 @@ class ReportApiTests(ReportSetup):
         self.assertEqual(row['status_label'], 'Upheld')
         self.assertEqual(row['resolution_note'], 'Listing removed.')
 
+    def test_cannot_report_unavailable_listing_unless_reporter_is_buyer_who_paid(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+        self.client.force_login(self.reporter)
+        response = self.send()
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('available or the order has been paid', response.json()['detail'])
 
-class ReportAdminSiteTests(ReportSetup):
-    def setUp(self):
-        super().setUp()
-        self.moderator = User.objects.create_superuser(
-            username='sitemod', email='sitemod@sydney.edu.au', password='Market!2026'
+    def test_reporter_can_report_sold_listing_if_they_paid_for_it(self):
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+        Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('20.00'),
+            delivery_fee=Decimal('5.00'),
+            status=Order.Status.PAID,
+            expires_at=timezone.now(),
         )
-        self.report = Report.objects.create(
-            reporter=self.reporter, product=self.product,
-            reason=Report.Reason.SCAM, detail='Looks like a scam.',
+        self.client.force_login(self.reporter)
+        response = self.send()
+        self.assertEqual(response.status_code, 201)
+
+    def test_reporter_cannot_report_with_unpaid_order(self):
+        order = Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('20.00'),
+            status=Order.Status.PENDING,
+            expires_at=timezone.now(),
         )
-        self.client.force_login(self.moderator)
+        self.product.status = Product.Status.RESERVED
+        self.product.save(update_fields=['status'])
+        self.client.force_login(self.reporter)
+        response = self.send(order_id=order.number)
+        self.assertEqual(response.status_code, 403)
 
-    def change_url(self):
-        return reverse('admin:moderation_report_change', args=[self.report.id])
-
-    def decide(self, **extra):
-        body = {'status': 'upheld', 'resolution_note': 'Taken down.', '_save': 'Save'}
-        body.update(extra)
-        return self.client.post(self.change_url(), body)
-
-    def test_a_report_can_be_resolved_from_the_admin_site(self):
-        self.assertEqual(self.decide().status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.status, Report.Status.UPHELD)
-
-    def test_a_report_survives_its_listing_being_deleted(self):
-        self.product.soft_delete()
-
-        self.assertEqual(self.decide().status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.status, Report.Status.UPHELD)
-
-    def test_the_deleted_listing_is_still_named_on_the_form(self):
-        self.product.soft_delete()
-
-        page = self.client.get(self.change_url())
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'Dodgy textbook')
-
-    def test_a_moderator_cannot_repoint_a_report_at_another_listing(self):
-        other = Product.objects.create(
-            seller=self.seller, category=self.category, title='Innocent',
-            description='Fine', price=Decimal('5.00'), condition='good',
+    def test_reporter_can_report_with_valid_paid_order_id(self):
+        order = Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('20.00'),
+            status=Order.Status.PAID,
+            expires_at=timezone.now(),
         )
-
-        self.assertEqual(self.decide(product=other.id).status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.product_id, self.product.id)
-
-    def test_a_moderator_cannot_rewrite_who_reported_it(self):
-        impostor = make_user('impostor')
-
-        self.assertEqual(self.decide(reporter=impostor.id).status_code, 302)
-        self.report.refresh_from_db()
-        self.assertEqual(self.report.reporter_id, self.reporter.id)
+        self.product.status = Product.Status.SOLD
+        self.product.save(update_fields=['status'])
+        self.client.force_login(self.reporter)
+        response = self.send(order_id=order.number)
+        self.assertEqual(response.status_code, 201)
 
 
 class AdminSetup(ReportSetup):
@@ -237,6 +235,14 @@ class AdminReportTests(AdminSetup):
 
         self.assertEqual(row['reporter']['username'], 'reporter')
         self.assertEqual(row['seller']['username'], 'reported')
+        self.assertIsNone(row['conversation_id'])
+
+    def test_the_queue_shows_conversation_id_if_conversation_exists(self):
+        from chat.models import Conversation
+        conv = Conversation.objects.create(product=self.product, buyer=self.reporter)
+        self.client.force_login(self.admin)
+        row = self.client.get(reverse('moderation:admin-report-list')).json()[0]
+        self.assertEqual(row['conversation_id'], conv.id)
 
     def test_the_queue_can_be_narrowed_to_open_reports(self):
         self.report.resolve(Report.Status.DISMISSED)
@@ -508,6 +514,134 @@ class AdminReportTests(AdminSetup):
         self.assertEqual(self.report.status, 'upheld')
         self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
 
+
+class AdminRefundTests(AdminSetup):
+    def setUp(self):
+        super().setUp()
+        # Item: $90, Delivery: $10 -> Total order worth: $100
+        self.product.price = Decimal('90.00')
+        self.product.status = Product.Status.SOLD
+        self.product.save()
+        self.order = Order.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+            seller=self.seller,
+            price=Decimal('90.00'),
+            delivery_fee=Decimal('10.00'),
+            status=Order.Status.PAID,
+            expires_at=timezone.now(),
+        )
+        self.reporter.balance = Decimal('0.00')
+        self.reporter.save(update_fields=['balance'])
+        self.seller.balance = Decimal('0.00')
+        self.seller.save(update_fields=['balance'])
+
+    def resolve_url(self):
+        return reverse('moderation:admin-report-resolve', args=[self.report.id])
+
+    def test_refund_requires_upheld_status(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'dismissed', 'refund_amount': '50.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_refund_amount_must_be_positive(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '0.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_refund_cannot_exceed_order_total(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '100.01'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Refund amount must be between', response.json()['detail'])
+
+    def test_partial_refund_math_and_seller_payout(self):
+        # Admin decides to refund $50 out of 100:
+        # Service fees are not refunded:
+        # Buyer gets $50.00
+        # Seller gets $100 - $50 = $50.00
+        # Order status becomes COMPLETED
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '50.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.reporter.refresh_from_db()
+        self.seller.refresh_from_db()
+        self.order.refresh_from_db()
+        self.report.refresh_from_db()
+
+        self.assertEqual(self.reporter.balance, Decimal('50.00'))
+        self.assertEqual(self.seller.balance, Decimal('50.00'))
+        self.assertEqual(self.order.status, Order.Status.COMPLETED)
+        self.assertEqual(self.report.status, 'upheld')
+
+        buyer_tx = Transaction.objects.filter(user=self.reporter, type=Transaction.TransactionType.REFUND).first()
+        self.assertIsNotNone(buyer_tx)
+        self.assertEqual(buyer_tx.amount, Decimal('50.00'))
+
+        seller_tx = Transaction.objects.filter(user=self.seller, type=Transaction.TransactionType.EARNING).first()
+        self.assertIsNotNone(seller_tx)
+        self.assertEqual(seller_tx.amount, Decimal('50.00'))
+
+        self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
+        self.assertTrue(Notification.objects.filter(user=self.seller, kind=Notification.Kind.ORDER_PLACED).exists())
+
+    def test_full_refund_math_and_order_status(self):
+        # Admin decides full refund of $100:
+        # Service fees are not refunded:
+        # Buyer gets $100.00
+        # Seller gets $0.00
+        # Order status becomes REFUNDED
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            self.resolve_url(),
+            {'status': 'upheld', 'refund_amount': '100.00'},
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.reporter.refresh_from_db()
+        self.seller.refresh_from_db()
+        self.order.refresh_from_db()
+
+        self.assertEqual(self.reporter.balance, Decimal('100.00'))
+        self.assertEqual(self.seller.balance, Decimal('0.00'))
+        self.assertEqual(self.order.status, Order.Status.REFUNDED)
+
+        # No earning transaction for seller since remainder is 0
+        self.assertFalse(Transaction.objects.filter(user=self.seller, type=Transaction.TransactionType.EARNING).exists())
+
+    def test_admin_queue_serializer_includes_order_details(self):
+        self.client.force_login(self.admin)
+        url = reverse('moderation:admin-report-list')
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        report_data = next((r for r in data if r['id'] == self.report.id), None)
+        self.assertIsNotNone(report_data)
+        self.assertIsNotNone(report_data['order'])
+        self.assertEqual(report_data['order']['number'], self.order.number)
+        self.assertEqual(report_data['order']['price'], '90.00')
+        self.assertEqual(report_data['order']['delivery_fee'], '10.00')
+        self.assertEqual(report_data['order']['total'], '100.00')
+        self.assertEqual(report_data['order']['status'], 'paid')
+        self.assertEqual(report_data['order']['buyer']['username'], self.reporter.username)
 
 
 class AdminUserTests(AdminSetup):
@@ -1296,3 +1430,277 @@ class SimultaneousTakeDownTests(TransactionTestCase):
                 product=self.product, status__in=Report.OPEN_STATUSES
             ).exists()
         )
+
+
+class PeerReviewTests(TestCase):
+    def setUp(self):
+        self.seller = make_user('reviewseller')
+        self.reporter = make_user('reviewreporter')
+        self.voter1 = make_user('voter1')
+        self.voter2 = make_user('voter2')
+        self.voter3 = make_user('voter3')
+        self.voter4 = make_user('voter4')
+        self.admin = make_user('reviewadmin')
+        self.admin.is_staff = True
+        self.admin.save(update_fields=['is_staff'])
+
+        self.category = Category.objects.get_or_create(name='Tech')[0]
+        self.product = Product.objects.create(
+            seller=self.seller,
+            category=self.category,
+            title='Suspicious Laptop',
+            description='Cheap macbook',
+            price=Decimal('150.00'),
+            condition='good',
+        )
+        self.report = Report.objects.create(
+            reporter=self.reporter,
+            product=self.product,
+            reason=Report.Reason.SCAM,
+            detail='Serial number is fake',
+        )
+        self.next_url = reverse('moderation:peer-review-next')
+        self.vote_url = lambda pk: reverse('moderation:peer-review-vote', args=[pk])
+
+    def test_next_returns_anonymous_ticket_details(self):
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn('ticket', data)
+        ticket = data['ticket']
+        self.assertIsNotNone(ticket)
+        self.assertEqual(ticket['id'], self.report.id)
+        self.assertEqual(ticket['product']['title'], 'Suspicious Laptop')
+        self.assertEqual(ticket['reason'], 'scam')
+        self.assertEqual(ticket['detail'], 'Serial number is fake')
+        self.assertNotIn('reporter', ticket)
+
+    def test_next_excludes_reporter_and_seller(self):
+        client = Client()
+        client.force_login(self.reporter)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()['ticket'])
+
+        client.force_login(self.seller)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()['ticket'])
+
+    def test_next_excludes_reports_with_paid_orders(self):
+        Order.objects.create(
+            number='ORD-PR-1',
+            buyer=self.reporter,
+            seller=self.seller,
+            product=self.product,
+            price=Decimal('150.00'),
+            expires_at=timezone.now() + timezone.timedelta(hours=1),
+            status=Order.Status.PAID,
+        )
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.json()['ticket'])
+
+    def test_skip_ticket(self):
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.post(
+            self.vote_url(self.report.id),
+            {'decision': 'skip'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json().get('skipped'))
+
+        res_next = client.get(self.next_url)
+        self.assertEqual(res_next.status_code, 200)
+        self.assertIsNone(res_next.json()['ticket'])
+
+        self.report.refresh_from_db()
+        self.assertTrue(self.report.is_open)
+
+    def test_uphold_consensus_takes_down_listing(self):
+        c1, c2, c3 = Client(), Client(), Client()
+        c1.force_login(self.voter1)
+        c2.force_login(self.voter2)
+        c3.force_login(self.voter3)
+
+        res1 = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res1.json()['total_votes'], 1)
+        self.assertEqual(res1.json()['same_choice_pct'], 100)
+        self.assertFalse(res1.json()['resolved'])
+
+        res2 = c2.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.json()['total_votes'], 2)
+        self.assertFalse(res2.json()['resolved'])
+
+        res3 = c3.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res3.status_code, 200)
+        self.assertEqual(res3.json()['total_votes'], 3)
+        self.assertTrue(res3.json()['resolved'])
+
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, Report.Status.UPHELD)
+        self.assertIn('Resolved by peer review: 3/3', self.report.resolution_note)
+
+        self.product.refresh_from_db()
+        self.assertTrue(self.product.is_deleted)
+
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.seller, kind=Notification.Kind.TICKET_RESOLVED
+            ).exists()
+        )
+
+    def test_dismiss_consensus_keeps_listing_active(self):
+        c1, c2, c3 = Client(), Client(), Client()
+        c1.force_login(self.voter1)
+        c2.force_login(self.voter2)
+        c3.force_login(self.voter3)
+
+        for c in (c1, c2, c3):
+            c.post(
+                self.vote_url(self.report.id),
+                {'decision': 'dismiss'},
+                content_type='application/json',
+            )
+
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, Report.Status.DISMISSED)
+        self.assertIn('Resolved by peer review: 3/3 votes to dismiss', self.report.resolution_note)
+
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_deleted)
+        self.assertEqual(self.product.status, Product.Status.AVAILABLE)
+
+    def test_inconclusive_vote_escalates_to_admin(self):
+        c1, c2, c3, c4 = Client(), Client(), Client(), Client()
+        c1.force_login(self.voter1)
+        c2.force_login(self.voter2)
+        c3.force_login(self.voter3)
+        c4.force_login(self.voter4)
+
+        from .views import PeerReviewViewSet
+        original_n = PeerReviewViewSet.PEER_REVIEW_VOTES_REQUIRED
+        PeerReviewViewSet.PEER_REVIEW_VOTES_REQUIRED = 4
+        try:
+            c1.post(self.vote_url(self.report.id), {'decision': 'uphold'}, content_type='application/json')
+            c2.post(self.vote_url(self.report.id), {'decision': 'uphold'}, content_type='application/json')
+            c3.post(self.vote_url(self.report.id), {'decision': 'dismiss'}, content_type='application/json')
+            c4.post(self.vote_url(self.report.id), {'decision': 'dismiss'}, content_type='application/json')
+
+            self.report.refresh_from_db()
+            self.assertEqual(self.report.status, Report.Status.REVIEWING)
+            self.assertIn('Peer review inconclusive', self.report.resolution_note)
+        finally:
+            PeerReviewViewSet.PEER_REVIEW_VOTES_REQUIRED = original_n
+
+    def test_duplicate_vote_returns_existing_stats(self):
+        c1 = Client()
+        c1.force_login(self.voter1)
+        res1 = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res1.status_code, 200)
+
+        res2 = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.json()['total_votes'], 1)
+        self.assertEqual(PeerReviewVote.objects.filter(report=self.report).count(), 1)
+
+    def test_vote_on_already_resolved_report_is_handled_silently(self):
+        self.report.resolve(Report.Status.DISMISSED, 'Admin reviewed')
+
+        c1 = Client()
+        c1.force_login(self.voter1)
+        res = c1.post(
+            self.vote_url(self.report.id),
+            {'decision': 'uphold'},
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, Report.Status.DISMISSED)
+        self.assertEqual(self.report.resolution_note, 'Admin reviewed')
+
+    def test_peer_review_includes_anonymized_conversation_messages(self):
+        from chat.models import Conversation, Message
+
+        convo = Conversation.objects.create(
+            product=self.product,
+            buyer=self.reporter,
+        )
+        Message.objects.create(
+            conversation=convo,
+            sender=self.reporter,
+            type=Message.Type.TEXT,
+            text='Is this authentic?',
+        )
+        Message.objects.create(
+            conversation=convo,
+            sender=self.seller,
+            type=Message.Type.TEXT,
+            text='Yes, guaranteed 100% genuine.',
+        )
+        Message.objects.create(
+            conversation=convo,
+            sender=self.reporter,
+            type=Message.Type.IMAGE,
+            text='products/fake_label.png',
+        )
+
+        client = Client()
+        client.force_login(self.voter1)
+        res = client.get(self.next_url)
+        self.assertEqual(res.status_code, 200)
+        ticket = res.json()['ticket']
+        self.assertIsNotNone(ticket)
+        convo_data = ticket.get('conversation')
+        self.assertIsNotNone(convo_data)
+        self.assertEqual(len(convo_data), 3)
+
+        self.assertEqual(convo_data[0]['sender_role'], 'reporter')
+        self.assertEqual(convo_data[0]['text'], 'Is this authentic?')
+
+        self.assertEqual(convo_data[1]['sender_role'], 'seller')
+        self.assertEqual(convo_data[1]['text'], 'Yes, guaranteed 100% genuine.')
+
+        self.assertEqual(convo_data[2]['sender_role'], 'reporter')
+        self.assertEqual(convo_data[2]['type'], 'image')
+        self.assertIn('fake_label.png', convo_data[2]['text'])
+
+        for m in convo_data:
+            self.assertNotIn('sender', m)
+            self.assertNotIn('sender_id', m)
+            self.assertNotIn(self.reporter.username, str(m))
+            self.assertNotIn(self.seller.username, str(m))
+

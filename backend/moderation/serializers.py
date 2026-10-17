@@ -2,18 +2,20 @@ from rest_framework import serializers
 
 from catalog.models import Product
 from orders.models import Order
-from catalog.serializers import ProductListSerializer
+from catalog.serializers import ProductImageSerializer, ProductListSerializer
 
 from accounts.models import User
 from accounts.serializers import PublicUserSerializer
 
-from .models import Report
+from .models import PeerReviewVote, Report
 
 
 class ReportedProductSerializer(ProductListSerializer):
+    images = ProductImageSerializer(many=True, read_only=True)
+
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + [
-            'description', 'is_deleted', 'removed_by', 'high_risk_at',
+            'description', 'is_deleted', 'removed_by', 'high_risk_at', 'images',
         ]
 
 
@@ -35,6 +37,7 @@ class ReportCreateSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     reason = serializers.ChoiceField(choices=Report.Reason.choices)
     detail = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    order_id = serializers.CharField(max_length=64, required=False, allow_null=True, allow_blank=True)
 
     def validate_detail(self, value):
         return value.strip()
@@ -47,16 +50,47 @@ class ReportCreateSerializer(serializers.Serializer):
         return attrs
 
 
-ReporterSerializer = PublicUserSerializer
+class ReporterSerializer(PublicUserSerializer):
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+
+    def get_rating_average(self, user):
+        if not user:
+            return None
+        return user.rating_summary['average']
+
+    def get_rating_count(self, user):
+        if not user:
+            return 0
+        return user.rating_summary['count']
 
 
 class AdminReportSerializer(ReportSerializer):
     reporter = ReporterSerializer(read_only=True)
     seller = serializers.SerializerMethodField()
     reporter_order = serializers.SerializerMethodField()
+    conversation_id = serializers.SerializerMethodField()
+    order = serializers.SerializerMethodField()
 
     class Meta(ReportSerializer.Meta):
-        fields = ReportSerializer.Meta.fields + ['reporter', 'seller', 'reporter_order']
+        fields = ReportSerializer.Meta.fields + [
+            'reporter', 'seller', 'reporter_order', 'conversation_id', 'order',
+        ]
+
+    def get_conversation_id(self, report):
+        if hasattr(report, 'conversation_id') and report.conversation_id is not None:
+            return report.conversation_id
+        if not report.product_id or not report.reporter_id:
+            return None
+        from chat.models import Conversation
+        return (
+            Conversation.objects.filter(
+                product_id=report.product_id,
+                buyer_id=report.reporter_id,
+            )
+            .values_list('id', flat=True)
+            .first()
+        )
 
     def get_reporter_order(self, report):
         if hasattr(report, 'reporter_order'):
@@ -65,11 +99,37 @@ class AdminReportSerializer(ReportSerializer):
             Order.objects.filter(
                 product_id=report.product_id,
                 buyer_id=report.reporter_id,
-                status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                status__in=[Order.Status.PAID, Order.Status.COMPLETED, Order.Status.REFUNDED],
             )
             .values_list('number', flat=True)
             .first()
         )
+
+    def get_order(self, report):
+        if not report.product:
+            return None
+        orders = [
+            o for o in report.product.orders.all()
+            if o.status in (Order.Status.PAID, Order.Status.COMPLETED, Order.Status.REFUNDED)
+        ]
+        order = next((o for o in orders if o.buyer_id == report.reporter_id), None)
+        if not order and orders:
+            order = orders[0]
+        if not order:
+            return None
+        return {
+            'id': order.id,
+            'number': order.number,
+            'price': str(order.price),
+            'delivery_fee': str(order.delivery_fee) if order.delivery_fee is not None else '0.00',
+            'total': str(order.total),
+            'status': order.status,
+            'buyer': {
+                'id': order.buyer_id,
+                'username': order.buyer.username,
+                'display_name': order.buyer.display_name,
+            },
+        }
 
     def get_seller(self, report):
         seller = report.product.seller if report.product else None
@@ -83,13 +143,20 @@ class ResolveReportSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=500, required=False, allow_blank=True)
     take_down = serializers.BooleanField(required=False, default=False)
     suspend_seller = serializers.BooleanField(required=False, default=False)
+    refund_amount = serializers.DecimalField(
+        max_digits=9, decimal_places=2, required=False, allow_null=True
+    )
 
     def validate(self, attrs):
         if attrs['status'] != Report.Status.UPHELD and (
-            attrs.get('take_down') or attrs.get('suspend_seller')
+            attrs.get('take_down') or attrs.get('suspend_seller') or attrs.get('refund_amount')
         ):
             raise serializers.ValidationError(
-                'Only an upheld report can take a listing down or suspend a seller.'
+                'Only an upheld report can take a listing down, suspend a seller, or issue a refund.'
+            )
+        if attrs.get('refund_amount') is not None and attrs['refund_amount'] <= 0:
+            raise serializers.ValidationError(
+                {'refund_amount': ['Refund amount must be greater than 0.']}
             )
         return attrs
 
@@ -97,23 +164,101 @@ class ResolveReportSerializer(serializers.Serializer):
 class AdminUserSerializer(serializers.ModelSerializer):
     listing_count = serializers.IntegerField(read_only=True)
     report_count = serializers.IntegerField(read_only=True)
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             'id', 'username', 'display_name', 'email', 'is_active', 'is_staff',
-            'date_joined', 'listing_count', 'report_count',
+            'date_joined', 'listing_count', 'report_count', 'rating_average', 'rating_count',
         ]
+
+    def get_rating_average(self, user):
+        return user.rating_summary['average']
+
+    def get_rating_count(self, user):
+        return user.rating_summary['count']
 
 
 class AdminProductSerializer(serializers.ModelSerializer):
     seller = ReporterSerializer(read_only=True)
     category = serializers.CharField(source='category.name', read_only=True)
     open_reports = serializers.IntegerField(read_only=True)
+    images = ProductImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
         fields = [
             'id', 'title', 'price', 'status', 'category', 'seller',
             'open_reports', 'is_deleted', 'removed_by', 'high_risk_at', 'created_at',
+            'description', 'condition', 'images',
         ]
+
+
+class PeerReviewMessageSerializer(serializers.ModelSerializer):
+    sender_role = serializers.SerializerMethodField()
+
+    class Meta:
+        from chat.models import Message
+        model = Message
+        fields = ['id', 'sender_role', 'type', 'text', 'created_at']
+
+    def get_sender_role(self, message):
+        buyer_id = self.context.get('buyer_id')
+        if buyer_id is not None:
+            return 'reporter' if message.sender_id == buyer_id else 'seller'
+        if message.sender_id == message.conversation.buyer_id:
+            return 'reporter'
+        return 'seller'
+
+    def to_representation(self, instance):
+        from chat.models import Message
+        ret = super().to_representation(instance)
+        if instance.type == Message.Type.IMAGE and instance.text:
+            from catalog.serializers import get_s3_url
+            ret['text'] = get_s3_url(instance.text)
+        return ret
+
+
+class PeerReviewTicketSerializer(serializers.ModelSerializer):
+    product = ReportedProductSerializer(read_only=True)
+    reason_label = serializers.CharField(source='get_reason_display', read_only=True)
+    conversation = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Report
+        fields = [
+            'id', 'product', 'reason', 'reason_label', 'detail', 'created_at', 'conversation',
+        ]
+
+    def get_conversation(self, report):
+        if not report.product_id or not report.reporter_id:
+            return None
+        from chat.models import Conversation
+        convo = (
+            Conversation.objects.filter(
+                product_id=report.product_id,
+                buyer_id=report.reporter_id,
+            )
+            .prefetch_related('messages')
+            .first()
+        )
+        if not convo:
+            return None
+        messages = convo.messages.all()
+        return PeerReviewMessageSerializer(
+            messages, many=True, context={'buyer_id': convo.buyer_id}
+        ).data
+
+
+class PeerReviewVoteCreateSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=PeerReviewVote.Decision.choices)
+
+
+class PeerReviewVoteResultSerializer(serializers.Serializer):
+    same_choice_pct = serializers.IntegerField()
+    opposite_choice_pct = serializers.IntegerField()
+    total_votes = serializers.IntegerField()
+    resolved = serializers.BooleanField()
+    skipped = serializers.BooleanField(required=False, default=False)

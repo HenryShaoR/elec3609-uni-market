@@ -16,6 +16,7 @@ from catalog.models import Product
 
 from .emails import send_password_reset_code, send_verification_code
 from .models import Notification, Rating, User, generate_code, generate_token
+from core.permissions import IsNotStaff
 from core.websockets import send_badge_update
 from . import throttling
 from .serializers import (
@@ -97,9 +98,35 @@ class LoginView(APIView):
                 else status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
+        device = getattr(user, 'totp_device', None)
+        has_totp = device is not None and device.is_confirmed
+        if has_totp:
+            totp = (serializer.validated_data.get('totp') or serializer.validated_data.get('totp_code') or '').strip()
+            if not totp:
+                return Response(
+                    {
+                        'mfa_enabled': True,
+                        'detail': 'Two-factor authentication code required.',
+                    },
+                    status=status.HTTP_200_OK,
+                )
+            success, message = device.verify_token(totp)
+            if not success:
+                return Response(
+                    {
+                        'detail': message,
+                        'reason': 'invalid_totp',
+                        'fields': {'totp': [message]},
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         throttling.clear(identifier, request)
         login(request, user)
-        return Response({'user': UserSerializer(user).data})
+        return Response({
+            'user': UserSerializer(user).data,
+            'mfa_enabled': has_totp,
+        })
 
 
 class LogoutView(APIView):
@@ -267,6 +294,8 @@ class ProfileView(APIView):
     @staticmethod
     def payload(user):
         rating = user.rating_summary
+        device = getattr(user, 'totp_device', None)
+        mfa_enabled = device is not None and device.is_confirmed
         return {
             'user': UserSerializer(user).data,
             'date_joined': user.date_joined,
@@ -274,11 +303,12 @@ class ProfileView(APIView):
             'rating_count': rating['count'],
             'sold_count': user.sold_count,
             'listing_count': user.listings.count(),
+            'mfa_enabled': mfa_enabled,
         }
 
 
 class PublicProfileView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [IsNotStaff]
 
     def get(self, request, username):
         if '\x00' in username:

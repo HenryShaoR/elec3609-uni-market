@@ -1,7 +1,8 @@
 from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -11,17 +12,22 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import Notification, User
+from core.permissions import IsNotStaff
 from core.websockets import send_badge_update
 
 from catalog.models import Product
 from orders.models import Order
+from payments.models import Transaction
 
-from .models import Report
+from .models import PeerReviewVote, Report
 from .permissions import IsAdministrator
 from .serializers import (
     AdminProductSerializer,
     AdminReportSerializer,
     AdminUserSerializer,
+    PeerReviewTicketSerializer,
+    PeerReviewVoteCreateSerializer,
+    PeerReviewVoteResultSerializer,
     ReportCreateSerializer,
     ReportSerializer,
     ResolveReportSerializer,
@@ -35,6 +41,14 @@ def bought_by_reporter():
         buyer=OuterRef('reporter'),
         status__in=[Order.Status.PAID, Order.Status.COMPLETED],
     ).values('number')[:1]
+
+
+def conversation_by_reporter():
+    from chat.models import Conversation
+    return Conversation.objects.filter(
+        product=OuterRef('product'),
+        buyer=OuterRef('reporter'),
+    ).values('id')[:1]
 
 
 def batch_suffix(product, outcome, ticket):
@@ -96,7 +110,7 @@ class ReportViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = ReportSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
     pagination_class = None
 
     def get_queryset(self):
@@ -107,6 +121,11 @@ class ReportViewSet(
         )
 
     def create(self, request, *args, **kwargs):
+        if getattr(request.user, 'is_staff', False):
+            return Response(
+                {'detail': 'Administrators cannot file reports.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         payload = ReportCreateSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
@@ -127,6 +146,44 @@ class ReportViewSet(
                     {'detail': 'You cannot report your own listing.'},
                     status=status.HTTP_409_CONFLICT,
                 )
+
+            # Ticket can only be raised if order/listing is available or paid by the reporter
+            if data.get('order_id'):
+                order_filter = (
+                    Q(id=data['order_id'])
+                    if str(data['order_id']).isdigit()
+                    else Q(number=data['order_id'])
+                )
+                matching_order = Order.objects.filter(
+                    order_filter, product=product, buyer=request.user
+                ).first()
+                if not matching_order:
+                    return Response(
+                        {'detail': 'Specified order was not found for this listing.'},
+                        status=status.HTTP_404_NOT_FOUND,
+                    )
+                if matching_order.status not in (Order.Status.PAID, Order.Status.COMPLETED):
+                    return Response(
+                        {'detail': 'A ticket can only be raised for an order that has been paid.'},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+            elif product.status != Product.Status.AVAILABLE:
+                has_paid_order = Order.objects.filter(
+                    product=product,
+                    buyer=request.user,
+                    status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                ).exists()
+                if not has_paid_order:
+                    return Response(
+                        {
+                            'detail': (
+                                'A ticket can only be raised if the listing is '
+                                'available or the order has been paid by you.'
+                            )
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
             if Report.objects.filter(
                 reporter=request.user, product=product, status__in=Report.OPEN_STATUSES
             ).exists():
@@ -156,8 +213,15 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             Report.objects.select_related(
                 'reporter', 'product', 'product__category', 'product__seller'
             )
-            .prefetch_related('product__images')
-            .annotate(reporter_order=Subquery(bought_by_reporter()))
+            .prefetch_related(
+                'product__images',
+                'product__orders',
+                'product__orders__buyer',
+            )
+            .annotate(
+                reporter_order=Subquery(bought_by_reporter()),
+                conversation_id=Subquery(conversation_by_reporter()),
+            )
         )
         state = self.request.query_params.get('status', '').strip()
         if state in ('open', 'unresolved'):
@@ -232,6 +296,106 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             if data['suspend_seller']:
                 seller.is_active = False
                 seller.save(update_fields=['is_active'])
+
+            refund_amount = data.get('refund_amount')
+            if refund_amount is not None:
+                order = (
+                    Order.objects.select_for_update()
+                    .filter(
+                        product=product,
+                        buyer=report.reporter,
+                        status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                    )
+                    .first()
+                )
+                if not order and product:
+                    order = (
+                        Order.objects.select_for_update()
+                        .filter(
+                            product=product,
+                            status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                        )
+                        .first()
+                    )
+                if not order:
+                    return Response(
+                        {'detail': 'No paid or completed order found for this listing to refund.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                max_refund = order.total
+                if refund_amount <= Decimal('0') or refund_amount > max_refund:
+                    return Response(
+                        {
+                            'detail': (
+                                f'Refund amount must be between $0.01 and ${max_refund}.'
+                            )
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                buyer = User.objects.select_for_update().get(pk=order.buyer_id)
+                buyer.balance += refund_amount
+                buyer.save(update_fields=['balance'])
+
+                Transaction.objects.create(
+                    user=buyer,
+                    amount=refund_amount,
+                    type=Transaction.TransactionType.REFUND,
+                    description=f'Refund for order {order.number} ({product.title})',
+                )
+
+                Notification.objects.create(
+                    user_id=buyer.id,
+                    kind=Notification.Kind.TICKET_RESOLVED,
+                    title=f'Refund processed for order {order.number}',
+                    body=(
+                        f'A refund of ${refund_amount} has been credited to your balance '
+                        f'for {product.title}.'
+                    ),
+                    product=product,
+                )
+                send_badge_update(buyer.id)
+
+                if order.status == Order.Status.PAID:
+                    seller_remainder = max_refund - refund_amount
+                    if seller_remainder > Decimal('0'):
+                        seller_user = User.objects.select_for_update().get(pk=order.seller_id)
+                        seller_user.balance += seller_remainder
+                        seller_user.save(update_fields=['balance'])
+
+                        Transaction.objects.create(
+                            user=seller_user,
+                            amount=seller_remainder,
+                            type=Transaction.TransactionType.EARNING,
+                            description=f'Payout for order {order.number} ({product.title})',
+                        )
+
+                        Notification.objects.create(
+                            user_id=seller_user.id,
+                            kind=Notification.Kind.ORDER_PLACED,
+                            title=f'Payout for order {order.number}',
+                            body=(
+                                f'${seller_remainder} has been added to your balance for '
+                                f'{product.title}.'
+                            ),
+                            product=product,
+                        )
+                        send_badge_update(seller_user.id)
+
+                    order.status = (
+                        Order.Status.REFUNDED
+                        if seller_remainder == Decimal('0')
+                        else Order.Status.COMPLETED
+                    )
+                    order.closed_at = timezone.now()
+                    order.save(update_fields=['status', 'closed_at'])
+                elif order.status == Order.Status.COMPLETED and refund_amount == max_refund:
+                    order.status = Order.Status.REFUNDED
+                    order.save(update_fields=['status'])
+
+                if not data.get('note'):
+                    data['note'] = f'Refund of ${refund_amount} issued to buyer.'
 
             verdict = data['status']
             report.resolve(verdict, data.get('note', ''))
@@ -480,6 +644,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         listings = (
             Product.all_objects.select_related('seller', 'category')
+            .prefetch_related('images')
             .annotate(
                 open_reports=Count(
                     'reports',
@@ -607,3 +772,186 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 )
             product.restore()
         return Response(self.get_serializer(product).data)
+
+
+class PeerReviewViewSet(viewsets.GenericViewSet):
+    permission_classes = [IsAuthenticated, IsNotStaff]
+    serializer_class = PeerReviewTicketSerializer
+
+    PEER_REVIEW_VOTES_REQUIRED = 3
+    PEER_REVIEW_THRESHOLD = 0.66
+
+    @action(detail=False, methods=['get'])
+    def next(self, request):
+        user = request.user
+        voted_report_ids = PeerReviewVote.objects.filter(user=user).values_list('report_id', flat=True)
+
+        reports_with_orders = Order.objects.filter(
+            product=OuterRef('product'),
+            buyer=OuterRef('reporter'),
+            status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+        )
+
+        candidates = (
+            Report.objects.filter(
+                status=Report.Status.OPEN,
+                product__is_deleted=False,
+                product__status=Product.Status.AVAILABLE,
+            )
+            .exclude(reporter=user)
+            .exclude(product__seller=user)
+            .exclude(id__in=voted_report_ids)
+            .annotate(has_order=Exists(reports_with_orders))
+            .filter(has_order=False)
+            .select_related('product', 'product__category', 'product__seller')
+            .prefetch_related('product__images')
+        )
+
+        ticket = candidates.order_by('?').first()
+        if not ticket:
+            return Response({'ticket': None})
+
+        return Response({'ticket': self.get_serializer(ticket).data})
+
+    @action(detail=True, methods=['post'])
+    def vote(self, request, pk=None):
+        payload = PeerReviewVoteCreateSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        decision = payload.validated_data['decision']
+        user = request.user
+
+        with transaction.atomic():
+            report = (
+                Report.objects.select_for_update()
+                .select_related('product', 'product__seller')
+                .filter(pk=pk)
+                .first()
+            )
+
+            if not report:
+                return Response(
+                    {'detail': 'Report not found or no longer available.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            existing_vote = PeerReviewVote.objects.filter(report=report, user=user).first()
+            if existing_vote:
+                stats = self._calculate_stats(report, existing_vote.decision)
+                return Response(stats)
+
+            PeerReviewVote.objects.create(
+                report=report,
+                user=user,
+                decision=decision,
+            )
+
+            if decision == PeerReviewVote.Decision.SKIP:
+                return Response({
+                    'same_choice_pct': 0,
+                    'opposite_choice_pct': 0,
+                    'total_votes': 0,
+                    'resolved': False,
+                    'skipped': True,
+                })
+
+            if not report.is_open or not report.product or report.product.is_deleted:
+                stats = self._calculate_stats(report, decision)
+                return Response(stats)
+
+            votes = list(PeerReviewVote.objects.filter(
+                report=report,
+                decision__in=[PeerReviewVote.Decision.UPHOLD, PeerReviewVote.Decision.DISMISS]
+            ))
+            uphold_count = sum(1 for v in votes if v.decision == PeerReviewVote.Decision.UPHOLD)
+            dismiss_count = sum(1 for v in votes if v.decision == PeerReviewVote.Decision.DISMISS)
+            total_votes = uphold_count + dismiss_count
+
+            resolved = False
+            if total_votes >= self.PEER_REVIEW_VOTES_REQUIRED:
+                product = report.product
+                seller = product.seller if product else None
+                uphold_ratio = uphold_count / total_votes
+                dismiss_ratio = dismiss_count / total_votes
+
+                if uphold_ratio >= self.PEER_REVIEW_THRESHOLD:
+                    outcome = product.take_down()
+                    note = f'Resolved by peer review: {uphold_count}/{total_votes} votes to remove.'
+                    report.resolve(Report.Status.UPHELD, note)
+                    what = describe_outcome(product, outcome)
+
+                    batch_note = f'{note} {batch_suffix(product, outcome, report.pk)}'.strip()[:500]
+                    others = list(
+                        Report.objects.select_for_update()
+                        .filter(product=product, status__in=Report.OPEN_STATUSES)
+                        .exclude(pk=report.pk)
+                    )
+                    if others:
+                        Report.objects.filter(pk__in=[o.pk for o in others]).update(
+                            status=Report.Status.UPHELD,
+                            resolution_note=batch_note,
+                            resolved_at=timezone.now(),
+                        )
+
+                    notify(
+                        report.reporter_id,
+                        f'Report resolved: {product.title}',
+                        f'Your report has been upheld by community review. {what} {note}',
+                        product,
+                    )
+                    for other in others:
+                        notify(
+                            other.reporter_id,
+                            f'Report resolved: {product.title}',
+                            f'Your report was resolved together with ticket #{report.pk}. {what}',
+                            product,
+                        )
+                    if seller:
+                        seller_body = f'A report about your listing was upheld by community review. {what} {note}'
+                        notify(seller.id, seller_title(product, outcome), seller_body, product)
+                    resolved = True
+
+                elif dismiss_ratio >= self.PEER_REVIEW_THRESHOLD:
+                    note = f'Resolved by peer review: {dismiss_count}/{total_votes} votes to dismiss.'
+                    report.resolve(Report.Status.DISMISSED, note)
+                    notify(
+                        report.reporter_id,
+                        f'Report resolved: {product.title}',
+                        f'Your report was reviewed by community peers and no action was taken. {note}',
+                        product,
+                    )
+                    if seller:
+                        seller_body = 'A report about your listing was reviewed by community peers and dismissed.'
+                        notify(seller.id, seller_title(product, Product.TakeDown.UNCHANGED), seller_body, product)
+                    resolved = True
+
+                else:
+                    note = f'Peer review inconclusive ({uphold_count} remove vs {dismiss_count} keep). Escalated to administrator.'
+                    report.resolve(Report.Status.REVIEWING, note)
+                    resolved = False
+
+            stats = self._calculate_stats(report, decision, resolved=resolved)
+            return Response(stats)
+
+    def _calculate_stats(self, report, decision, resolved=False):
+        votes = list(PeerReviewVote.objects.filter(
+            report=report,
+            decision__in=[PeerReviewVote.Decision.UPHOLD, PeerReviewVote.Decision.DISMISS]
+        ))
+        total = len(votes)
+        if total == 0:
+            return {
+                'same_choice_pct': 100,
+                'opposite_choice_pct': 0,
+                'total_votes': 0,
+                'resolved': resolved,
+                'skipped': False,
+            }
+        same_count = sum(1 for v in votes if v.decision == decision)
+        same_pct = round((same_count / total) * 100)
+        return {
+            'same_choice_pct': same_pct,
+            'opposite_choice_pct': 100 - same_pct,
+            'total_votes': total,
+            'resolved': resolved or not report.is_open,
+            'skipped': False,
+        }
