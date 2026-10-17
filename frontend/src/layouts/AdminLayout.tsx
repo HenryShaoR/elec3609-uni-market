@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Link,
   NavLink,
   Outlet,
   useLocation,
@@ -12,7 +11,6 @@ import {
   LogOut,
   Package,
   ShieldCheck,
-  Store,
   Users,
 } from "lucide-react";
 import { Logo } from "../components/Logo";
@@ -71,14 +69,6 @@ export function AdminLayout() {
           </span>
 
           <span className="ml-auto flex items-center gap-1 lg:hidden">
-            <Link
-              to="/products"
-              aria-label="Marketplace"
-              title="Marketplace"
-              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-ink"
-            >
-              <Store className="size-4.5" strokeWidth={1.8} aria-hidden />
-            </Link>
             <button
               type="button"
               onClick={signOut}
@@ -116,17 +106,6 @@ export function AdminLayout() {
 
         <div className="hidden px-3 pb-4 lg:mt-auto lg:block">
           <div className="border-t border-line pt-3">
-            <Link
-              to="/products"
-              className={`${item} text-ink-soft hover:bg-paper hover:text-ink`}
-            >
-              <Store
-                className="size-4 shrink-0"
-                strokeWidth={1.8}
-                aria-hidden
-              />
-              Marketplace
-            </Link>
             <button
               type="button"
               onClick={signOut}

@@ -68,7 +68,7 @@ export function Landing() {
           <Logo className="text-base" />
           <nav className="flex items-center gap-2">
             {user ? (
-              <Link to="/products">
+              <Link to={user.is_staff ? "/admin" : "/products"}>
                 <Button>
                   Continue as {user.display_name || user.username}
                   <ArrowRight className="size-4" />
