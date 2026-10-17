@@ -214,6 +214,63 @@ class ProductAccessTests(TestCase):
         self.assertEqual(stray_fee.status_code, 400)
         self.assertIn('delivery_fee', stray_fee.json())
 
+    def test_create_product_with_tags(self):
+        self.login(self.seller)
+        payload = self.payload(tags=['Calculators', 'School Supplies'])
+        response = self.client.post(self.list_url, payload, content_type='application/json')
+
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        tag_names = [t['name'] for t in data['tags']]
+        self.assertIn('Calculators', tag_names)
+        self.assertIn('School Supplies', tag_names)
+
+        product = Product.objects.get(pk=data['id'])
+        self.assertEqual(product.tags.count(), 2)
+
+    def test_create_product_reuses_existing_tag_case_insensitively(self):
+        self.login(self.seller)
+        tag('maths')
+        self.assertEqual(Tag.objects.filter(name='maths').count(), 1)
+
+        payload = self.payload(tags=['MATHS', 'exam-prep'])
+        response = self.client.post(self.list_url, payload, content_type='application/json')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Tag.objects.filter(name='maths').count(), 1)
+        product = Product.objects.get(pk=response.json()['id'])
+        self.assertEqual(product.tags.count(), 2)
+
+    def test_update_product_tags(self):
+        self.login(self.seller)
+        patch_res = self.client.patch(
+            self.detail_url,
+            {'tags': ['vintage', 'collector']},
+            content_type='application/json',
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        tag_names = [t['name'] for t in patch_res.json()['tags']]
+        self.assertEqual(sorted(tag_names), ['collector', 'vintage'])
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.tags.count(), 2)
+
+    def test_cannot_exceed_max_tags(self):
+        self.login(self.seller)
+        too_many = [f'tag{i}' for i in range(11)]
+        response = self.client.post(
+            self.list_url, self.payload(tags=too_many), content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('tag_names', response.json())
+
+    def test_tag_name_cannot_exceed_40_chars(self):
+        self.login(self.seller)
+        response = self.client.post(
+            self.list_url, self.payload(tags=['a' * 41]), content_type='application/json'
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('tag_names', response.json())
+
 
 class ProductSearchTests(TestCase):
     @classmethod
