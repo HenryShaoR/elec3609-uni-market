@@ -150,6 +150,11 @@ class Order(models.Model):
 
     @classmethod
     def place(cls, buyer, product_id, is_delivery=None):
+        if getattr(buyer, 'is_staff', False):
+            raise ReservationError(
+                'Administrators cannot reserve or purchase listings.',
+                reason='forbidden',
+            )
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=buyer.id)
             cls.objects.filter(

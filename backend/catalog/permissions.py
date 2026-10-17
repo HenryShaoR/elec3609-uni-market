@@ -20,4 +20,7 @@ class CanListProducts(permissions.BasePermission):
         if user is None or not user.is_authenticated:
             self.message = 'Log in to list a product.'
             return False
+        if user.is_staff:
+            self.message = 'Administrators cannot list products.'
+            return False
         return user.can_trade

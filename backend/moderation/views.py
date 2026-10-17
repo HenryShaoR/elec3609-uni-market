@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import Notification, User
+from core.permissions import IsNotStaff
 from core.websockets import send_badge_update
 
 from catalog.models import Product
@@ -109,7 +110,7 @@ class ReportViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = ReportSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
     pagination_class = None
 
     def get_queryset(self):
@@ -120,6 +121,11 @@ class ReportViewSet(
         )
 
     def create(self, request, *args, **kwargs):
+        if getattr(request.user, 'is_staff', False):
+            return Response(
+                {'detail': 'Administrators cannot file reports.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         payload = ReportCreateSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
@@ -638,6 +644,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         listings = (
             Product.all_objects.select_related('seller', 'category')
+            .prefetch_related('images')
             .annotate(
                 open_reports=Count(
                     'reports',
@@ -768,7 +775,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
 
 class PeerReviewViewSet(viewsets.GenericViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
     serializer_class = PeerReviewTicketSerializer
 
     PEER_REVIEW_VOTES_REQUIRED = 3

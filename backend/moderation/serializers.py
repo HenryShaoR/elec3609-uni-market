@@ -50,7 +50,19 @@ class ReportCreateSerializer(serializers.Serializer):
         return attrs
 
 
-ReporterSerializer = PublicUserSerializer
+class ReporterSerializer(PublicUserSerializer):
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
+
+    def get_rating_average(self, user):
+        if not user:
+            return None
+        return user.rating_summary['average']
+
+    def get_rating_count(self, user):
+        if not user:
+            return 0
+        return user.rating_summary['count']
 
 
 class AdminReportSerializer(ReportSerializer):
@@ -152,25 +164,35 @@ class ResolveReportSerializer(serializers.Serializer):
 class AdminUserSerializer(serializers.ModelSerializer):
     listing_count = serializers.IntegerField(read_only=True)
     report_count = serializers.IntegerField(read_only=True)
+    rating_average = serializers.SerializerMethodField()
+    rating_count = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             'id', 'username', 'display_name', 'email', 'is_active', 'is_staff',
-            'date_joined', 'listing_count', 'report_count',
+            'date_joined', 'listing_count', 'report_count', 'rating_average', 'rating_count',
         ]
+
+    def get_rating_average(self, user):
+        return user.rating_summary['average']
+
+    def get_rating_count(self, user):
+        return user.rating_summary['count']
 
 
 class AdminProductSerializer(serializers.ModelSerializer):
     seller = ReporterSerializer(read_only=True)
     category = serializers.CharField(source='category.name', read_only=True)
     open_reports = serializers.IntegerField(read_only=True)
+    images = ProductImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
         fields = [
             'id', 'title', 'price', 'status', 'category', 'seller',
             'open_reports', 'is_deleted', 'removed_by', 'high_risk_at', 'created_at',
+            'description', 'condition', 'images',
         ]
 
 

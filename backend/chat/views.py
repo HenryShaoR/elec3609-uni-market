@@ -5,13 +5,14 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Q
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
+from core.permissions import IsNotStaff
 from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer
 from catalog.models import Product
 
 class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsNotStaff]
     pagination_class = None
 
     def get_queryset(self):
@@ -106,6 +107,14 @@ class MessageListView(generics.ListCreateAPIView):
             )
             
         return messages
+
+    def create(self, request, *args, **kwargs):
+        if getattr(request.user, 'is_staff', False):
+            return Response(
+                {'detail': 'Administrators cannot send chat messages.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         conversation_id = self.kwargs['pk']
