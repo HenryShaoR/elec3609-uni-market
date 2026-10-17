@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Link,
   NavLink,
   Outlet,
   useLocation,
@@ -11,8 +10,6 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
-  ShieldCheck,
-  Store,
   Users,
 } from "lucide-react";
 import { Logo } from "../components/Logo";
@@ -71,14 +68,6 @@ export function AdminLayout() {
           </span>
 
           <span className="ml-auto flex items-center gap-1 lg:hidden">
-            <Link
-              to="/products"
-              aria-label="Marketplace"
-              title="Marketplace"
-              className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-soft transition-colors duration-200 hover:bg-paper hover:text-ink"
-            >
-              <Store className="size-4.5" strokeWidth={1.8} aria-hidden />
-            </Link>
             <button
               type="button"
               onClick={signOut}
@@ -101,10 +90,9 @@ export function AdminLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `${item} font-medium ${
-                  isActive
-                    ? "bg-brand-tint text-brand-dark"
-                    : "text-ink-soft hover:bg-paper hover:text-ink"
+                `${item} font-medium ${isActive
+                  ? "bg-brand-tint text-brand-dark"
+                  : "text-ink-soft hover:bg-paper hover:text-ink"
                 }`
               }
             >
@@ -116,17 +104,6 @@ export function AdminLayout() {
 
         <div className="hidden px-3 pb-4 lg:mt-auto lg:block">
           <div className="border-t border-line pt-3">
-            <Link
-              to="/products"
-              className={`${item} text-ink-soft hover:bg-paper hover:text-ink`}
-            >
-              <Store
-                className="size-4 shrink-0"
-                strokeWidth={1.8}
-                aria-hidden
-              />
-              Marketplace
-            </Link>
             <button
               type="button"
               onClick={signOut}
@@ -140,12 +117,6 @@ export function AdminLayout() {
               Sign out
             </button>
           </div>
-          <p className="mt-2 flex items-center gap-2 px-3 text-xs text-ink-faint">
-            <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">
-              {user.display_name || user.username}
-            </span>
-          </p>
         </div>
       </aside>
 

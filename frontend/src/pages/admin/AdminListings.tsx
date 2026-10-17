@@ -11,6 +11,7 @@ import { useDebounce } from "../../lib/useDebounce";
 import { STATUS_LABELS, formatMoney, removalLabel } from "../../lib/product";
 import { ListEmpty, ListSkeleton } from "../../components/ListPlaceholder";
 import { AdminHeading } from "./AdminHeading";
+import { AdminProductModal } from "../../components/AdminProductModal";
 
 export function AdminListings() {
   useDocumentTitle("Products · Admin");
@@ -64,6 +65,9 @@ function ListingList({
   const [rows, setRows] = useState<AdminListing[] | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [inspectListing, setInspectListing] = useState<AdminListing | null>(
+    null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -146,13 +150,8 @@ function ListingList({
     <>
       {seller && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-          Showing everything listed by
-          <Link
-            to={`/users/${encodeURIComponent(seller)}`}
-            className="font-medium text-ink underline underline-offset-4"
-          >
-            @{seller}
-          </Link>
+          Showing everything listed by{" "}
+          <span className="font-semibold text-ink">@{seller}</span>
           <button
             type="button"
             onClick={() => narrow("seller", "")}
@@ -223,12 +222,14 @@ function ListingList({
             >
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
-                  <Link
-                    to={`/products/${listing.id}`}
-                    className="truncate text-sm font-medium text-ink transition-colors duration-200 hover:text-brand-dark"
+                  <button
+                    type="button"
+                    onClick={() => setInspectListing(listing)}
+                    className="truncate text-left text-sm font-medium text-ink transition-colors duration-200 hover:text-brand-dark cursor-pointer"
+                    title="Click to view listing audit details"
                   >
                     {listing.title}
-                  </Link>
+                  </button>
                   {listing.open_reports > 0 && (
                     <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[10px] font-semibold text-flag uppercase">
                       {listing.open_reports} reported
@@ -278,6 +279,12 @@ function ListingList({
             </li>
           ))}
         </ul>
+      )}
+      {inspectListing && (
+        <AdminProductModal
+          product={inspectListing}
+          onClose={() => setInspectListing(null)}
+        />
       )}
     </>
   );

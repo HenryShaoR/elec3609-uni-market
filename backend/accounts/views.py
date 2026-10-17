@@ -16,6 +16,7 @@ from catalog.models import Product
 
 from .emails import send_password_reset_code, send_verification_code
 from .models import Notification, Rating, User, generate_code, generate_token
+from core.permissions import IsNotStaff
 from core.websockets import send_badge_update
 from . import throttling
 from .serializers import (
@@ -307,7 +308,7 @@ class ProfileView(APIView):
 
 
 class PublicProfileView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [IsNotStaff]
 
     def get(self, request, username):
         if '\x00' in username:

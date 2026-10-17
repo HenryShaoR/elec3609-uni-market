@@ -9,6 +9,9 @@ class CanReserve(permissions.BasePermission):
         if user is None or not user.is_authenticated:
             self.message = 'Log in to reserve a listing.'
             return False
+        if user.is_staff:
+            self.message = 'Administrators cannot reserve or purchase listings.'
+            return False
         if request.method in permissions.SAFE_METHODS:
             return True
         return user.can_trade

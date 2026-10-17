@@ -47,6 +47,22 @@ class User(AbstractUser):
             self._rating_summary = cached
         return cached
 
+    def clean(self):
+        super().clean()
+        if self.is_staff:
+            self.stripe_account_id = ''
+            self.balance = 0
+
+    def save(self, *args, **kwargs):
+        if self.is_staff:
+            self.stripe_account_id = ''
+            self.balance = 0
+            if 'update_fields' in kwargs and kwargs['update_fields'] is not None:
+                fields = set(kwargs['update_fields'])
+                fields.update({'stripe_account_id', 'balance'})
+                kwargs['update_fields'] = list(fields)
+        super().save(*args, **kwargs)
+
 
 class Rating(models.Model):
     subject = models.ForeignKey(

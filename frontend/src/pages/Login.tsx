@@ -64,9 +64,11 @@ export function Login() {
 
       if (res.user) {
         if (mfaModalOpen) setMfaModalOpen(false);
-        navigate(next ?? (res.user.is_staff ? "/admin" : "/products"), {
-          replace: true,
-        });
+        if (res.user.is_staff) {
+          navigate("/admin", { replace: true });
+        } else {
+          navigate(next ?? "/products", { replace: true });
+        }
         return;
       }
 

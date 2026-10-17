@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from orders.models import Order
 
+from core.permissions import IsNotStaff
 from .models import Category, Product, ProductImage, SavedProduct, Tag
 from .permissions import CanListProducts, IsSellerOrReadOnly
 from .serializers import (
@@ -45,7 +46,7 @@ class TagViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ProductViewSet(viewsets.ModelViewSet):
-    permission_classes = [CanListProducts, IsSellerOrReadOnly]
+    permission_classes = [IsNotStaff, CanListProducts, IsSellerOrReadOnly]
 
     def get_serializer_class(self):
         if self.action == 'list':
@@ -165,7 +166,7 @@ class ProductViewSet(viewsets.ModelViewSet):
 
 
 class SavedProductViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
     serializer_class = SavedProductSerializer
     lookup_field = 'product_id'
     lookup_url_kwarg = 'product_id'

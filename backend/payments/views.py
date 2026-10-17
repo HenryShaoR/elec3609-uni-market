@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from decimal import Decimal
 
+from core.permissions import IsNotStaff
 from orders.models import Order, ReservationError
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
@@ -33,7 +34,7 @@ def get_frontend_url(request):
 
 
 class CreateCheckoutSessionView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def post(self, request, number):
         try:
@@ -170,7 +171,7 @@ class StripeWebhookView(APIView):
         return HttpResponse(status=200)
 
 class StripeConnectView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def post(self, request):
         user = request.user
@@ -216,7 +217,7 @@ from .models import Transaction
 from .serializers import TransactionSerializer
 
 class TransactionListView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def get(self, request):
         transactions = Transaction.objects.filter(user=request.user)
@@ -224,7 +225,7 @@ class TransactionListView(APIView):
         return Response(serializer.data)
 
 class PayoutView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotStaff]
 
     def post(self, request):
         user = request.user
