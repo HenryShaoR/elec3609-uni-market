@@ -59,6 +59,13 @@ class Rating(models.Model):
         on_delete=models.CASCADE,
         related_name='ratings_given',
     )
+    order = models.OneToOneField(
+        'orders.Order',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='rating',
+    )
     score = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
@@ -69,7 +76,14 @@ class Rating(models.Model):
         ordering = ['-created_at']
         constraints = [
             models.UniqueConstraint(
-                fields=['subject', 'rater'], name='one_rating_per_pair'
+                fields=['order'],
+                condition=models.Q(order__isnull=False),
+                name='one_rating_per_order',
+            ),
+            models.UniqueConstraint(
+                fields=['subject', 'rater'],
+                condition=models.Q(order__isnull=True),
+                name='one_rating_per_pair',
             ),
             models.CheckConstraint(
                 condition=models.Q(score__gte=1) & models.Q(score__lte=5),

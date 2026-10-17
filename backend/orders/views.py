@@ -1,10 +1,16 @@
+from django.db import transaction
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from accounts.models import Rating
 from .models import Order, ReservationError
 from .permissions import CanReserve
-from .serializers import OrderSerializer, ReservationSerializer
+from .serializers import (
+    OrderSerializer,
+    RatingCreateUpdateSerializer,
+    ReservationSerializer,
+)
 
 ROLES = {'buyer', 'seller'}
 
@@ -31,7 +37,7 @@ class OrderViewSet(
         Order.objects.release_expired()
         user = self.request.user
         base = Order.objects.select_related(
-            'product', 'product__category', 'product__seller', 'buyer', 'seller'
+            'product', 'product__category', 'product__seller', 'buyer', 'seller', 'rating'
         ).prefetch_related('product__images')
 
         role = self.request.query_params.get('role', '').strip()
@@ -75,6 +81,43 @@ class OrderViewSet(
         except ReservationError as failure:
             return Response({'detail': str(failure)}, status=status.HTTP_409_CONFLICT)
         return Response(self.get_serializer(order).data)
+
+    @action(detail=True, methods=['post'])
+    def rate(self, request, number=None):
+        order = self.get_object()
+        if request.user.id != order.buyer_id:
+            return Response(
+                {'detail': 'Only the buyer can rate this seller.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if order.status not in (Order.Status.COMPLETED, Order.Status.REFUNDED):
+            return Response(
+                {'detail': 'You can only rate after the order is completed or refunded.'},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        payload = RatingCreateUpdateSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+
+        score = payload.validated_data['score']
+        comment = payload.validated_data.get('comment', '').strip()
+
+        with transaction.atomic():
+            Rating.objects.update_or_create(
+                order=order,
+                defaults={
+                    'subject_id': order.seller_id,
+                    'rater_id': order.buyer_id,
+                    'score': score,
+                    'comment': comment,
+                },
+            )
+            seller = order.seller
+            if hasattr(seller, '_rating_summary'):
+                delattr(seller, '_rating_summary')
+
+        refreshed = self.get_queryset().get(pk=order.pk)
+        return Response(self.get_serializer(refreshed).data)
 
     @action(detail=False, url_path='open-count')
     def open_count(self, request):
