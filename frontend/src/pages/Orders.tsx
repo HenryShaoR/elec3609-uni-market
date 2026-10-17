@@ -5,8 +5,10 @@ import {
   useOutletContext,
   useSearchParams,
 } from "react-router-dom";
+import { Package, ReceiptText } from "lucide-react";
 import { Alert } from "../components/Alert";
 import { BackLink } from "../components/BackLink";
+import { Button } from "../components/Button";
 import { ApiError, api } from "../lib/api";
 import type { Order, OrderCounts, OrderRole, User } from "../lib/api";
 import { useBadges } from "../lib/badges";
@@ -20,17 +22,30 @@ import {
 import { formatMoney } from "../lib/product";
 import { ImageContainer } from "../components/ImageContainer.tsx";
 
-const TABS: { key: OrderRole; label: string; empty: string }[] = [
+const TABS: {
+  key: OrderRole;
+  label: string;
+  title: string;
+  empty: string;
+  actionText: string;
+  actionHref: string;
+}[] = [
   {
     key: "buyer",
     label: "My orders",
+    title: "No orders yet",
     empty:
       "Nothing reserved yet. Browse the market and hold an item for two hours.",
+    actionText: "Browse listings",
+    actionHref: "/products",
   },
   {
     key: "seller",
     label: "My products",
+    title: "No reserved products",
     empty: "No one has reserved your listings yet.",
+    actionText: "Post a listing",
+    actionHref: "/products/new",
   },
 ];
 
@@ -150,7 +165,33 @@ export function Orders() {
             ))}
           </ul>
         ) : rows.length === 0 ? (
-          <Alert tone="info">{active?.empty}</Alert>
+          <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-16 text-center">
+            <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-paper text-ink-soft">
+              {tab === "buyer" ? (
+                <ReceiptText className="size-7" />
+              ) : (
+                <Package className="size-7" />
+              )}
+            </div>
+            <h2 className="text-lg font-semibold tracking-tight text-ink">
+              {active?.title}
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
+              {active?.empty}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              {active?.actionHref && (
+                <Link to={active.actionHref}>
+                  <Button>{active.actionText}</Button>
+                </Link>
+              )}
+              {tab === "seller" && (
+                <Link to="/products">
+                  <Button variant="ghost">Browse market</Button>
+                </Link>
+              )}
+            </div>
+          </div>
         ) : (
           <ul className="stagger flex flex-col gap-3">
             {rows.map((order) => (

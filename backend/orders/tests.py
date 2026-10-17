@@ -597,3 +597,64 @@ class OrderCompleteTests(OrderSetup):
         response = self.client.post(self.url)
         self.assertEqual(response.status_code, 409)
         self.assertIn('Only the buyer', response.json()['detail'])
+
+
+class OrderRateTests(OrderSetup):
+    def setUp(self):
+        super().setUp()
+        self.order = Order.place(self.buyer, self.product.id)
+        self.order.mark_paid()
+        self.order.complete(self.buyer)
+        self.url = reverse('orders:order-rate', kwargs={'number': self.order.number})
+        self.client.force_login(self.buyer)
+
+    def test_buyer_can_rate_completed_order(self):
+        response = self.client.post(self.url, {'score': 5, 'comment': 'Friendly and on time.'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIsNotNone(data['rating'])
+        self.assertEqual(data['rating']['score'], 5)
+        self.assertEqual(data['rating']['comment'], 'Friendly and on time.')
+
+        from accounts.models import Rating
+        rating = Rating.objects.get(order=self.order)
+        self.assertEqual(rating.subject, self.seller)
+        self.assertEqual(rating.rater, self.buyer)
+        self.assertEqual(rating.score, 5)
+        self.assertEqual(rating.comment, 'Friendly and on time.')
+
+    def test_buyer_can_rate_refunded_order(self):
+        self.order.status = Order.Status.REFUNDED
+        self.order.save(update_fields=['status'])
+        response = self.client.post(self.url, {'score': 3, 'comment': 'Refunded smoothly.'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['rating']['score'], 3)
+
+    def test_buyer_can_edit_existing_rating(self):
+        self.client.post(self.url, {'score': 4, 'comment': 'Initial thought.'}, format='json')
+        response = self.client.post(self.url, {'score': 5, 'comment': 'Updated review!'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['rating']['score'], 5)
+        self.assertEqual(response.json()['rating']['comment'], 'Updated review!')
+
+        from accounts.models import Rating
+        self.assertEqual(Rating.objects.filter(order=self.order).count(), 1)
+        rating = Rating.objects.get(order=self.order)
+        self.assertEqual(rating.score, 5)
+        self.assertEqual(rating.comment, 'Updated review!')
+
+    def test_cannot_rate_pending_or_paid_order(self):
+        self.order.status = Order.Status.PAID
+        self.order.save(update_fields=['status'])
+        response = self.client.post(self.url, {'score': 5, 'comment': 'Too soon'}, format='json')
+        self.assertEqual(response.status_code, 409)
+
+    def test_seller_cannot_rate(self):
+        self.client.force_login(self.seller)
+        response = self.client.post(self.url, {'score': 5, 'comment': 'Self rating'}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+    def test_invalid_score_rejected(self):
+        response = self.client.post(self.url, {'score': 6, 'comment': 'Too high'}, format='json')
+        self.assertEqual(response.status_code, 400)
+

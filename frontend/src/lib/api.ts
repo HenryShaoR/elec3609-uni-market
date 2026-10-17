@@ -246,6 +246,14 @@ export interface Order {
   seconds_remaining: number;
   role: OrderRole;
   shipping_address: string | null;
+  rating?: OrderRating | null;
+}
+
+export interface OrderRating {
+  id: number;
+  score: number;
+  comment: string;
+  created_at: string;
 }
 
 export interface OrderCounts {
@@ -656,6 +664,12 @@ export const api = {
 
   completeOrder: (number: string) =>
     request<Order>(`/api/orders/${number}/complete/`, { method: "POST" }),
+
+  rateOrder: (number: string, payload: { score: number; comment?: string }) =>
+    request<Order>(`/api/orders/${number}/rate/`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   reserveProduct: (productId: number, isDelivery?: boolean) =>
     request<Order>("/api/orders/", {

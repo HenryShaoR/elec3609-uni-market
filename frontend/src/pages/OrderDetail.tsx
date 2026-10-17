@@ -20,18 +20,20 @@ import {
   formatCountdown,
   useCountdown,
 } from "../lib/orders";
-import { formatDateTime, formatMoney } from "../lib/product";
+import { formatDate, formatDateTime, formatMoney } from "../lib/product";
 import { Modal } from "../components/Modal";
 import { ReportModal } from "../components/ReportModal";
-import { ArrowRight, MessageCircleMore } from "lucide-react";
+import { ArrowRight, MessageCircleMore, Star } from "lucide-react";
 import { CategoryChip } from "../components/CategoryChip.tsx";
 import { Avatar } from "../components/Avatar.tsx";
 import * as React from "react";
 import { ImageContainer } from "../components/ImageContainer.tsx";
+import { Stars } from "../components/Stars.tsx";
 
 const CLOSED_NOTES: Record<string, string> = {
   paid: "Payment is secured. Arrange the handover directly.",
   completed: "Order is completed and funds have been released.",
+  refunded: "This order has been refunded.",
   cancelled:
     "This reservation was cancelled, so the listing went back on the market.",
   expired: "The payment window closed, so the listing went back on the market.",
@@ -352,6 +354,11 @@ export function OrderDetail() {
           </Link>
         </div>
 
+        {buyer &&
+          (order.status === "completed" || order.status === "refunded") && (
+            <SellerRatingSection order={order} onOrderUpdated={setOrder} />
+          )}
+
         {pending && (
           <section className="flex flex-wrap gap-2 justify-between">
             <Button variant="danger" onClick={() => setCancelling(true)}>
@@ -451,5 +458,161 @@ function Row({
       <dt className="text-ink-soft">{label}</dt>
       <dd className="text-ink">{children}</dd>
     </div>
+  );
+}
+
+function SellerRatingSection({
+  order,
+  onOrderUpdated,
+}: {
+  order: Order;
+  onOrderUpdated: (updated: Order) => void;
+}) {
+  const { addToast } = useToast();
+  const existing = order.rating;
+  const [isEditing, setIsEditing] = useState(false);
+  const [score, setScore] = useState<number>(existing?.score ?? 0);
+  const [hoverScore, setHoverScore] = useState<number>(0);
+  const [comment, setComment] = useState<string>(existing?.comment ?? "");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (existing) {
+      setScore(existing.score);
+      setComment(existing.comment);
+    }
+  }, [existing]);
+
+  const sellerName = order.seller.display_name || order.seller.username;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (score < 1 || score > 5) return;
+    setSubmitting(true);
+    try {
+      const updated = await api.rateOrder(order.number, {
+        score,
+        comment: comment.trim(),
+      });
+      onOrderUpdated(updated);
+      setIsEditing(false);
+      addToast({
+        message: existing
+          ? "Your rating has been updated."
+          : `Thanks for rating ${sellerName}!`,
+        tone: "success",
+      });
+    } catch (err) {
+      addToast({
+        message:
+          err instanceof ApiError ? err.message : "Failed to submit rating.",
+        tone: "error",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleCancelEdit() {
+    setIsEditing(false);
+    if (existing) {
+      setScore(existing.score);
+      setComment(existing.comment);
+    }
+  }
+
+  const viewOnly = existing && !isEditing;
+  const displayScore = hoverScore || score;
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="rounded-2xl border border-line bg-surface p-5 flex flex-col gap-4"
+    >
+      <div className="flex flex-col gap-1.5">
+        <div className="flex justify-center items-center gap-3 py-2">
+          <div
+            className="flex items-center gap-1 cursor-pointer"
+            onMouseLeave={() => setHoverScore(0)}
+          >
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                key={star}
+                disabled={viewOnly}
+                type="button"
+                className="p-0.5 text-ink-faint transition-transform cursor-pointer hover:scale-110 disabled:cursor-not-allowed disabled:hover:scale-100 focus:outline-hidden"
+                onMouseEnter={() => setHoverScore(star)}
+                onClick={() => setScore(star)}
+                aria-label={`${star} star${star > 1 ? "s" : ""}`}
+              >
+                <Star
+                  className={`size-8 transition-colors ${star <= displayScore
+                    ? "text-brand fill-brand"
+                    : "text-line-strong fill-transparent"
+                    }`}
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="flex justify-between items-center">
+          <label
+            htmlFor="seller-comment"
+            className="text-xs font-medium text-ink"
+          >
+            Feedback for {sellerName} (optional)
+          </label>
+          <span className="text-[11px] text-ink-faint tabular-nums">
+            {comment.length} / 500
+          </span>
+        </div>
+        <textarea
+          id="seller-comment"
+          rows={3}
+          maxLength={500}
+          value={comment}
+          disabled={viewOnly}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder={viewOnly ? "No comment was made" : `How was communication, handover, or punctuality with ${sellerName}?`}
+          className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-faint transition-colors focus:border-brand focus:outline-hidden"
+        />
+      </div>
+
+      <div className={`flex items-cenxer ${isEditing ? "justify-between" : "justify-end"} gap-2 pt-1`}>
+        {viewOnly ?
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={submitting}
+            onClick={() => setIsEditing(true)}
+          >
+            Edit Review
+          </Button> :
+          <>
+            {isEditing &&
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={submitting}
+                onClick={handleCancelEdit}
+              >
+                Cancel
+              </Button>
+            }
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={score === 0 || submitting}
+              loading={submitting}
+            >
+              {existing ? "Update Rating" : "Submit Rating"}
+            </Button>
+          </>
+        }
+      </div>
+    </form>
   );
 }
