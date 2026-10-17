@@ -354,7 +354,7 @@ export function Saved() {
                       className={`grid size-5 place-items-center rounded-md border
                         transition-[background-color,border-color,transform] duration-200 ease-soft ${
                           picked
-                            ? "scale-100 border-brand bg-brand text-white"
+                            ? "scale-100 border-brand-deep bg-brand-deep text-white"
                             : "scale-95 border-line-strong bg-surface text-transparent"
                         }`}
                     >

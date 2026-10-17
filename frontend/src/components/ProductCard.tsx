@@ -21,13 +21,15 @@ function ProductCard({
       className="group flex animate-rise flex-col overflow-hidden rounded-2xl border border-line
         bg-surface transition-[transform,border-color,box-shadow] duration-300 ease-soft
         hover:-translate-y-1 hover:border-line-strong
-        hover:shadow-[0_18px_40px_-28px_rgb(0_0_0/0.45)]"
+        hover:shadow-lift"
     >
       <div className="relative aspect-square overflow-hidden">
-        <ImageContainer src={product.cover} alt="" className="size-full" />
+        <div className="size-full transition-transform duration-500 ease-soft group-hover:scale-[1.04]">
+          <ImageContainer src={product.cover} alt="" className="size-full" />
+        </div>
         <span
           className={`absolute top-2.5 right-2.5 rounded-md border px-1.5 py-0.5
-            text-[10px] font-semibold ${STATUS_STYLES[product.status] ?? ""}`}
+            text-[11px] font-semibold ${STATUS_STYLES[product.status] ?? ""}`}
         >
           {STATUS_LABELS[product.status] ?? product.status}
         </span>

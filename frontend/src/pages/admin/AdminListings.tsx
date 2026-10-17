@@ -168,7 +168,7 @@ function ListingList({
           onChange={(event) => setTerm(event.target.value)}
           placeholder="Search listings"
           aria-label="Search listings"
-          className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
+          className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:shadow-focus focus:outline-none"
         />
         <button
           type="button"
@@ -231,17 +231,17 @@ function ListingList({
                     {listing.title}
                   </button>
                   {listing.open_reports > 0 && (
-                    <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[10px] font-semibold text-flag uppercase">
+                    <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[11px] font-semibold text-flag uppercase">
                       {listing.open_reports} reported
                     </span>
                   )}
                   {listing.is_deleted && (
-                    <span className="rounded-md bg-paper px-1.5 py-0.5 text-[10px] font-semibold text-ink-faint uppercase">
+                    <span className="rounded-md bg-paper px-1.5 py-0.5 text-[11px] font-semibold text-ink-faint uppercase">
                       {removalLabel(listing.removed_by)}
                     </span>
                   )}
                   {listing.high_risk_at && (
-                    <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[10px] font-semibold text-flag uppercase">
+                    <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[11px] font-semibold text-flag uppercase">
                       High risk
                     </span>
                   )}

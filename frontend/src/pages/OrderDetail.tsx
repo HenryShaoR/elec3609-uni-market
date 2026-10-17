@@ -246,9 +246,9 @@ export function OrderDetail() {
               <span className="text-xs font-medium tracking-wide text-ink-soft uppercase">
                 Order number
               </span>
-              <span className="font-mono text-xl font-semibold tracking-wider text-ink">
+              <h1 className="font-mono text-xl font-semibold tracking-wider text-ink">
                 {order.number}
-              </span>
+              </h1>
             </div>
             <span
               className={`${ORDER_BADGE} ${ORDER_STATUS_STYLES[order.status] ?? ""}`}
@@ -259,7 +259,7 @@ export function OrderDetail() {
 
           {pending ? (
             <div className="flex flex-wrap items-baseline gap-2 rounded-xl border border-warn/30 bg-warn-tint px-4 py-3">
-              <span className="font-mono text-2xl font-semibold tabular-nums text-warn">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-warn-dark">
                 {formatCountdown(remaining)}
               </span>
               <span className="text-sm text-ink-soft">left to pay</span>
@@ -337,7 +337,7 @@ export function OrderDetail() {
               <span className="truncate text-md text-ink">
                 {order.seller.display_name || order.seller.username}
               </span>
-              <span className="truncate text-xs w-fit text-brand bg-brand-tint rounded-lg px-2 py-0.5">
+              <span className="truncate text-xs w-fit text-brand-dark bg-brand-tint rounded-lg px-2 py-0.5">
                 {buyer ? "seller" : "buyer"}
               </span>
             </div>
@@ -387,6 +387,7 @@ export function OrderDetail() {
 
         {cancelling && (
           <Modal
+            onClose={() => setCancelling(false)}
             title="Cancel Reservation"
             content="Are you sure you want to cancel this reservation? The item will be available in the market again."
             footer={
@@ -404,6 +405,7 @@ export function OrderDetail() {
 
         {completing && (
           <Modal
+            onClose={() => setCompleting(false)}
             title="Confirm Received"
             content="Are you sure you want to complete this order? The funds will be released to the seller, and this action cannot be undone."
             footer={

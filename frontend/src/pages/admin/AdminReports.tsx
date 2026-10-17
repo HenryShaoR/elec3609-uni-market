@@ -387,6 +387,9 @@ function ReportQueue({
           const copy = decisionCopy(confirmAction.group.product, hasOrder);
           return (
             <Modal
+              onClose={() => {
+                if (!busy) setConfirmAction(null);
+              }}
               title={
                 confirmAction.decision === "approve"
                   ? copy.approveTitle

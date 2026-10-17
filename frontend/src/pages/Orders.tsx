@@ -129,7 +129,7 @@ export function Orders() {
               className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium cursor-pointer
                 transition-[background-color,color,box-shadow] duration-200 ease-soft ${
                   tab === entry.key
-                    ? "bg-brand-tint text-brand-dark shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
+                    ? "bg-brand-tint text-brand-dark shadow-xs"
                     : "text-ink-soft hover:text-ink"
                 }`}
             >
@@ -174,7 +174,7 @@ function OrderRow({ order }: { order: Order }) {
         className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface
           p-3 transition-[border-color,box-shadow,transform] duration-300 ease-soft
           hover:-translate-y-px hover:border-line-strong
-          hover:shadow-[0_8px_24px_-16px_rgb(0_0_0/0.4)]"
+          hover:shadow-lift"
       >
         <ImageContainer
           src={order.product.cover}
@@ -201,7 +201,7 @@ function OrderRow({ order }: { order: Order }) {
             {order.status_label}
           </span>
           {pending && (
-            <span className="text-center font-mono text-xs tabular-nums text-warn">
+            <span className="text-center font-mono text-xs tabular-nums text-warn-dark">
               {formatCountdown(remaining)}
             </span>
           )}

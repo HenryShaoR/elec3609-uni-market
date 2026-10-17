@@ -75,7 +75,7 @@ export function Balance() {
         </Button>
       </div>
       {!user.stripe_account_id && (
-        <p className="text-sm text-warn -mt-2">
+        <p className="text-sm text-warn-dark -mt-2">
           You must connect a Stripe account in your{" "}
           <Link to="/profile" className="font-semibold underline">
             Profile
@@ -102,7 +102,7 @@ export function Balance() {
                 </p>
               </div>
               <div
-                className={`font-semibold ${parseFloat(t.amount) > 0 ? "text-brand" : "text-ink"}`}
+                className={`font-semibold ${parseFloat(t.amount) > 0 ? "text-brand-dark" : "text-ink"}`}
               >
                 {parseFloat(t.amount) > 0 ? "+" : ""}
                 {t.amount}

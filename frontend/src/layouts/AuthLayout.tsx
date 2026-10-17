@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { Outlet, Link } from "react-router-dom";
+import { RouteFallback } from "../components/RouteFallback";
 import { Logo } from "../components/Logo.tsx";
 
 const POINTS = [
@@ -49,7 +51,9 @@ export function AuthLayout() {
 
       <main className="flex items-start justify-center px-5 py-10 sm:px-8 lg:items-center lg:py-12 lg:overflow-y-auto lg:h-full">
         <div className="w-full max-w-115 animate-rise">
-          <Outlet />
+          <Suspense fallback={<RouteFallback />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
     </div>

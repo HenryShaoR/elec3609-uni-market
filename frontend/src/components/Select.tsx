@@ -123,7 +123,7 @@ export function Select({
           transition-[border-color,box-shadow] duration-200 ease-soft cursor-pointer
           ${
             open
-              ? "border-brand shadow-[0_0_0_3px_var(--color-brand-tint)]"
+              ? "border-brand shadow-focus"
               : "border-line hover:border-line-strong"
           }`}
       >
@@ -145,7 +145,7 @@ export function Select({
           aria-activedescendant={`${id}-option-${active}`}
           className="absolute z-20 mt-1.5 max-h-60 w-full origin-top animate-pop overflow-auto
             rounded-xl border border-line bg-surface p-1
-            shadow-[0_18px_44px_-24px_rgb(0_0_0/0.45)] [animation-duration:0.18s]"
+            shadow-float [animation-duration:0.18s]"
         >
           {options.map((option, position) => {
             const isSelected = option.value === selected;
@@ -165,7 +165,7 @@ export function Select({
                 >
                   <span className="truncate">{option.label}</span>
                   {isSelected && (
-                    <Check className="size-4 shrink-0 text-brand" />
+                    <Check className="size-4 shrink-0 text-brand-dark" />
                   )}
                 </button>
               </li>

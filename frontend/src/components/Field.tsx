@@ -46,8 +46,8 @@ export function Field({
           transition-[border-color,box-shadow,background-color] duration-200 ease-soft
           ${
             invalid
-              ? "border-flag shadow-[0_0_0_3px_var(--color-flag-tint)]"
-              : "border-line hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)]"
+              ? "border-flag shadow-focus-flag"
+              : "border-line hover:border-line-strong focus:border-brand focus:shadow-focus"
           }
           ${className}`}
       />

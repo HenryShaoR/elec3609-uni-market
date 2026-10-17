@@ -81,7 +81,7 @@ function MemberList({
         onChange={(event) => setTerm(event.target.value)}
         placeholder="Search by username or email"
         aria-label="Search members"
-        className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:shadow-[0_0_0_3px_var(--color-brand-tint)] focus:outline-none"
+        className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:shadow-focus focus:outline-none"
       />
 
       {rows === null ? (
@@ -105,12 +105,12 @@ function MemberList({
                     {member.display_name || member.username}
                   </Link>
                   {member.is_staff && (
-                    <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[10px] font-semibold text-brand-dark uppercase">
+                    <span className="rounded-md bg-brand-tint px-1.5 py-0.5 text-[11px] font-semibold text-brand-dark uppercase">
                       Admin
                     </span>
                   )}
                   {!member.is_active && (
-                    <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[10px] font-semibold text-flag uppercase">
+                    <span className="rounded-md bg-flag-tint px-1.5 py-0.5 text-[11px] font-semibold text-flag uppercase">
                       Suspended
                     </span>
                   )}

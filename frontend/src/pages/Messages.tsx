@@ -415,12 +415,12 @@ export function Messages() {
                       {otherUser.display_name || otherUser.username}
                     </span>
                     <span
-                      className={`truncate text-xs w-fit min-w-fit ${isBuyer ? "text-brand bg-brand-tint" : "text-blue-400 bg-blue-400/10"} rounded-lg px-2 py-0.5`}
+                      className={`truncate text-xs w-fit min-w-fit ${isBuyer ? "bg-brand-tint text-brand-dark" : "bg-paper text-ink-soft"} rounded-lg px-2 py-0.5`}
                     >
                       {isBuyer ? "seller" : "buyer"}
                     </span>
                     {conv.unread_count > 0 && (
-                      <div className="flex h-5 w-5 min-w-5 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
+                      <div className="flex h-5 w-5 min-w-5 items-center justify-center rounded-full bg-brand-deep text-[11px] font-bold text-white">
                         {conv.unread_count}
                       </div>
                     )}
@@ -503,7 +503,7 @@ export function Messages() {
                       {getOtherUser(activeConv).display_name}
                     </span>
                     <span
-                      className={`truncate text-xs w-fit min-w-fit ${getOtherUser(activeConv).id == activeConv.seller.id ? "text-brand bg-brand-tint" : "text-blue-400 bg-blue-400/10"} rounded-lg px-2 py-0.5`}
+                      className={`truncate text-xs w-fit min-w-fit ${getOtherUser(activeConv).id == activeConv.seller.id ? "bg-brand-tint text-brand-dark" : "bg-paper text-ink-soft"} rounded-lg px-2 py-0.5`}
                     >
                       {getOtherUser(activeConv).id == activeConv.seller.id
                         ? "seller"
@@ -572,7 +572,7 @@ export function Messages() {
                     {isNewMessageBoundary && (
                       <div className="flex items-center my-4 opacity-80">
                         <div className="flex-1 border-t border-brand/30"></div>
-                        <span className="px-3 text-[10px] font-bold text-brand uppercase tracking-wider">
+                        <span className="px-3 text-[11px] font-bold text-brand-dark uppercase tracking-wider">
                           New Messages
                         </span>
                         <div className="flex-1 border-t border-brand/30"></div>
@@ -582,14 +582,15 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${isMe
-                          ? msg.type === "image"
-                            ? "rounded-br-sm"
-                            : "bg-brand text-white rounded-br-sm"
-                          : msg.type === "image"
-                            ? "rounded-bl-sm border border-line"
-                            : "bg-paper text-ink border border-line rounded-bl-sm"
-                          }`}
+                        className={`max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                          isMe
+                            ? msg.type === "image"
+                              ? "rounded-br-sm"
+                              : "bg-brand-deep text-white rounded-br-sm"
+                            : msg.type === "image"
+                              ? "rounded-bl-sm border border-line"
+                              : "bg-paper text-ink border border-line rounded-bl-sm"
+                        }`}
                       >
                         {msg.type === "image" ? (
                           <ImageContainer
@@ -602,11 +603,11 @@ export function Messages() {
                         )}
                       </div>
                       <div className="flex items-center gap-2 mt-1">
-                        <span className="text-[10px] text-ink-faint">
+                        <span className="text-xs text-ink-faint">
                           {formatTime(msg.created_at)}
                         </span>
                         {isOtherLastRead && (
-                          <span className="text-[10px] text-brand font-medium">
+                          <span className="text-xs text-brand-dark font-medium">
                             Read
                           </span>
                         )}
@@ -621,10 +622,11 @@ export function Messages() {
                   className="flex flex-col items-end opacity-60"
                 >
                   <div
-                    className={`max-w-[70%] wrap-break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${msg.type === "image"
-                      ? "rounded-br-sm"
-                      : "bg-brand text-white rounded-br-sm"
-                      }`}
+                    className={`max-w-[70%] wrap-break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                      msg.type === "image"
+                        ? "rounded-br-sm"
+                        : "bg-brand-deep text-white rounded-br-sm"
+                    }`}
                   >
                     {msg.type === "image" ? (
                       <ImageContainer
@@ -637,9 +639,7 @@ export function Messages() {
                     )}
                   </div>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-[10px] text-ink-faint">
-                      Sending...
-                    </span>
+                    <span className="text-xs text-ink-faint">Sending...</span>
                   </div>
                 </div>
               ))}
