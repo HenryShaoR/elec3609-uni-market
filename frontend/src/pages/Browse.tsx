@@ -236,6 +236,26 @@ export function Browse() {
           </div>
         )}
 
+        {params.get("tag") && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm">
+            <span className="text-ink-soft">
+              Tagged with{" "}
+              <b className="font-medium text-ink">#{params.get("tag")}</b>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const merged = new URLSearchParams(params);
+                merged.delete("tag");
+                setParams(merged, { replace: true });
+              }}
+              className="ml-auto cursor-pointer text-xs font-medium text-ink-soft underline decoration-line-strong underline-offset-4 transition-colors duration-200 hover:text-ink"
+            >
+              Clear tag filter
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm tabular-nums text-ink-soft" aria-live="polite">
             {loading

@@ -204,18 +204,6 @@ export function ProductDetail() {
             <p className="mt-2 text-sm leading-relaxed whitespace-pre-line text-ink-soft">
               {product.description}
             </p>
-            {product.tags.length > 0 && (
-              <ul className="mt-4 flex flex-wrap gap-1.5">
-                {product.tags.map((tag) => (
-                  <li
-                    key={tag.id}
-                    className="rounded-md border border-line px-2 py-0.5 text-xs text-ink-soft"
-                  >
-                    {tag.name}
-                  </li>
-                ))}
-              </ul>
-            )}
           </section>
         </div>
 
@@ -341,6 +329,21 @@ export function ProductDetail() {
                 </span>
               )}
             </Row>
+            {product.tags.length > 0 && (
+              <Row label="Tags">
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  {product.tags.map((tag) => (
+                    <Link
+                      key={tag.id}
+                      to={`/products?tag=${tag.slug}`}
+                      className="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 text-xs text-ink-soft hover:border-brand hover:text-brand transition-colors duration-150"
+                    >
+                      #{tag.name}
+                    </Link>
+                  ))}
+                </div>
+              </Row>
+            )}
           </dl>
 
           <section className="rounded-2xl border border-line bg-surface p-4">

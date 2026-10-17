@@ -1,11 +1,13 @@
+import uuid
+import boto3
 from django.conf import settings
+from django.utils.text import slugify
 from rest_framework import serializers
 
 from accounts.models import Rating
 from orders.models import Order
 
 from .models import Category, Product, ProductImage, SavedProduct, Tag
-import boto3
 
 def get_s3_url(key):
     s3 = boto3.client(
@@ -97,6 +99,11 @@ class ProductSerializer(serializers.ModelSerializer):
         queryset=Tag.objects.all(), source='tags', many=True,
         write_only=True, required=False,
     )
+    tag_names = serializers.ListField(
+        child=serializers.CharField(max_length=40),
+        write_only=True,
+        required=False,
+    )
     images = ProductImageSerializer(many=True, required=False)
     is_mine = serializers.SerializerMethodField()
     is_saved = serializers.SerializerMethodField()
@@ -106,12 +113,26 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             'id', 'title', 'description', 'price', 'condition', 'status',
-            'category', 'category_id', 'tags', 'tag_ids', 'images',
+            'category', 'category_id', 'tags', 'tag_ids', 'tag_names', 'images',
             'allows_pickup', 'allows_delivery', 'delivery_fee',
             'seller', 'is_mine', 'is_saved', 'my_order',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['seller', 'created_at', 'updated_at']
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and 'tags' in data and 'tag_names' not in data:
+            data = data.copy()
+            raw_tags = data['tags']
+            if isinstance(raw_tags, list):
+                names = []
+                for item in raw_tags:
+                    if isinstance(item, str):
+                        names.append(item)
+                    elif isinstance(item, dict) and 'name' in item:
+                        names.append(str(item['name']))
+                data['tag_names'] = names
+        return super().to_internal_value(data)
 
     def get_is_mine(self, product):
         request = self.context.get('request')
@@ -150,6 +171,56 @@ class ProductSerializer(serializers.ModelSerializer):
         if value < 0:
             raise serializers.ValidationError('Price cannot be negative.')
         return value
+
+    def validate_tag_names(self, value):
+        if len(value) > 10:
+            raise serializers.ValidationError('You cannot add more than 10 tags.')
+        cleaned = []
+        seen = set()
+        for name in value:
+            trimmed = name.strip()
+            if not trimmed:
+                continue
+            if len(trimmed) > 40:
+                raise serializers.ValidationError('Tag name cannot exceed 40 characters.')
+            key = trimmed.lower()
+            if key not in seen:
+                seen.add(key)
+                cleaned.append(trimmed)
+        return cleaned
+
+    def _resolve_tags(self, tag_names):
+        resolved = []
+        for name in tag_names:
+            name = name.strip()
+            if not name:
+                continue
+            # Case-insensitive match on name
+            tag = Tag.objects.filter(name__iexact=name).first()
+            if tag:
+                resolved.append(tag)
+                continue
+
+            # Check match on slug
+            slug = slugify(name, allow_unicode=True) or slugify(name)
+            if slug:
+                tag = Tag.objects.filter(slug=slug).first()
+                if tag:
+                    resolved.append(tag)
+                    continue
+            else:
+                slug = f"tag-{uuid.uuid4().hex[:8]}"
+
+            # Ensure unique slug
+            original_slug = slug
+            counter = 1
+            while Tag.objects.filter(slug=slug).exists():
+                slug = f"{original_slug[:35]}-{counter}"
+                counter += 1
+
+            tag, _ = Tag.objects.get_or_create(name=name, defaults={'slug': slug})
+            resolved.append(tag)
+        return resolved
 
     def validate(self, attrs):
         errors = {}
@@ -193,22 +264,29 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         images_data = validated_data.pop('images', [])
-        tags = validated_data.pop('tags', [])
+        tag_names = validated_data.pop('tag_names', None)
+        tags = validated_data.pop('tags', None)
         product = Product.objects.create(
             seller=self.context['request'].user, **validated_data
         )
-        product.tags.set(tags)
+        if tag_names is not None:
+            product.tags.set(self._resolve_tags(tag_names))
+        elif tags is not None:
+            product.tags.set(tags)
         for img_data in images_data:
             ProductImage.objects.create(product=product, **img_data)
         return product
 
     def update(self, instance, validated_data):
         images_data = validated_data.pop('images', None)
+        tag_names = validated_data.pop('tag_names', None)
         tags = validated_data.pop('tags', None)
         for field, value in validated_data.items():
             setattr(instance, field, value)
         instance.save()
-        if tags is not None:
+        if tag_names is not None:
+            instance.tags.set(self._resolve_tags(tag_names))
+        elif tags is not None:
             instance.tags.set(tags)
         if images_data is not None:
             instance.images.all().delete()
