@@ -197,19 +197,19 @@ export function Messages() {
             prev.map((c) =>
               c.id === data.conversation_id
                 ? {
-                  ...c,
-                  last_message: data.message.text,
-                  updated_at: data.message.created_at,
-                  unread_count: (() => {
-                    if (
-                      c.id === activeConvId ||
-                      data.message.sender === user?.id
-                    ) {
-                      return c.unread_count;
-                    }
-                    return c.unread_count + 1;
-                  })(),
-                }
+                    ...c,
+                    last_message: data.message.text,
+                    updated_at: data.message.created_at,
+                    unread_count: (() => {
+                      if (
+                        c.id === activeConvId ||
+                        data.message.sender === user?.id
+                      ) {
+                        return c.unread_count;
+                      }
+                      return c.unread_count + 1;
+                    })(),
+                  }
                 : c,
             ),
           );
@@ -394,8 +394,9 @@ export function Messages() {
               <Link
                 key={conv.id}
                 to={`/messages?c=${conv.id}`}
-                className={`flex gap-3 m-4 p-4 rounded-lg items-center transition-colors duration-200 hover:bg-surface ${activeConvId === conv.id ? "bg-surface" : ""
-                  }`}
+                className={`flex gap-3 m-4 p-4 rounded-lg items-center transition-colors duration-200 hover:bg-surface ${
+                  activeConvId === conv.id ? "bg-surface" : ""
+                }`}
               >
                 {conv.product.cover_url ? (
                   <ImageContainer

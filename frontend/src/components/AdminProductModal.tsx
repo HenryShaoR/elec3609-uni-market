@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 import { Package, X } from "lucide-react";
-import { ReportedProductView } from "./ReportedProductView";
-import type { ReportedProduct, AdminListing } from "../lib/api";
+import {
+  ReportedProductView,
+  type ReportedProductViewProps,
+} from "./ReportedProductView";
 
 export interface AdminProductModalProps {
-  product: ReportedProduct | AdminListing;
+  product: ReportedProductViewProps["product"];
   onClose: () => void;
 }
 
@@ -43,9 +45,7 @@ export function AdminProductModal({
         </div>
 
         <div className="flex-1 overflow-y-auto pr-1">
-          <ReportedProductView
-            product={product as any}
-          />
+          <ReportedProductView product={product} />
         </div>
       </div>
     </div>

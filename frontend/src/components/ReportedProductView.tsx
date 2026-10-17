@@ -9,7 +9,7 @@ export interface ReportedProductViewProps {
     title: string;
     price: string | number;
     description?: string;
-    condition?: any;
+    condition?: string | null;
     category?: Category | { name: string; slug?: string } | string | null;
     images?: ProductImage[];
     cover?: string | null;
@@ -26,13 +26,13 @@ export function ReportedProductView({
       ? product.images
       : product.cover
         ? [
-          {
-            id: 0,
-            image: product.cover,
-            url: product.cover,
-            position: 0,
-          },
-        ]
+            {
+              id: 0,
+              image: product.cover,
+              url: product.cover,
+              position: 0,
+            },
+          ]
         : [];
 
   const categoryObj =
@@ -67,10 +67,7 @@ export function ReportedProductView({
         {/* Category & Condition */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {categoryObj && categoryObj.slug ? (
-            <CategoryChip
-              slug={categoryObj.slug}
-              name={categoryObj.name}
-            />
+            <CategoryChip slug={categoryObj.slug} name={categoryObj.name} />
           ) : product.category ? (
             <span className="rounded-md border border-line px-2 py-0.5 text-xs text-ink-soft">
               {typeof product.category === "string"
