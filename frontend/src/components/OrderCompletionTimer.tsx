@@ -2,34 +2,67 @@ import type { Order } from "../lib/api";
 import { formatCountdown, useCountdown } from "../lib/orders";
 import { formatDateTime } from "../lib/product";
 
-export function OrderCompletionTimer({ order }: { order: Order }) {
+export function OrderCompletionTimer({
+  order,
+  compact = false,
+}: {
+  order: Order;
+  compact?: boolean;
+}) {
   const remaining = useCountdown(
     order.completion_due_at,
     order.status === "paid",
   );
   if (!["paid", "under_review"].includes(order.status)) return null;
-  if (order.status === "under_review") {
-    return (
-      <p className="text-xs text-warn">
-        Completion paused while tickets are unresolved.
-        {order.completion_seconds_remaining !== null &&
-          ` ${formatCountdown(order.completion_seconds_remaining)} remaining.`}
-      </p>
-    );
-  }
-  if (!order.completion_due_at) {
-    return (
-      <p className="text-xs text-ink-soft">
-        Automatic completion unavailable for this historical order. The buyer
-        can confirm receipt.
-      </p>
-    );
-  }
+  const paused = order.status === "under_review";
+  const seconds = paused
+    ? order.completion_seconds_remaining
+    : order.completion_due_at
+      ? remaining
+      : null;
+  const label = paused
+    ? "Completion paused"
+    : seconds === null
+      ? "Confirm receipt to complete"
+      : seconds > 0
+        ? "until automatic completion"
+        : "Completing order…";
+
   return (
-    <p className="text-xs text-ink-soft">
-      {remaining > 0
-        ? `Automatic completion in ${formatCountdown(remaining)} · ${formatDateTime(order.completion_due_at)}`
-        : "Automatic completion is due; awaiting server processing."}
-    </p>
+    <div
+      className={
+        compact
+          ? "flex flex-col items-center gap-1"
+          : "flex flex-wrap items-baseline gap-2 rounded-xl border border-warn/30 bg-warn-tint px-4 py-3"
+      }
+      title={
+        paused
+          ? "Completion paused while tickets are unresolved."
+          : order.completion_due_at
+            ? `Automatic completion: ${formatDateTime(order.completion_due_at)}`
+            : undefined
+      }
+    >
+      {seconds !== null && (
+        <span
+          className={
+            compact
+              ? "text-center font-mono text-xs tabular-nums text-warn-dark"
+              : "font-mono text-2xl font-semibold tabular-nums text-warn-dark"
+          }
+        >
+          {formatCountdown(seconds)}
+        </span>
+      )}
+      <span
+        className={
+          compact
+            ? "max-w-32 text-center text-xs text-ink-soft"
+            : "text-sm text-ink-soft"
+        }
+      >
+        {label}
+      </span>
+    </div>
   );
 }

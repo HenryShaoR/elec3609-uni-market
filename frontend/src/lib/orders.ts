@@ -33,11 +33,14 @@ export const ORDER_BADGE =
   "inline-block min-w-[7.75rem] rounded-md border px-2 py-0.5 text-center text-xs font-semibold";
 
 export function formatCountdown(seconds: number) {
-  const safe = Math.max(0, seconds);
+  const safe = Math.max(0, Math.floor(seconds));
   const pad = (value: number) => String(value).padStart(2, "0");
-  return [Math.floor(safe / 3600), Math.floor((safe % 3600) / 60), safe % 60]
-    .map(pad)
-    .join(":");
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const remainingSeconds = safe % 60;
+  const dayPart = days > 0 ? `${pad(days)}d ` : "";
+  return `${dayPart}${pad(hours)}:${pad(minutes)}:${pad(remainingSeconds)}`;
 }
 
 export function useCountdown(deadline: string | null, running: boolean) {

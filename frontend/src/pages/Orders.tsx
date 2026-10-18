@@ -230,7 +230,6 @@ function OrderRow({ order }: { order: Order }) {
           <span className="truncate text-sm font-medium text-ink">
             {order.product.title}
           </span>
-          <OrderCompletionTimer order={order} />
           <span className="font-mono text-xs tracking-wide text-ink-faint">
             {order.number}
           </span>
@@ -250,6 +249,7 @@ function OrderRow({ order }: { order: Order }) {
               {formatCountdown(remaining)}
             </span>
           )}
+          <OrderCompletionTimer order={order} compact />
         </div>
       </Link>
     </li>
