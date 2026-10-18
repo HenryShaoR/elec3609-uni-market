@@ -106,6 +106,16 @@ export function Reports() {
                 )}
               </p>
 
+              {report.order_number && (
+                <p className="text-xs text-ink-soft">
+                  Order {report.order_number} ·{" "}
+                  {report.order_status === "under_review"
+                    ? "Completion paused"
+                    : report.order_status}
+                  {report.order_completion_due_at &&
+                    ` · Completion due ${new Date(report.order_completion_due_at).toLocaleString()}`}
+                </p>
+              )}
               {report.resolution_note && (
                 <p className="rounded-xl border border-line bg-paper px-3 py-2 text-xs leading-relaxed text-ink-soft">
                   <span className="font-medium text-ink">Outcome: </span>

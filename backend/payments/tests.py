@@ -173,7 +173,8 @@ class StripeWebhookTests(TestCase):
                 return {
                     'metadata': {'order_number': order_number} if order_number is not None else {},
                     'payment_intent': self.payment_intent,
-                    'shipping_details': None
+                    'shipping_details': None,
+                    'payment_status': 'paid'
                 }
                 
         class MockData:
@@ -236,6 +237,37 @@ class StripeWebhookTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.COMPLETED)
         mock_refund.assert_not_called()
+
+    @patch('stripe.Refund.create')
+    @patch('stripe.Webhook.construct_event')
+    def test_paid_under_review_webhook_retry_preserves_pause(self, mock_construct, mock_refund):
+        from moderation.models import Report
+        Report.objects.create(reporter=self.buyer, product=self.product, order=self.order, reason='scam')
+        mock_construct.return_value = self.make_event('checkout.session.completed')
+        self.assertEqual(self.client.post(self.url, {}, format='json').status_code, 200)
+        self.order.refresh_from_db()
+        paid_at = self.order.paid_at
+        self.assertEqual(self.order.status, Order.Status.UNDER_REVIEW)
+        self.assertIsNone(self.order.completion_due_at)
+        self.assertEqual(self.client.post(self.url, {}, format='json').status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.paid_at, paid_at)
+        self.assertEqual(self.order.status, Order.Status.UNDER_REVIEW)
+        self.assertEqual(Notification.objects.filter(kind=Notification.Kind.ORDER_PAID).count(), 1)
+        mock_refund.assert_not_called()
+
+    @patch('stripe.Webhook.construct_event')
+    def test_unpaid_checkout_event_does_not_start_timer(self, mock_construct):
+        event = self.make_event('checkout.session.completed')
+        original = event.data.object.to_dict()
+        original['payment_status'] = 'unpaid'
+        event.data.object.to_dict = lambda: original
+        mock_construct.return_value = event
+        self.assertEqual(self.client.post(self.url, {}, format='json').status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING)
+        self.assertIsNone(self.order.paid_at)
+        self.assertIsNone(self.order.completion_due_at)
 
     @patch('stripe.Webhook.construct_event')
     def test_webhook_invalid_payload(self, mock_construct):

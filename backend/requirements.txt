@@ -5,6 +5,7 @@ djangorestframework
 django-cors-headers
 Pillow
 redis
+celery[redis]>=5.6,<6
 boto3
 stripe==15.6.1
 channels

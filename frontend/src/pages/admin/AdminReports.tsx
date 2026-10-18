@@ -515,6 +515,15 @@ function ReportItem({
               Order #{report.reporter_order}
             </span>
           ) : null}
+          {report.order_number && (
+            <span className="text-[11px] text-warn">
+              {report.order_status === "under_review"
+                ? "Completion paused"
+                : report.order_status}
+              {report.order_completion_due_at &&
+                ` · Completion due ${new Date(report.order_completion_due_at).toLocaleString()}`}
+            </span>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-2">

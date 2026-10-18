@@ -1,4 +1,5 @@
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
+from asgiref.sync import sync_to_async
 from channels.testing import WebsocketCommunicator
 from decimal import Decimal
 
@@ -16,6 +17,7 @@ def make_user(username):
 def category(name):
     return Category.objects.get_or_create(name=name)[0]
 
+@override_settings(CHANNEL_LAYERS={'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}})
 class NotificationConsumerTests(TransactionTestCase):
     def setUp(self):
         self.seller = make_user('ws_seller')
@@ -51,6 +53,24 @@ class NotificationConsumerTests(TransactionTestCase):
         connected, _ = await communicator.connect()
         self.assertTrue(connected)
         await communicator.disconnect()
+
+    async def test_order_updates_reach_only_buyer_and_seller(self):
+        from core.websockets import send_order_update
+        clients = []
+        for user in (self.buyer, self.seller, self.other_user):
+            client = WebsocketCommunicator(NotificationConsumer.as_asgi(), '/ws/notifications/')
+            client.scope['user'] = user
+            connected, _ = await client.connect()
+            self.assertTrue(connected)
+            clients.append(client)
+        await sync_to_async(send_order_update)('UM-LIVEORDER', self.buyer.pk, self.seller.pk)
+        for client in clients[:2]:
+            self.assertEqual(await client.receive_json_from(), {
+                'type': 'order_updated', 'order_number': 'UM-LIVEORDER',
+            })
+        self.assertTrue(await clients[2].receive_nothing())
+        for client in clients:
+            await client.disconnect()
 
     async def test_receive_and_broadcast_message(self):
         # Buyer connects

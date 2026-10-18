@@ -1,3 +1,4 @@
+import { OrderCompletionTimer } from "../components/OrderCompletionTimer";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -19,6 +20,7 @@ import {
   ORDER_STATUS_STYLES,
   formatCountdown,
   useCountdown,
+  useOrderUpdates,
 } from "../lib/orders";
 import { formatDateTime, formatMoney } from "../lib/product";
 import { Modal } from "../components/Modal";
@@ -30,6 +32,8 @@ import * as React from "react";
 import { ImageContainer } from "../components/ImageContainer.tsx";
 
 const CLOSED_NOTES: Record<string, string> = {
+  under_review:
+    "Payment is secured. Completion and fund release are paused until all associated tickets are resolved.",
   paid: "Payment is secured. Arrange the handover directly.",
   completed: "Order is completed and funds have been released.",
   refunded: "This order has been refunded.",
@@ -40,6 +44,7 @@ const CLOSED_NOTES: Record<string, string> = {
 
 export function OrderDetail() {
   const { number } = useParams();
+  const orderUpdates = useOrderUpdates(number);
   const navigate = useNavigate();
   const location = useLocation();
   const { setOrders } = useBadges();
@@ -86,7 +91,7 @@ export function OrderDetail() {
         }
       });
     return () => controller.abort();
-  }, [number]);
+  }, [number, orderUpdates]);
 
   const pending = order?.status === "pending";
   const remaining = useCountdown(order?.expires_at ?? null, pending);
@@ -271,6 +276,7 @@ export function OrderDetail() {
             </p>
           )}
 
+          <OrderCompletionTimer order={order} />
           <dl className="flex flex-col gap-2 text-sm">
             <Row label="Placed">{formatDateTime(order.created_at)}</Row>
             <Row label="Item price">{formatMoney(order.price, true)}</Row>
@@ -442,6 +448,12 @@ export function OrderDetail() {
             orderId={order.id}
             orderNumber={order.number}
             onClose={() => setReporting(false)}
+            onSuccess={() => {
+              api
+                .order(order.number)
+                .then(setOrder)
+                .catch(() => undefined);
+            }}
           />
         )}
       </main>

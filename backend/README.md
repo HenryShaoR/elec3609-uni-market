@@ -28,7 +28,7 @@ Copy the listener's `whsec_...` value to `STRIPE_WEBHOOK_SECRET` in
 From the repository root, recreate the backend to reload Docker's environment:
 
 ```bash
-docker compose -f backend/docker-compose.yml up -d --no-deps --force-recreate backend
+docker compose --profile dev up -d --no-deps --force-recreate backend
 ```
 
 Keep the listener running. Pay through the app's actual hosted Checkout using
@@ -58,13 +58,13 @@ Reference: https://docs.stripe.com/checkout/fulfillment
   stored on the Order or mixed in its lookup.
 - `Order.mark_paid()` atomically persists `paid`, marks the product sold, and
   creates the seller notification. The webhook locks the order so concurrent
-  webhook retries cannot both process a pending order. Paid and completed orders
+  webhook retries cannot both process a pending order. Paid, under-review and completed orders
   are skipped on retries. Database failures roll back and return an error for
   Stripe to retry; the optional WebSocket badge update runs after commit and
   cannot undo payment if Redis fails.
 - `OrderViewSet` returns the current database state through `OrderSerializer`.
   `OrderDetail` fetches it on mount and displays that response's status. The
-  success/cancel URLs only navigate; `completed` is a later buyer-confirmed
+  success/cancel URLs only navigate; `completed` is a later buyer-confirmed or automatic
   handover state, separate from payment.
 
 The investigated pending order was caused by different Stripe sandbox accounts
@@ -73,3 +73,58 @@ order metadata but never reached the backend. After matching the listener key
 and signing secret, a real hosted Checkout payment delivered HTTP 200, persisted
 `paid` and `sold` with one paid notification, and the redirected page displayed
 Paid on its initial fetch. No frontend timing workaround was needed.
+
+## Automatic order completion
+
+Payment starts a 168-hour deadline stored in PostgreSQL. Celery Beat publishes a
+completion task to Redis every 10 seconds. The worker scans eligible orders and
+rechecks their deadlines and open tickets under row locks before releasing funds.
+Repeated or concurrent task delivery cannot settle the same order twice. Missed
+runs are caught up after a restart; no seven-day task is held in worker memory.
+
+An order-linked open/reviewing ticket pauses the deadline immediately in the
+payment/ticket transaction. Buyer and seller receive an `order_updated` event over
+the existing authenticated WebSocket, backed by Redis Channels. Order detail and
+order lists fetch the committed state without a page refresh. Reconnecting also
+refreshes state, and submitting an order report refreshes its detail immediately.
+An unrelated listing report does not pause an order.
+
+When an administrator closes the last open ticket linked to a paid order, the
+order completes immediately, including seller settlement. Other unresolved
+linked tickets continue to block settlement. Batch ticket resolution and direct
+administrator listing moderation use the same rule. Full refunds remain refunded;
+partial refunds retain their existing settlement and cannot trigger another
+payout. Community/model-only resolutions resume the remaining deadline.
+
+Legacy orders without a reliable recorded deadline are not automatically settled
+by time. Buyer confirmation and final administrator ticket resolution can still
+complete them. Historical timer values are never invented by the backfill.
+
+### Running the scheduler
+
+`make dev` and `make prod` run the Celery worker and its embedded Beat scheduler
+in the dedicated `celery` container. Django starts directly in the backend
+container. The one-shot `migrate` service applies migrations before either service
+starts, so they cannot race to migrate a fresh database. All three services share
+the backend image and database configuration. Docker restarts the backend and
+Celery independently. Run one `celery` instance with Beat enabled; scaling workers
+requires keeping a single Beat scheduler.
+
+The Compose services use local Redis database 2 for the Celery broker and database
+3 for Channels. For a backend started outside Docker, set `CELERY_BROKER_URL` and
+`CHANNEL_REDIS_URL` in `backend/.env` to reachable Redis URLs, then run the worker
+alongside the web server:
+
+```sh
+celery -A core worker --beat --loglevel=info --concurrency=2 --schedule=/tmp/unimarket-celerybeat
+```
+
+To check the worker or run one completion scan manually from the repository root:
+
+```sh
+docker compose --profile dev exec celery celery -A core inspect ping
+docker compose --profile dev exec backend python manage.py complete_orders
+```
+
+Celery periodic scheduling reference:
+https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html

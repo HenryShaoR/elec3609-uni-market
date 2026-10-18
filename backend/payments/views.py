@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from core.permissions import IsNotStaff
 from orders.models import Order, ReservationError
+from catalog.models import Product
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
 logger = logging.getLogger(__name__)
@@ -134,6 +135,8 @@ class StripeWebhookView(APIView):
         if event.type == 'checkout.session.completed':
             session = event.data.object
             session_dict = session.to_dict()
+            if session_dict.get('payment_status') != 'paid':
+                return HttpResponse(status=200)
             order_number = session_dict.get('metadata', {}).get('order_number')
             payment_intent_id = session_dict.get('payment_intent')
             if not order_number:
@@ -142,7 +145,9 @@ class StripeWebhookView(APIView):
             
             if order_number:
                 try:
-                    order = Order.objects.select_for_update().get(number=order_number)
+                    order = Order.objects.get(number=order_number)
+                    Product.all_objects.select_for_update().get(pk=order.product_id)
+                    order = Order.objects.select_for_update().get(pk=order.pk)
                     if order.status == 'pending':
                         try:
                             # Save shipping address if present
@@ -159,7 +164,7 @@ class StripeWebhookView(APIView):
                             # Refund the payment intent associated with the session
                             if payment_intent_id:
                                 stripe.Refund.create(payment_intent=payment_intent_id)
-                    elif order.status not in (Order.Status.PAID, Order.Status.COMPLETED):
+                    elif order.status not in (Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED):
                         if payment_intent_id:
                             stripe.Refund.create(payment_intent=payment_intent_id)
                 except Order.DoesNotExist:

@@ -114,6 +114,12 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             'type': 'badge_update'
         }))
 
+    async def order_updated(self, event):
+        await self.send(text_data=json.dumps({
+            'type': 'order_updated',
+            'order_number': event['order_number'],
+        }))
+
     @database_sync_to_async
     def verify_participant(self, conversation_id, user):
         try:

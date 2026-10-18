@@ -1,3 +1,4 @@
+import { OrderCompletionTimer } from "../components/OrderCompletionTimer";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -18,6 +19,7 @@ import {
   ORDER_STATUS_STYLES,
   formatCountdown,
   useCountdown,
+  useOrderUpdates,
 } from "../lib/orders";
 import { formatMoney } from "../lib/product";
 import { ImageContainer } from "../components/ImageContainer.tsx";
@@ -50,6 +52,7 @@ const TABS: {
 ];
 
 export function Orders() {
+  const orderUpdates = useOrderUpdates();
   const navigate = useNavigate();
   const { setOrders } = useBadges();
 
@@ -99,7 +102,7 @@ export function Orders() {
           setProblem(error.message);
       });
     return () => controller.abort();
-  }, [tab]);
+  }, [tab, orderUpdates]);
 
   useEffect(() => {
     api
@@ -246,6 +249,7 @@ function OrderRow({ order }: { order: Order }) {
               {formatCountdown(remaining)}
             </span>
           )}
+          <OrderCompletionTimer order={order} compact />
         </div>
       </Link>
     </li>

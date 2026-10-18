@@ -31,19 +31,29 @@ services:
 
   # Backend
   backend:
-    build:
+    init: true
+    image: &backend-image ${COMPOSE_PROJECT_NAME:-unimarket}-backend
+    build: &backend-build
       context: ./backend
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     volumes:
       - ./backend:/app
     expose:
       - "8000"
     env_file:
       - ./backend/.env
+    environment: &backend-database
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/2
+      CHANNEL_REDIS_URL: redis://redis:6379/3
     restart: unless-stopped
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       redis:
@@ -70,19 +80,21 @@ services:
 
   # Backend
   backend-prod:
-    build:
-      context: ./backend
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+    init: true
+    image: *backend-image
+    build: *backend-build
+    command: ["daphne", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
     expose:
       - "8000"
     env_file:
       - ./backend/.env
     environment:
+      <<: *backend-database
       DEBUG: true
     restart: unless-stopped
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       redis:
@@ -92,6 +104,47 @@ services:
     profiles: [prod]
 
   # ========== Shared ==========
+  # Apply migrations once before the web server and Celery start.
+  migrate:
+    image: *backend-image
+    build: *backend-build
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    env_file:
+      - ./backend/.env
+    environment: *backend-database
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: [dev, prod]
+
+  # Background worker with one embedded Beat scheduler.
+  celery:
+    init: true
+    image: *backend-image
+    build: *backend-build
+    command:
+      - celery
+      - -A
+      - core
+      - worker
+      - --beat
+      - --loglevel=info
+      - --concurrency=${CELERY_WORKER_CONCURRENCY:-2}
+      - --schedule=/tmp/unimarket-celerybeat
+    env_file:
+      - ./backend/.env
+    environment: *backend-database
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    profiles: [dev, prod]
+
   # Database
   db:
     image: postgres:16
@@ -104,7 +157,12 @@ services:
     ports:
       - "${DB_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1
+          -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+          -v ON_ERROR_STOP=1 -Atqc 'SELECT 1' >/dev/null
       interval: 3s
       timeout: 3s
       retries: 20

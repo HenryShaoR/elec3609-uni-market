@@ -39,7 +39,7 @@ def bought_by_reporter():
     return Order.objects.filter(
         product=OuterRef('product'),
         buyer=OuterRef('reporter'),
-        status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+        status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED],
     ).values('number')[:1]
 
 
@@ -49,6 +49,15 @@ def conversation_by_reporter():
         product=OuterRef('product'),
         buyer=OuterRef('reporter'),
     ).values('id')[:1]
+
+
+def complete_reviewed_orders(reports):
+    """Called only after an administrator closes tickets in this transaction."""
+    order_ids = Report.objects.filter(pk__in=[report.pk for report in reports]).values('order_id')
+    for order in Order.objects.filter(pk__in=order_ids).order_by('product_id', 'pk'):
+        # Other unresolved tickets still block settlement. Refunds already made
+        # the order terminal and must never release the funds a second time.
+        order.complete(after_review=True)
 
 
 def batch_suffix(product, outcome, ticket):
@@ -116,7 +125,7 @@ class ReportViewSet(
     def get_queryset(self):
         return (
             Report.objects.filter(reporter=self.request.user)
-            .select_related('product', 'product__category', 'product__seller')
+            .select_related('order', 'product', 'product__category', 'product__seller')
             .prefetch_related('product__images')
         )
 
@@ -147,45 +156,51 @@ class ReportViewSet(
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            # Ticket can only be raised if order/listing is available or paid by the reporter
+            orders = Order.objects.filter(product=product, buyer=request.user)
+            order = None
             if data.get('order_id'):
                 order_filter = (
                     Q(id=data['order_id'])
                     if str(data['order_id']).isdigit()
                     else Q(number=data['order_id'])
                 )
-                matching_order = Order.objects.filter(
-                    order_filter, product=product, buyer=request.user
-                ).first()
-                if not matching_order:
+                order = orders.filter(order_filter).first()
+                if order is None:
                     return Response(
                         {'detail': 'Specified order was not found for this listing.'},
                         status=status.HTTP_404_NOT_FOUND,
                     )
-                if matching_order.status not in (Order.Status.PAID, Order.Status.COMPLETED):
+                if order.status not in (
+                    Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED,
+                ):
                     return Response(
                         {'detail': 'A ticket can only be raised for an order that has been paid.'},
                         status=status.HTTP_403_FORBIDDEN,
                     )
-            elif product.status != Product.Status.AVAILABLE:
-                has_paid_order = Order.objects.filter(
-                    product=product,
-                    buyer=request.user,
-                    status__in=[Order.Status.PAID, Order.Status.COMPLETED],
-                ).exists()
-                if not has_paid_order:
+            elif 'order_number' in data:
+                order = orders.filter(number=data['order_number']).first() if data['order_number'] else None
+                if data['order_number'] and order is None:
                     return Response(
-                        {
-                            'detail': (
-                                'A ticket can only be raised if the listing is '
-                                'available or the order has been paid by you.'
-                            )
-                        },
-                        status=status.HTTP_403_FORBIDDEN,
+                        {'detail': 'That is not your order for this listing.'},
+                        status=status.HTTP_400_BAD_REQUEST,
                     )
+            else:
+                order = orders.filter(status__in=[
+                    Order.Status.PENDING, Order.Status.PAID,
+                    Order.Status.UNDER_REVIEW, Order.Status.COMPLETED,
+                ]).first()
 
-            if Report.objects.filter(
-                reporter=request.user, product=product, status__in=Report.OPEN_STATUSES
+            if product.status != Product.Status.AVAILABLE and not orders.filter(
+                status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED],
+            ).exists():
+                return Response(
+                    {'detail': 'A ticket can only be raised if the listing is available or the order has been paid by you.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            if order is None and Report.objects.filter(
+                reporter=request.user, product=product, order__isnull=True,
+                status__in=Report.OPEN_STATUSES,
             ).exists():
                 return Response(
                     {'detail': 'You have already reported this listing.'},
@@ -193,6 +208,7 @@ class ReportViewSet(
                 )
 
             report = Report.objects.create(
+                order=order,
                 reporter=request.user,
                 product=product,
                 reason=data['reason'],
@@ -211,7 +227,7 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         reports = (
             Report.objects.select_related(
-                'reporter', 'product', 'product__category', 'product__seller'
+                'reporter', 'order', 'product', 'product__category', 'product__seller'
             )
             .prefetch_related(
                 'product__images',
@@ -254,10 +270,11 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             product_id = target['product_id']
             if product_id:
                 Product.all_objects.select_for_update().filter(pk=product_id).first()
+                list(Order.objects.select_for_update().filter(product_id=product_id).order_by('pk'))
 
             # Lock the target report row
             report = (
-                Report.objects.select_for_update()
+                Report.objects.select_for_update(of=('self',))
                 .select_related('reporter', 'product', 'product__seller')
                 .filter(pk=pk)
                 .first()
@@ -304,7 +321,7 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     .filter(
                         product=product,
                         buyer=report.reporter,
-                        status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                        status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED],
                     )
                     .first()
                 )
@@ -313,7 +330,7 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                         Order.objects.select_for_update()
                         .filter(
                             product=product,
-                            status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+                            status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED],
                         )
                         .first()
                     )
@@ -357,7 +374,7 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 )
                 send_badge_update(buyer.id)
 
-                if order.status == Order.Status.PAID:
+                if order.status in (Order.Status.PAID, Order.Status.UNDER_REVIEW):
                     seller_remainder = max_refund - refund_amount
                     if seller_remainder > Decimal('0'):
                         seller_user = User.objects.select_for_update().get(pk=order.seller_id)
@@ -430,6 +447,8 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                         resolution_note=batch_note,
                         resolved_at=timezone.now(),
                     )
+
+            complete_reviewed_orders([report, *others])
 
             if verdict == Report.Status.UPHELD:
                 notify(
@@ -520,10 +539,10 @@ class AdminOverviewView(APIView):
         orders = Order.objects.aggregate(
             total=Count('id'),
             pending=Count('id', filter=Q(status=Order.Status.PENDING)),
-            paid=Count('id', filter=Q(status=Order.Status.PAID)),
+            paid=Count('id', filter=Q(status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW])),
             cancelled=Count('id', filter=Q(status=Order.Status.CANCELLED)),
             expired=Count('id', filter=Q(status=Order.Status.EXPIRED)),
-            settled_value=Sum('price', filter=Q(status=Order.Status.PAID)),
+            settled_value=Sum('price', filter=Q(status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW])),
         )
         orders['settled_value'] = orders['settled_value'] or 0
 
@@ -704,6 +723,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
+            list(Order.objects.select_for_update().filter(product=product).order_by('pk'))
             outcome = product.take_down()
             if outcome == Product.TakeDown.UNCHANGED:
                 return Response(
@@ -724,6 +744,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     resolution_note=direct_note(outcome),
                     resolved_at=timezone.now(),
                 )
+                complete_reviewed_orders(open_reports)
                 for report in open_reports:
                     notify(
                         report.reporter_id,
@@ -789,7 +810,7 @@ class PeerReviewViewSet(viewsets.GenericViewSet):
         reports_with_orders = Order.objects.filter(
             product=OuterRef('product'),
             buyer=OuterRef('reporter'),
-            status__in=[Order.Status.PAID, Order.Status.COMPLETED],
+            status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED],
         )
 
         candidates = (
