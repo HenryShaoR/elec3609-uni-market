@@ -20,8 +20,9 @@ import {
   ORDER_STATUS_STYLES,
   formatCountdown,
   useCountdown,
+  useOrderUpdates,
 } from "../lib/orders";
-import { formatDate, formatDateTime, formatMoney } from "../lib/product";
+import { formatDateTime, formatMoney } from "../lib/product";
 import { Modal } from "../components/Modal";
 import { ReportModal } from "../components/ReportModal";
 import { ArrowRight, MessageCircleMore, Star } from "lucide-react";
@@ -29,7 +30,6 @@ import { CategoryChip } from "../components/CategoryChip.tsx";
 import { Avatar } from "../components/Avatar.tsx";
 import * as React from "react";
 import { ImageContainer } from "../components/ImageContainer.tsx";
-import { Stars } from "../components/Stars.tsx";
 
 const CLOSED_NOTES: Record<string, string> = {
   under_review:
@@ -44,6 +44,7 @@ const CLOSED_NOTES: Record<string, string> = {
 
 export function OrderDetail() {
   const { number } = useParams();
+  const orderUpdates = useOrderUpdates(number);
   const navigate = useNavigate();
   const location = useLocation();
   const { setOrders } = useBadges();
@@ -90,7 +91,7 @@ export function OrderDetail() {
         }
       });
     return () => controller.abort();
-  }, [number]);
+  }, [number, orderUpdates]);
 
   const pending = order?.status === "pending";
   const remaining = useCountdown(order?.expires_at ?? null, pending);
@@ -443,6 +444,9 @@ export function OrderDetail() {
             orderId={order.id}
             orderNumber={order.number}
             onClose={() => setReporting(false)}
+            onSuccess={() => {
+              api.order(order.number).then(setOrder).catch(() => undefined);
+            }}
           />
         )}
       </main>
@@ -525,7 +529,7 @@ function SellerRatingSection({
     }
   }
 
-  const viewOnly = existing && !isEditing;
+  const viewOnly = Boolean(existing) && !isEditing;
   const displayScore = hoverScore || score;
 
   return (

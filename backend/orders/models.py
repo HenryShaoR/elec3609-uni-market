@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from accounts.models import Notification
 from catalog.models import Product
-from core.websockets import send_badge_update
+from core.websockets import send_badge_update, send_order_update
 
 NUMBER_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 NUMBER_LENGTH = 8
@@ -133,6 +133,10 @@ class Order(models.Model):
             else:
                 raise IntegrityError('Could not allocate an order number.')
         super().save(*args, **kwargs)
+        number, buyer_id, seller_id = self.number, self.buyer_id, self.seller_id
+        transaction.on_commit(
+            lambda: send_order_update(number, buyer_id, seller_id), robust=True,
+        )
 
     @property
     def total(self):
@@ -339,24 +343,24 @@ class Order(models.Model):
             send_badge_update(self.buyer_id, self.seller_id)
         return self
 
-    def complete(self, user=None, *, automatic=False):
+    def complete(self, user=None, *, automatic=False, after_review=False):
         """Exactly-once settlement shared by buyer confirmation and the worker."""
         from moderation.models import Report
         from payments.models import Transaction
 
         with transaction.atomic():
             locked = self._lock()
-            if not automatic and (user is None or locked.buyer_id != user.id):
+            if not automatic and not after_review and (user is None or locked.buyer_id != user.id):
                 raise ReservationError('Only the buyer can complete the order.')
             if locked.status == self.Status.COMPLETED:
                 self.refresh_from_db()
-                return False if automatic else self
+                return False if automatic or after_review else self
             if locked.status not in (self.Status.PAID, self.Status.UNDER_REVIEW):
-                if automatic:
+                if automatic or after_review:
                     return False
                 raise ReservationError('This order is not paid yet.')
             if Report.objects.filter(order_id=locked.pk, status__in=Report.OPEN_STATUSES).exists():
-                if automatic:
+                if automatic or after_review:
                     return False
                 raise ReservationError('This order is under review while tickets remain unresolved.')
             now = timezone.now()
@@ -369,7 +373,13 @@ class Order(models.Model):
             seller = get_user_model().objects.select_for_update().get(pk=locked.seller_id)
             locked.status = self.Status.COMPLETED
             locked.closed_at = now
-            locked.save(update_fields=['status', 'closed_at'])
+            locked.completion_due_at = None
+            locked.completion_paused_at = None
+            locked.completion_remaining = None
+            locked.save(update_fields=[
+                'status', 'closed_at', 'completion_due_at',
+                'completion_paused_at', 'completion_remaining',
+            ])
             seller.balance += locked.total
             seller.save(update_fields=['balance'])
             Transaction.objects.create(
@@ -384,4 +394,4 @@ class Order(models.Model):
                 product_id=locked.product_id,
             )
             self.refresh_from_db()
-        return True if automatic else self
+        return True if automatic or after_review else self

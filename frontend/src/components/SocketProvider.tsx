@@ -40,31 +40,50 @@ export function SocketProvider({
   useEffect(() => {
     if (!active) return;
 
-    const socket = new WebSocket(`${WS_URL}/ws/notifications/`);
-    ws.current = socket;
+    let disposed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout>;
+    let retryDelay = 1000;
 
-    socket.onopen = () => setReadyState(socket.readyState);
-    socket.onclose = () => setReadyState(socket.readyState);
+    function connect() {
+      if (disposed) return;
+      const socket = new WebSocket(`${WS_URL}/ws/notifications/`);
+      ws.current = socket;
 
-    socket.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      const isMessagesPage = window.location.pathname.startsWith("/messages");
-      const match = window.location.search.match(/[?&]c=(\d+)/);
-      const urlConvId = match ? parseInt(match[1], 10) : null;
+      socket.onopen = () => {
+        retryDelay = 1000;
+        setReadyState(socket.readyState);
+      };
+      socket.onclose = () => {
+        if (disposed) return;
+        setReadyState(socket.readyState);
+        reconnectTimer = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30000);
+      };
 
-      if (
-        (data.type === "chat_message" &&
-          (!isMessagesPage || urlConvId !== data.conversation_id)) ||
-        data.type === "chat_read_receipt" ||
-        data.type === "badge_update"
-      ) {
-        refresh();
-      }
-      listeners.current.forEach((c) => c(data));
-    };
+      socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        const isMessagesPage = window.location.pathname.startsWith("/messages");
+        const match = window.location.search.match(/[?&]c=(\d+)/);
+        const urlConvId = match ? parseInt(match[1], 10) : null;
+
+        if (
+          (data.type === "chat_message" &&
+            (!isMessagesPage || urlConvId !== data.conversation_id)) ||
+          data.type === "chat_read_receipt" ||
+          data.type === "badge_update" ||
+          data.type === "order_updated"
+        ) {
+          refresh();
+        }
+        listeners.current.forEach((c) => c(data));
+      };
+    }
+    connect();
 
     return () => {
-      socket.close();
+      disposed = true;
+      clearTimeout(reconnectTimer);
+      ws.current?.close();
       ws.current = null;
     };
   }, [active, refresh]);

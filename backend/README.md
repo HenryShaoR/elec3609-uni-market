@@ -76,92 +76,53 @@ Paid on its initial fetch. No frontend timing workaround was needed.
 
 ## Automatic order completion
 
-After a signed Stripe Checkout webhook confirms `payment_status=paid`,
-`Order.mark_paid()` records `paid_at` and starts **168 hours** of unpaused time.
-`completion_due_at` is the running deadline; while a ticket is unresolved,
-`completion_paused_at` records when the pause was observed and
-`completion_remaining` stores the exact remaining duration (including subsecond
-precision). A paused order displays **Under review**. `open` and `reviewing`
-tickets pause it; only resolving every associated ticket (`upheld` or
-`dismissed`) resumes it as `paid`. Overlapping tickets share one pause interval.
-Resolution preserves existing listing takedown, high-risk and suspension outcomes;
-it does not complete, cancel or refund the order.
+Payment starts a 168-hour deadline stored in PostgreSQL. Celery Beat publishes a
+completion task to Redis every 10 seconds. The worker scans eligible orders and
+rechecks their deadlines and open tickets under row locks before releasing funds.
+Repeated or concurrent task delivery cannot settle the same order twice. Missed
+runs are caught up after a restart; no seven-day task is held in worker memory.
 
-The buyer can still confirm receipt early. Both buyer and automatic completion
-use the same locked `Order.complete()` settlement and reject unresolved tickets.
-Seller balance, the unique order-linked EARNING transaction and completion
-notification commit in one database transaction. Retries recheck the locked order
-and cannot settle it twice. All payment, ticket mutation, expiry, cancellation
-and completion paths lock **product, then order, then settlement user**. The product
-lock serializes ticket insertion with completion: whichever commits first takes
-effect first; a ticket created after completion cannot reverse released funds.
-Do not write order lifecycle state using queryset updates or admin edits.
-Order admin is read-only; Report admin status edits use the model transition.
-Use `Report.save()`/`resolve()` for tickets. Lifecycle queryset `update()` goes
-through those transitions; bulk insertion/updates and ticket deletion are rejected.
+An order-linked open/reviewing ticket pauses the deadline immediately in the
+payment/ticket transaction. Buyer and seller receive an `order_updated` event over
+the existing authenticated WebSocket, backed by Redis Channels. Order detail and
+order lists fetch the committed state without a page refresh. Reconnecting also
+refreshes state, and submitting an order report refreshes its detail immediately.
+An unrelated listing report does not pause an order.
 
-Tickets now persist a nullable `Report.order` foreign key. A valid association
-must reference the reporter's own order for the report's product and cannot be
-changed after creation. The report API accepts `order_number`; omitting it uses
-the buyer's current pending/paid/under-review/completed order, preserving the
-previous moderation UI association. Explicit `order_number: null` creates an
-unrelated listing report. A report from someone without a matching order stays
-unassociated and never affects a timer. Multiple associated tickets are allowed;
-duplicate unresolved unrelated listing reports remain blocked.
+When an administrator closes the last open ticket linked to a paid order, the
+order completes immediately, including seller settlement. Other unresolved
+linked tickets continue to block settlement. Batch ticket resolution and direct
+administrator listing moderation use the same rule. Full refunds remain refunded;
+partial refunds retain their existing settlement and cannot trigger another
+payout. Community/model-only resolutions resume the remaining deadline.
 
-### Migration policy
+Legacy orders without a reliable recorded deadline are not automatically settled
+by time. Buyer confirmation and final administrator ticket resolution can still
+complete them. Historical timer values are never invented by the backfill.
 
-Apply migrations before starting the completion worker. Existing orders receive
-nullable timer fields. For orders still `paid`, the existing `closed_at` is copied
-to `paid_at` when present, since that timestamp still records payment in this
-state. Completed orders' mutable `closed_at` is **not** treated as payment time.
-No existing paid/completed order receives an automatic deadline: historical
-pause intervals were never stored and cannot be reliably reconstructed. Legacy
-paid orders remain eligible for buyer confirmation after all tickets resolve.
-Do not initialize their deadlines from order creation, a redirect, migration time
-or ticket resolution. Any future historical reconciliation must use verified
-payment and complete pause evidence.
+### Running the scheduler
 
-Existing reports are associated only when exactly one matching buyer/product
-order in pending/paid/completed state existed by the report's creation time.
-Reports predating the order, reports with multiple candidates, and unrelated
-reporters are left unassociated for manual inspection. This deliberately
-conservative rule retains the previous UI's buyer association without guessing
-between orders. An unresolved linked ticket changes an existing paid order to
-under review at migration time; that pause timestamp is an **observation**, not
-an invented historical opening time. Resolution restores paid with no deadline.
-Historical transactions are not linked by guessing descriptions or amounts.
-The data backfill has no automatic reverse. A full schema rollback removes these
-fields; use a database backup and maintenance window, and restore `under_review`
-orders to `paid` before reversing the status-width migration.
+`make dev` and `make prod` start the web server, Celery worker and its Beat scheduler
+inside the existing backend container through `backend/start.sh`. There is no
+separate order-completion container. If either the web server or worker exits,
+the backend restarts both. Run one backend scheduler instance for this deployment;
+multiple web replicas require moving Beat to a single scheduler process.
 
-### Scheduler
-
-Run manually from `backend/`:
+The Compose services use local Redis database 2 for the Celery broker and database
+3 for Channels. For a backend started outside Docker, set `CELERY_BROKER_URL` and
+`CHANNEL_REDIS_URL` in `backend/.env` to reachable Redis URLs, then run the worker
+alongside the web server:
 
 ```sh
-python manage.py migrate
-python manage.py complete_orders
+celery -A core worker --beat --loglevel=info --concurrency=2 --schedule=/tmp/unimarket-celerybeat
 ```
 
-The Compose `order-completion` service runs the command every **60 seconds**
-(after each invocation finishes), with automatic restart and the same database
-configuration as the backend:
+To check the worker or run one completion scan manually from the repository root:
 
 ```sh
-docker compose --profile dev exec -T backend python manage.py migrate
-docker compose --profile dev up -d order-completion
+docker compose --profile dev exec backend celery -A core inspect ping
+docker compose --profile dev exec backend python manage.py complete_orders
 ```
 
-For non-Compose deployments, run `complete_orders` every minute using cron or
-your platform scheduler, for example (replace the absolute paths):
-
-```cron
-* * * * * cd /srv/unimarket/backend && /srv/unimarket/venv/bin/python manage.py complete_orders >> /var/log/unimarket-completion.log 2>&1
-```
-
-Completion occurs on the first successful run at/after the deadline, never
-before it. Monitor worker errors and restart/retry after failure; reruns and
-concurrent workers are safe. `expire_orders` remains a separate command for
-unpaid reservations. Browser countdowns only display server-owned timer state;
-they never initiate settlement.
+Celery periodic scheduling reference:
+https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html

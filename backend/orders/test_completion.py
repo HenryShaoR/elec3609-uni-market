@@ -201,13 +201,13 @@ class CompletionTests(CompletionFixture, TestCase):
         self.product.refresh_from_db()
         self.order.refresh_from_db()
         self.assertEqual(third.status, 'upheld')
-        self.assertEqual(self.order.status, 'paid')
-        self.assertEqual(self.order.completion_due_at, self.start + timedelta(hours=216))
+        self.assertEqual(self.order.status, 'completed')
+        self.assertIsNone(self.order.completion_due_at)
         self.assertEqual(self.product.status, 'sold')
         self.assertIsNotNone(self.product.high_risk_at)
-        self.assertFalse(Transaction.objects.exists())
+        self.assert_settled_once()
 
-    def test_direct_listing_moderation_resumes_timer(self):
+    def test_direct_listing_moderation_completes_order(self):
         self.pay()
         moderator = User.objects.create_user(username='moderator', is_staff=True)
         self.client.force_login(moderator)
@@ -218,9 +218,9 @@ class CompletionTests(CompletionFixture, TestCase):
             response = self.client.post(reverse('moderation:admin-listing-take-down', args=[self.product.pk]))
             self.assertEqual(response.status_code, 200)
         self.order.refresh_from_db()
-        self.assertEqual(self.order.status, 'paid')
-        self.assertEqual(self.order.completion_due_at, self.start + timedelta(hours=192))
-        self.assertFalse(Transaction.objects.exists())
+        self.assertEqual(self.order.status, 'completed')
+        self.assertIsNone(self.order.completion_due_at)
+        self.assert_settled_once()
 
     def test_terminal_and_legacy_orders_never_automatically_settle(self):
         for status in ('pending', 'cancelled', 'expired', 'completed'):

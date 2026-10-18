@@ -31,17 +31,24 @@ services:
 
   # Backend
   backend:
+    init: true
     build:
       context: ./backend
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
+    command: ["bash", "/app/start.sh", "python", "manage.py", "runserver", "0.0.0.0:8000"]
     volumes:
       - ./backend:/app
     expose:
       - "8000"
     env_file:
       - ./backend/.env
+    environment: &backend-database
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "5432"
+      CELERY_BROKER_URL: redis://redis:6379/2
+      CHANNEL_REDIS_URL: redis://redis:6379/3
     restart: unless-stopped
     depends_on:
       db:
@@ -70,16 +77,16 @@ services:
 
   # Backend
   backend-prod:
+    init: true
     build:
       context: ./backend
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+    command: ["bash", "/app/start.sh", "daphne", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
     expose:
       - "8000"
     env_file:
       - ./backend/.env
     environment:
+      <<: *backend-database
       DEBUG: true
     restart: unless-stopped
     depends_on:
@@ -90,23 +97,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     profiles: [prod]
-
-  # Completes eligible orders every minute after migrations finish.
-  order-completion:
-    build:
-      context: ./backend
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             while true; do python manage.py complete_orders; sleep 60; done"
-    env_file:
-      - ./backend/.env
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    profiles: [dev, prod]
 
   # ========== Shared ==========
   # Database
@@ -121,7 +111,12 @@ services:
     ports:
       - "${DB_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${POSTGRES_PASSWORD}" psql -h 127.0.0.1
+          -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+          -v ON_ERROR_STOP=1 -Atqc 'SELECT 1' >/dev/null
       interval: 3s
       timeout: 3s
       retries: 20

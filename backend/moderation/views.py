@@ -51,6 +51,15 @@ def conversation_by_reporter():
     ).values('id')[:1]
 
 
+def complete_reviewed_orders(reports):
+    """Called only after an administrator closes tickets in this transaction."""
+    order_ids = Report.objects.filter(pk__in=[report.pk for report in reports]).values('order_id')
+    for order in Order.objects.filter(pk__in=order_ids).order_by('product_id', 'pk'):
+        # Other unresolved tickets still block settlement. Refunds already made
+        # the order terminal and must never release the funds a second time.
+        order.complete(after_review=True)
+
+
 def batch_suffix(product, outcome, ticket):
     if outcome == Product.TakeDown.REMOVED:
         return f'(Batch-resolved: listing was taken down via ticket #{ticket})'
@@ -439,6 +448,8 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                         resolved_at=timezone.now(),
                     )
 
+            complete_reviewed_orders([report, *others])
+
             if verdict == Report.Status.UPHELD:
                 notify(
                     report.reporter_id,
@@ -733,6 +744,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     resolution_note=direct_note(outcome),
                     resolved_at=timezone.now(),
                 )
+                complete_reviewed_orders(open_reports)
                 for report in open_reports:
                     notify(
                         report.reporter_id,

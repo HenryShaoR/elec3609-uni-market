@@ -1,4 +1,24 @@
 import { useEffect, useState } from "react";
+import { useSocket } from "./socket";
+
+export function useOrderUpdates(number?: string) {
+  const { subscribe, readyState } = useSocket();
+  const [revision, setRevision] = useState(0);
+  useEffect(
+    () =>
+      subscribe((event: { type?: string; order_number?: string }) => {
+        if (
+          event.type === "order_updated" &&
+          (!number || event.order_number === number)
+        ) {
+          setRevision((value) => value + 1);
+        }
+      }),
+    [number, subscribe],
+  );
+  // Opening/reopening the socket also fetches state changed while disconnected.
+  return `${readyState}:${revision}`;
+}
 
 export const ORDER_STATUS_STYLES: Record<string, string> = {
   pending: "border-warn bg-warn-tint text-warn",

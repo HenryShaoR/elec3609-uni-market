@@ -19,11 +19,11 @@ FRONTEND_FILES  := $(shell find frontend/src frontend/public frontend/index.html
 # Development
 dev: .backend-built
 	stripe listen --all-snapshot --forward-to localhost:$(HTTP_PORT)/api/payments/webhook/ &
-	$(COMPOSE) --profile dev up --build
+	$(COMPOSE) --profile dev up --build --remove-orphans
 
 # Production
 prod: .frontend-built .backend-built
-	$(COMPOSE) --profile prod up --build -d
+	$(COMPOSE) --profile prod up --build --remove-orphans -d
 	@echo "Docker compose done"
 
 # Linting and Tests
