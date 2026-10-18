@@ -560,10 +560,6 @@ export function Messages() {
               </Link>
             </div>
 
-            {activeConv.seller.id === user?.id && (
-              <OfferComposer key={activeConv.id} conversation={activeConv} />
-            )}
-
             {!warningDismissed && (
               <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex items-center justify-center gap-2">
                 <ShieldAlert className="size-4 shrink-0" />
@@ -683,7 +679,7 @@ export function Messages() {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="p-4 bg-paper border-t border-line flex gap-2">
+            <div className="relative p-4 bg-paper border-t border-line flex gap-2">
               <input
                 type="file"
                 accept="image/*"
@@ -705,6 +701,9 @@ export function Messages() {
               >
                 <ImageIcon className="size-5" />
               </button>
+              {activeConv.seller.id === user?.id && (
+                <OfferComposer key={activeConv.id} conversation={activeConv} />
+              )}
               <input
                 type="text"
                 placeholder="Type a message..."
