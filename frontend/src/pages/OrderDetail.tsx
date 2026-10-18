@@ -1,3 +1,4 @@
+import { OrderCompletionTimer } from "../components/OrderCompletionTimer";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -31,6 +32,8 @@ import { ImageContainer } from "../components/ImageContainer.tsx";
 import { Stars } from "../components/Stars.tsx";
 
 const CLOSED_NOTES: Record<string, string> = {
+  under_review:
+    "Payment is secured. Completion and fund release are paused until all associated tickets are resolved.",
   paid: "Payment is secured. Arrange the handover directly.",
   completed: "Order is completed and funds have been released.",
   refunded: "This order has been refunded.",
@@ -272,6 +275,7 @@ export function OrderDetail() {
             </p>
           )}
 
+          <OrderCompletionTimer order={order} />
           <dl className="flex flex-col gap-2 text-sm">
             <Row label="Placed">{formatDateTime(order.created_at)}</Row>
             <Row label="Item price">{formatMoney(order.price, true)}</Row>

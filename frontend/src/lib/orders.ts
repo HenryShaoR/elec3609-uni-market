@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 export const ORDER_STATUS_STYLES: Record<string, string> = {
   pending: "border-warn bg-warn-tint text-warn",
+  under_review: "border-warn bg-warn-tint text-warn",
   paid: "border-brand bg-brand-tint text-brand-dark",
   completed: "border-brand bg-brand-tint text-brand-dark",
   cancelled: "border-flag/40 bg-flag-tint text-flag",

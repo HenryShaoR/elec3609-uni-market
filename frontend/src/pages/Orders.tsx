@@ -1,3 +1,4 @@
+import { OrderCompletionTimer } from "../components/OrderCompletionTimer";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -227,6 +228,7 @@ function OrderRow({ order }: { order: Order }) {
           <span className="truncate text-sm font-medium text-ink">
             {order.product.title}
           </span>
+          <OrderCompletionTimer order={order} />
           <span className="font-mono text-xs tracking-wide text-ink-faint">
             {order.number}
           </span>

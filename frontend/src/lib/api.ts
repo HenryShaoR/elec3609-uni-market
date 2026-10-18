@@ -243,6 +243,11 @@ export interface Order {
   created_at: string;
   expires_at: string;
   closed_at: string | null;
+  paid_at: string | null;
+  completion_due_at: string | null;
+  completion_remaining: string | null;
+  completion_paused_at: string | null;
+  completion_seconds_remaining: number | null;
   seconds_remaining: number;
   role: OrderRole;
   shipping_address: string | null;
@@ -317,6 +322,10 @@ export interface ReportedProduct extends ProductSummary {
 }
 
 export interface Report {
+  order_number: string | null;
+  order_status: string | null;
+  order_completion_due_at: string | null;
+  order_completion_seconds_remaining: number | null;
   id: number;
   product: ReportedProduct | null;
   reason: string;
@@ -772,6 +781,7 @@ export const api = {
     }),
 
   reportProduct: (body: {
+    order_number?: string | null;
     product_id: number;
     reason: string;
     detail?: string;

@@ -91,6 +91,23 @@ services:
       - "host.docker.internal:host-gateway"
     profiles: [prod]
 
+  # Completes eligible orders every minute after migrations finish.
+  order-completion:
+    build:
+      context: ./backend
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             while true; do python manage.py complete_orders; sleep 60; done"
+    env_file:
+      - ./backend/.env
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    profiles: [dev, prod]
+
   # ========== Shared ==========
   # Database
   db:
