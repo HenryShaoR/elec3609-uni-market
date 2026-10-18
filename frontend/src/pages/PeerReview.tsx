@@ -256,8 +256,9 @@ export function PeerReview() {
                   <div className="mt-2.5 h-3 w-full overflow-hidden rounded-full bg-line flex">
                     <div
                       style={{ width: `${result.same_choice_pct}%` }}
-                      className={`h-full transition-all duration-500 ${userChoice === "uphold" ? "bg-flag" : "bg-brand"
-                        }`}
+                      className={`h-full transition-all duration-500 ${
+                        userChoice === "uphold" ? "bg-flag" : "bg-brand"
+                      }`}
                     />
                     <div
                       style={{ width: `${result.opposite_choice_pct}%` }}

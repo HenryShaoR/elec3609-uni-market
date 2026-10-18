@@ -361,7 +361,11 @@ export function OrderDetail() {
 
         {buyer &&
           (order.status === "completed" || order.status === "refunded") && (
-            <SellerRatingSection order={order} onOrderUpdated={setOrder} />
+            <SellerRatingSection
+              key={order.rating?.id ?? "unrated"}
+              order={order}
+              onOrderUpdated={setOrder}
+            />
           )}
 
         {pending && (
@@ -445,7 +449,10 @@ export function OrderDetail() {
             orderNumber={order.number}
             onClose={() => setReporting(false)}
             onSuccess={() => {
-              api.order(order.number).then(setOrder).catch(() => undefined);
+              api
+                .order(order.number)
+                .then(setOrder)
+                .catch(() => undefined);
             }}
           />
         )}
@@ -484,13 +491,6 @@ function SellerRatingSection({
   const [comment, setComment] = useState<string>(existing?.comment ?? "");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (existing) {
-      setScore(existing.score);
-      setComment(existing.comment);
-    }
-  }, [existing]);
-
   const sellerName = order.seller.display_name || order.seller.username;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -523,13 +523,11 @@ function SellerRatingSection({
 
   function handleCancelEdit() {
     setIsEditing(false);
-    if (existing) {
-      setScore(existing.score);
-      setComment(existing.comment);
-    }
+    setScore(existing?.score ?? 0);
+    setComment(existing?.comment ?? "");
   }
 
-  const viewOnly = Boolean(existing) && !isEditing;
+  const viewOnly = Boolean(existing && !isEditing);
   const displayScore = hoverScore || score;
 
   return (
@@ -554,10 +552,11 @@ function SellerRatingSection({
                 aria-label={`${star} star${star > 1 ? "s" : ""}`}
               >
                 <Star
-                  className={`size-8 transition-colors ${star <= displayScore
-                    ? "text-brand fill-brand"
-                    : "text-line-strong fill-transparent"
-                    }`}
+                  className={`size-8 transition-colors ${
+                    star <= displayScore
+                      ? "text-brand fill-brand"
+                      : "text-line-strong fill-transparent"
+                  }`}
                 />
               </button>
             ))}
@@ -584,13 +583,19 @@ function SellerRatingSection({
           value={comment}
           disabled={viewOnly}
           onChange={(e) => setComment(e.target.value)}
-          placeholder={viewOnly ? "No comment was made" : `How was communication, handover, or punctuality with ${sellerName}?`}
+          placeholder={
+            viewOnly
+              ? "No comment was made"
+              : `How was communication, handover, or punctuality with ${sellerName}?`
+          }
           className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-ink-faint transition-colors focus:border-brand focus:outline-hidden"
         />
       </div>
 
-      <div className={`flex items-cenxer ${isEditing ? "justify-between" : "justify-end"} gap-2 pt-1`}>
-        {viewOnly ?
+      <div
+        className={`flex items-center ${isEditing ? "justify-between" : "justify-end"} gap-2 pt-1`}
+      >
+        {viewOnly ? (
           <Button
             type="button"
             variant="ghost"
@@ -598,9 +603,10 @@ function SellerRatingSection({
             onClick={() => setIsEditing(true)}
           >
             Edit Review
-          </Button> :
+          </Button>
+        ) : (
           <>
-            {isEditing &&
+            {isEditing && (
               <Button
                 type="button"
                 variant="ghost"
@@ -609,7 +615,7 @@ function SellerRatingSection({
               >
                 Cancel
               </Button>
-            }
+            )}
             <Button
               type="submit"
               variant="primary"
@@ -619,7 +625,7 @@ function SellerRatingSection({
               {existing ? "Update Rating" : "Submit Rating"}
             </Button>
           </>
-        }
+        )}
       </div>
     </form>
   );

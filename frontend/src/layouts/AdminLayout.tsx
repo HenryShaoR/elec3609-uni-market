@@ -1,18 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { RouteFallback } from "../components/RouteFallback";
-import {
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
-import {
-  Flag,
-  LayoutDashboard,
-  LogOut,
-  Package,
-  Users,
-} from "lucide-react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Flag, LayoutDashboard, LogOut, Package, Users } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { api } from "../lib/api";
 import type { User } from "../lib/api";
@@ -91,9 +80,10 @@ export function AdminLayout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `${item} font-medium ${isActive
-                  ? "bg-brand-tint text-brand-dark"
-                  : "text-ink-soft hover:bg-paper hover:text-ink"
+                `${item} font-medium ${
+                  isActive
+                    ? "bg-brand-tint text-brand-dark"
+                    : "text-ink-soft hover:bg-paper hover:text-ink"
                 }`
               }
             >
