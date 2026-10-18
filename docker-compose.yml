@@ -32,9 +32,10 @@ services:
   # Backend
   backend:
     init: true
-    build:
+    image: &backend-image ${COMPOSE_PROJECT_NAME:-unimarket}-backend
+    build: &backend-build
       context: ./backend
-    command: ["bash", "/app/start.sh", "python", "manage.py", "runserver", "0.0.0.0:8000"]
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     volumes:
       - ./backend:/app
     expose:
@@ -51,6 +52,8 @@ services:
       CHANNEL_REDIS_URL: redis://redis:6379/3
     restart: unless-stopped
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       redis:
@@ -78,9 +81,9 @@ services:
   # Backend
   backend-prod:
     init: true
-    build:
-      context: ./backend
-    command: ["bash", "/app/start.sh", "daphne", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
+    image: *backend-image
+    build: *backend-build
+    command: ["daphne", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
     expose:
       - "8000"
     env_file:
@@ -90,6 +93,8 @@ services:
       DEBUG: true
     restart: unless-stopped
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       redis:
@@ -99,6 +104,47 @@ services:
     profiles: [prod]
 
   # ========== Shared ==========
+  # Apply migrations once before the web server and Celery start.
+  migrate:
+    image: *backend-image
+    build: *backend-build
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    env_file:
+      - ./backend/.env
+    environment: *backend-database
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: [dev, prod]
+
+  # Background worker with one embedded Beat scheduler.
+  celery:
+    init: true
+    image: *backend-image
+    build: *backend-build
+    command:
+      - celery
+      - -A
+      - core
+      - worker
+      - --beat
+      - --loglevel=info
+      - --concurrency=${CELERY_WORKER_CONCURRENCY:-2}
+      - --schedule=/tmp/unimarket-celerybeat
+    env_file:
+      - ./backend/.env
+    environment: *backend-database
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    profiles: [dev, prod]
+
   # Database
   db:
     image: postgres:16

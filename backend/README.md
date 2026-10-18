@@ -102,11 +102,13 @@ complete them. Historical timer values are never invented by the backfill.
 
 ### Running the scheduler
 
-`make dev` and `make prod` start the web server, Celery worker and its Beat scheduler
-inside the existing backend container through `backend/start.sh`. There is no
-separate order-completion container. If either the web server or worker exits,
-the backend restarts both. Run one backend scheduler instance for this deployment;
-multiple web replicas require moving Beat to a single scheduler process.
+`make dev` and `make prod` run the Celery worker and its embedded Beat scheduler
+in the dedicated `celery` container. Django starts directly in the backend
+container. The one-shot `migrate` service applies migrations before either service
+starts, so they cannot race to migrate a fresh database. All three services share
+the backend image and database configuration. Docker restarts the backend and
+Celery independently. Run one `celery` instance with Beat enabled; scaling workers
+requires keeping a single Beat scheduler.
 
 The Compose services use local Redis database 2 for the Celery broker and database
 3 for Channels. For a backend started outside Docker, set `CELERY_BROKER_URL` and
@@ -120,7 +122,7 @@ celery -A core worker --beat --loglevel=info --concurrency=2 --schedule=/tmp/uni
 To check the worker or run one completion scan manually from the repository root:
 
 ```sh
-docker compose --profile dev exec backend celery -A core inspect ping
+docker compose --profile dev exec celery celery -A core inspect ping
 docker compose --profile dev exec backend python manage.py complete_orders
 ```
 
