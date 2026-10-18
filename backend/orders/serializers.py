@@ -42,6 +42,7 @@ class OrderSerializer(serializers.ModelSerializer):
 class ReservationSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     is_delivery = serializers.BooleanField(required=False, allow_null=True, default=None)
+    offer_id = serializers.IntegerField(required=False, min_value=1)
 
 
 class RatingCreateUpdateSerializer(serializers.Serializer):

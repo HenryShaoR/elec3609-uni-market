@@ -153,7 +153,7 @@ class Order(models.Model):
         return max(0, int((self.expires_at - timezone.now()).total_seconds()))
 
     @classmethod
-    def place(cls, buyer, product_id, is_delivery=None):
+    def place(cls, buyer, product_id, is_delivery=None, offer_id=None):
         if getattr(buyer, 'is_staff', False):
             raise ReservationError(
                 'Administrators cannot reserve or purchase listings.',
@@ -172,6 +172,23 @@ class Order(models.Model):
             cls.objects.filter(
                 models.Q(buyer=buyer) | models.Q(product_id=product_id)
             ).release_expired()
+            offer = None
+            if offer_id is not None:
+                from chat.models import Offer
+                offer = Offer.objects.select_for_update(of=('self',)).select_related(
+                    'message__conversation', 'order',
+                ).filter(pk=offer_id).first()
+                if (
+                    offer is None or offer.message.conversation.buyer_id != buyer.id
+                    or offer.message.conversation.product_id != product_id
+                ):
+                    raise ReservationError('This offer is not available to you.', reason='invalid_offer')
+                if offer.expires_at <= timezone.now():
+                    raise ReservationError('This personalised offer has expired.', reason='offer_expired')
+                if offer.order_id:
+                    if offer.order.status == cls.Status.PENDING:
+                        return offer.order
+                    raise ReservationError('This personalised offer has already been used.', reason='offer_used')
             held = cls.objects.filter(buyer=buyer, status=cls.Status.PENDING).count()
             limit = settings.ORDER_MAX_OPEN_PER_USER
             if held >= limit:
@@ -222,10 +239,15 @@ class Order(models.Model):
                 product=product,
                 buyer=buyer,
                 seller_id=product.seller_id,
-                price=product.price,
+                price=offer.price if offer else product.price,
                 delivery_fee=product.delivery_fee if is_delivery else None,
-                expires_at=timezone.now() + ttl,
+                expires_at=min(timezone.now() + ttl, offer.expires_at) if offer else timezone.now() + ttl,
             )
+            if offer:
+                offer.order = order
+                offer.save(update_fields=['order'])
+                from chat.offers import broadcast_offer_update
+                transaction.on_commit(lambda: broadcast_offer_update(offer), robust=True)
             product.status = Product.Status.RESERVED
             product.save(update_fields=['status', 'updated_at'])
             Notification.objects.create(

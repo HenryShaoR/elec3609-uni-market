@@ -81,7 +81,9 @@ class MessageListView(generics.ListCreateAPIView):
                 id=conversation_id
             )
         
-        messages = Message.objects.filter(conversation=conversation)
+        messages = Message.objects.filter(conversation=conversation).select_related(
+            'offer__order', 'conversation__product',
+        )
         total_messages = messages.count()
         
         # Auto-mark as read

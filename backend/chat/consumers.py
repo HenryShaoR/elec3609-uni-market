@@ -4,6 +4,8 @@ from channels.db import database_sync_to_async
 from django.db.models import Q
 from .models import Conversation, Message
 from .serializers import MessageSerializer
+from .offers import create_offer
+from rest_framework.exceptions import ValidationError
 
 class NotificationConsumer(AsyncWebsocketConsumer):
     async def connect(self):
@@ -33,8 +35,34 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     # Receive message from WebSocket
     async def receive(self, text_data):
-        data = json.loads(text_data)
+        try:
+            data = json.loads(text_data)
+        except (ValueError, TypeError):
+            return
+        if not isinstance(data, dict):
+            return
         msg_type = data.get('type')
+        if msg_type == 'create_offer':
+            conversation_id = data.get('conversation_id')
+            try:
+                if not isinstance(conversation_id, int) or isinstance(conversation_id, bool):
+                    raise ValidationError('A valid conversation is required.')
+                serialized_msg, buyer_id = await database_sync_to_async(create_offer)(
+                    self.user, conversation_id, data,
+                )
+            except ValidationError as error:
+                await self.send(text_data=json.dumps({
+                    'type': 'offer_error', 'conversation_id': conversation_id,
+                    'errors': error.detail,
+                }))
+                return
+            payload = {
+                'type': 'chat_message', 'message': serialized_msg,
+                'conversation_id': conversation_id,
+            }
+            for user_id in (self.user.id, buyer_id):
+                await self.channel_layer.group_send(f'user_{user_id}', payload)
+            return
         if msg_type == 'mark_read':
             conversation_id = data.get('conversation_id')
             if not conversation_id:
@@ -56,6 +84,8 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
         message_text = data.get('message')
         message_type = data.get('message_type', 'text')
+        if message_type not in (Message.Type.TEXT, Message.Type.IMAGE) or self.user.is_staff:
+            return
         conversation_id = data.get('conversation_id')
 
         if not message_text or not conversation_id:
@@ -107,6 +137,13 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             'type': 'chat_read_receipt',
             'conversation_id': event['conversation_id'],
             'read_count': event['read_count']
+        }))
+
+    async def chat_offer_updated(self, event):
+        await self.send(text_data=json.dumps({
+            'type': 'chat_offer_updated',
+            'conversation_id': event['conversation_id'],
+            'message': event['message'],
         }))
 
     async def badge_update(self, event):

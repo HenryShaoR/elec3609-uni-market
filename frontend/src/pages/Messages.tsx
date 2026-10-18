@@ -25,6 +25,8 @@ import { ImageContainer } from "../components/ImageContainer.tsx";
 import { formatTime } from "../lib/date";
 import { formatMoney } from "../lib/product";
 import { useToast } from "../contexts/ToastContext";
+import { OfferComposer } from "../components/OfferComposer";
+import { ChatOfferCard } from "../components/ChatOfferCard";
 
 export function Messages() {
   const { user } = useOutletContext<{ user: User | null }>();
@@ -45,7 +47,7 @@ export function Messages() {
   );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { subscribe, send } = useSocket();
+  const { subscribe, send, readyState } = useSocket();
   const navigate = useNavigate();
   const { addToast } = useToast();
   const [isDragOver, setIsDragOver] = useState(false);
@@ -114,7 +116,7 @@ export function Messages() {
 
   useEffect(() => {
     api.conversations().then(setConversations).catch(console.error);
-  }, []);
+  }, [readyState]);
 
   useEffect(() => {
     if (!activeConvIdStr && conversations.length > 0) {
@@ -123,10 +125,12 @@ export function Messages() {
   }, [activeConvIdStr, conversations, navigate]);
 
   useEffect(() => {
+    let disposed = false;
     if (activeConvId) {
       api
         .messages(activeConvId)
         .then((data) => {
+          if (disposed) return;
           setMessages(data);
           // Clear unread count when conversation is opened and messages are fetched
           setConversations((prev) => {
@@ -156,6 +160,23 @@ export function Messages() {
         .catch(console.error);
 
       const unsubscribe = subscribe((data) => {
+        if (
+          data.type === "order_updated" ||
+          data.type === "chat_offer_updated"
+        ) {
+          api
+            .conversations()
+            .then((items) => {
+              if (!disposed) setConversations(items);
+            })
+            .catch(console.error);
+          api
+            .messages(activeConvId)
+            .then((items) => {
+              if (!disposed) setMessages(items);
+            })
+            .catch(console.error);
+        }
         if (data.type === "chat_read_receipt") {
           setReadBoundaries((prev) => {
             if (data.conversation_id === activeConvId) {
@@ -217,10 +238,11 @@ export function Messages() {
       });
 
       return () => {
+        disposed = true;
         unsubscribe();
       };
     }
-  }, [activeConvId, user?.id, refreshBadges, send, subscribe]);
+  }, [activeConvId, user?.id, refreshBadges, send, subscribe, readyState]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -538,6 +560,10 @@ export function Messages() {
               </Link>
             </div>
 
+            {activeConv.seller.id === user?.id && (
+              <OfferComposer key={activeConv.id} conversation={activeConv} />
+            )}
+
             {!warningDismissed && (
               <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex items-center justify-center gap-2">
                 <ShieldAlert className="size-4 shrink-0" />
@@ -583,17 +609,27 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
-                          isMe
-                            ? msg.type === "image"
-                              ? "rounded-br-sm"
-                              : "bg-brand-deep text-white rounded-br-sm"
-                            : msg.type === "image"
-                              ? "rounded-bl-sm border border-line"
-                              : "bg-paper text-ink border border-line rounded-bl-sm"
-                        }`}
+                        className={
+                          msg.offer
+                            ? "max-w-full sm:max-w-[85%]"
+                            : `max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                                isMe
+                                  ? msg.type === "image"
+                                    ? "rounded-br-sm"
+                                    : "bg-brand-deep text-white rounded-br-sm"
+                                  : msg.type === "image"
+                                    ? "rounded-bl-sm border border-line"
+                                    : "bg-paper text-ink border border-line rounded-bl-sm"
+                              }`
+                        }
                       >
-                        {msg.type === "image" ? (
+                        {msg.offer ? (
+                          <ChatOfferCard
+                            offer={msg.offer}
+                            conversation={activeConv}
+                            isBuyer={activeConv.buyer.id === user?.id}
+                          />
+                        ) : msg.type === "image" ? (
                           <ImageContainer
                             src={msg.text}
                             alt="Image message"

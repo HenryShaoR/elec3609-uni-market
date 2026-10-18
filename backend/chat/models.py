@@ -17,6 +17,7 @@ class Message(models.Model):
     class Type(models.TextChoices):
         TEXT = 'text'
         IMAGE = 'image'
+        OFFER = 'offer'
 
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name='messages')
     sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -26,3 +27,20 @@ class Message(models.Model):
 
     class Meta:
         ordering = ['created_at']
+
+
+class Offer(models.Model):
+    message = models.OneToOneField(Message, on_delete=models.CASCADE, related_name='offer')
+    price = models.DecimalField(max_digits=9, decimal_places=2)
+    original_price = models.DecimalField(max_digits=9, decimal_places=2)
+    expires_at = models.DateTimeField()
+    order = models.OneToOneField(
+        'orders.Order', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='personalised_offer',
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(price__gte=0), name='offer_price_nonnegative'),
+            models.CheckConstraint(condition=models.Q(price__lte=models.F('original_price')), name='offer_price_within_original'),
+        ]
