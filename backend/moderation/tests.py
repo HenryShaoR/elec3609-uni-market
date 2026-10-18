@@ -602,6 +602,22 @@ class AdminRefundTests(AdminSetup):
         self.assertTrue(Notification.objects.filter(user=self.reporter, kind=Notification.Kind.TICKET_RESOLVED).exists())
         self.assertTrue(Notification.objects.filter(user=self.seller, kind=Notification.Kind.ORDER_PLACED).exists())
 
+        # The amount is visible even though a partial refund completes the order.
+        # Other refund ledger entries must not inflate this order's refund.
+        Transaction.objects.create(
+            user=self.reporter, amount=Decimal('12.00'), type='refund',
+            description=f'Refund for order {self.order.number}2 (Another item)',
+        )
+        Transaction.objects.create(
+            user=self.seller, amount=Decimal('7.00'), type='refund',
+            description=f'Refund for order {self.order.number} ({self.product.title})',
+        )
+        for viewer in (self.reporter, self.seller):
+            self.client.force_login(viewer)
+            detail = self.client.get(reverse('orders:order-detail', args=[self.order.number]))
+            self.assertEqual(detail.status_code, 200)
+            self.assertEqual(detail.json()['refunded_amount'], '50.00')
+
     def test_full_refund_math_and_order_status(self):
         # Admin decides full refund of $100:
         # Service fees are not refunded:
@@ -626,6 +642,11 @@ class AdminRefundTests(AdminSetup):
 
         # No earning transaction for seller since remainder is 0
         self.assertFalse(Transaction.objects.filter(user=self.seller, type=Transaction.TransactionType.EARNING).exists())
+
+        self.client.force_login(self.reporter)
+        detail = self.client.get(reverse('orders:order-detail', args=[self.order.number]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()['refunded_amount'], '100.00')
 
     def test_admin_queue_serializer_includes_order_details(self):
         self.client.force_login(self.admin)

@@ -240,6 +240,7 @@ export interface Order {
   price: string;
   delivery_fee: string | null;
   total: string;
+  refunded_amount: string;
   created_at: string;
   expires_at: string;
   closed_at: string | null;

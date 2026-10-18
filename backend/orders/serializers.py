@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+from django.db.models import Sum
 from rest_framework import serializers
 
 from accounts.models import Rating
@@ -22,6 +25,7 @@ class OrderSerializer(serializers.ModelSerializer):
     completion_seconds_remaining = serializers.IntegerField(read_only=True, allow_null=True)
     role = serializers.SerializerMethodField()
     rating = OrderRatingSerializer(read_only=True)
+    refunded_amount = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -31,7 +35,21 @@ class OrderSerializer(serializers.ModelSerializer):
             'seconds_remaining', 'role', 'shipping_address', 'rating',
             'paid_at', 'completion_due_at', 'completion_remaining',
             'completion_paused_at', 'completion_seconds_remaining',
+            'refunded_amount',
         ]
+
+    def get_refunded_amount(self, order):
+        from payments.models import Transaction
+
+        # The transaction's one-to-one order link is reserved for earnings.
+        # Ticket refunds record the order number in their description; match
+        # its exact prefix and recipient to include existing refund records.
+        amount = Transaction.objects.filter(
+            user_id=order.buyer_id,
+            type=Transaction.TransactionType.REFUND,
+            description__startswith=f'Refund for order {order.number} (',
+        ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        return f'{amount:.2f}'
 
     def get_role(self, order):
         request = self.context.get('request')

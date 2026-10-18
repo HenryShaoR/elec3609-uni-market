@@ -288,6 +288,13 @@ export function OrderDetail() {
                 {formatMoney(Number(order.total) * 0.05, true)}
               </Row>
             )}
+            {Number(order.refunded_amount) > 0 && (
+              <Row label="Refunded to buyer balance">
+                <span className="font-semibold text-brand-dark">
+                  -{formatMoney(order.refunded_amount, true)}
+                </span>
+              </Row>
+            )}
             {order.shipping_address && (
               <Row label="Shipping Address">
                 <span className="whitespace-pre-line">
@@ -296,10 +303,12 @@ export function OrderDetail() {
               </Row>
             )}
             <div className="mt-1 flex items-center justify-between border-t border-line pt-2">
-              <dt className="font-medium text-ink">Total</dt>
+              <dt className="font-medium text-ink">
+                {Number(order.refunded_amount) ? "Total (After Refund)" : "Total"}
+              </dt>
               <dd className="text-lg font-semibold text-ink">
                 {formatMoney(
-                  buyer ? Number(order.total) * 1.05 : order.total,
+                  (buyer ? Number(order.total) * 1.05 : Number(order.total)) - Number(order.refunded_amount),
                   true,
                 )}
               </dd>
