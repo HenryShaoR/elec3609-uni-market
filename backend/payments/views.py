@@ -3,6 +3,7 @@ import stripe
 from django.conf import settings
 from django.db import transaction
 from django.http import HttpResponse
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from rest_framework import status
@@ -51,6 +52,16 @@ class CreateCheckoutSessionView(APIView):
             
         if order.status != 'pending':
             return Response({'detail': 'Order is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if order.expires_at <= timezone.now() or order.product.is_deleted:
+            return Response({'detail': 'This reservation or offer has expired or is unavailable.'}, status=status.HTTP_409_CONFLICT)
+
+        charge_cents = int(order.total * 100) + int(order.total * 100 * Decimal('0.05'))
+        if 0 < charge_cents < 50:
+            return Response(
+                {'detail': 'Stripe requires a minimum total of A$0.50 for card payments. Ask the seller for a new offer or choose delivery if available.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
             line_items = [{
@@ -106,6 +117,11 @@ class CreateCheckoutSessionView(APIView):
                     'allowed_countries': ['AU'],
                 }
 
+            if order.total == 0:
+                # No-cost Checkout has no PaymentIntent, but still confirms the order.
+                session_kwargs.pop('payment_intent_data')
+                session_kwargs['customer_creation'] = 'always'
+
             session = stripe.checkout.Session.create(**session_kwargs)
             return Response({'url': session.url})
         except Exception as e:
@@ -135,7 +151,9 @@ class StripeWebhookView(APIView):
         if event.type == 'checkout.session.completed':
             session = event.data.object
             session_dict = session.to_dict()
-            if session_dict.get('payment_status') != 'paid':
+            no_cost = (session_dict.get('payment_status') == 'no_payment_required'
+                       and session_dict.get('amount_total') == 0)
+            if session_dict.get('payment_status') != 'paid' and not no_cost:
                 return HttpResponse(status=200)
             order_number = session_dict.get('metadata', {}).get('order_number')
             payment_intent_id = session_dict.get('payment_intent')
@@ -148,6 +166,9 @@ class StripeWebhookView(APIView):
                     order = Order.objects.get(number=order_number)
                     Product.all_objects.select_for_update().get(pk=order.product_id)
                     order = Order.objects.select_for_update().get(pk=order.pk)
+                    if no_cost and order.total != 0:
+                        logger.error('No-cost checkout does not match order %s', order.number)
+                        return HttpResponse(status=400)
                     if order.status == 'pending':
                         try:
                             # Save shipping address if present

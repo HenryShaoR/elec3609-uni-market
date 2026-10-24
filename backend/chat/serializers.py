@@ -1,12 +1,13 @@
 from rest_framework import serializers
-from .models import Conversation, Message
+from .models import Conversation, Message, Offer
+from django.utils import timezone
 from accounts.serializers import UserSerializer
 from catalog.models import Product
 
 class ConversationProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
-        fields = ['id', 'title', 'price', 'cover_url']
+        fields = ['id', 'title', 'price', 'cover_url', 'status', 'is_deleted', 'allows_pickup', 'allows_delivery', 'delivery_fee']
     
     cover_url = serializers.SerializerMethodField()
 
@@ -17,11 +18,45 @@ class ConversationProductSerializer(serializers.ModelSerializer):
             return get_s3_url(first_image.image)
         return None
 
+class OfferSerializer(serializers.ModelSerializer):
+    status = serializers.SerializerMethodField()
+    order_number = serializers.CharField(source='order.number', read_only=True, default=None)
+    order_status = serializers.CharField(source='order.status', read_only=True, default=None)
+
+    class Meta:
+        model = Offer
+        fields = ['id', 'price', 'original_price', 'expires_at', 'status', 'order_number', 'order_status']
+
+    def get_status(self, offer):
+        if offer.order_id:
+            if offer.order.status in ('paid', 'under_review', 'completed', 'refunded'):
+                return 'accepted'
+            if offer.order.status != 'pending':
+                return 'unavailable'
+        if offer.expires_at <= timezone.now():
+            return 'expired'
+        product = offer.message.conversation.product
+        if product.is_deleted or (product.status != Product.Status.AVAILABLE and not offer.order_id):
+            return 'unavailable'
+        return 'accepted' if offer.order_id else 'active'
+
+
+class OfferCreateSerializer(serializers.Serializer):
+    price = serializers.DecimalField(max_digits=9, decimal_places=2, min_value=0)
+
+
 class MessageSerializer(serializers.ModelSerializer):
+    offer = OfferSerializer(read_only=True)
+
     class Meta:
         model = Message
-        fields = ['id', 'sender', 'type', 'text', 'created_at']
+        fields = ['id', 'sender', 'type', 'text', 'created_at', 'offer']
         read_only_fields = ['id', 'sender', 'created_at']
+
+    def validate_type(self, value):
+        if value == Message.Type.OFFER:
+            raise serializers.ValidationError('Offers must be sent through the chat WebSocket.')
+        return value
 
     def to_representation(self, instance):
         ret = super().to_representation(instance)
