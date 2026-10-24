@@ -159,23 +159,27 @@ export function Messages() {
         })
         .catch(console.error);
 
+      const refreshOffers = () => {
+        Promise.all([api.conversations(), api.messages(activeConvId)])
+          .then(([items, history]) => {
+            if (disposed) return;
+            setConversations(items);
+            setMessages(history);
+          })
+          .catch(console.error);
+      };
+      // Another buyer's hold can expire without a socket event for this buyer.
+      const refreshTimer =
+        activeConv?.product.status === "reserved"
+          ? setInterval(refreshOffers, 10000)
+          : undefined;
+
       const unsubscribe = subscribe((data) => {
         if (
           data.type === "order_updated" ||
           data.type === "chat_offer_updated"
         ) {
-          api
-            .conversations()
-            .then((items) => {
-              if (!disposed) setConversations(items);
-            })
-            .catch(console.error);
-          api
-            .messages(activeConvId)
-            .then((items) => {
-              if (!disposed) setMessages(items);
-            })
-            .catch(console.error);
+          refreshOffers();
         }
         if (data.type === "chat_read_receipt") {
           setReadBoundaries((prev) => {
@@ -239,14 +243,24 @@ export function Messages() {
 
       return () => {
         disposed = true;
+        clearInterval(refreshTimer);
         unsubscribe();
       };
     }
-  }, [activeConvId, user?.id, refreshBadges, send, subscribe, readyState]);
+  }, [
+    activeConvId,
+    activeConv?.product.status,
+    user?.id,
+    refreshBadges,
+    send,
+    subscribe,
+    readyState,
+  ]);
 
+  const lastMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [activeConvId, lastMessageId]);
 
   const handleSend = () => {
     if (!input.trim() || !activeConvId) return;

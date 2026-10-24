@@ -63,9 +63,58 @@ class PersonalisedOfferTests(TestCase):
             with self.assertRaises(ValidationError):
                 create_offer(user, self.conversation.pk, {'price': '10'})
         self.seller.is_staff = True
+        self.seller.save(update_fields=['is_staff'])
         with self.assertRaises(ValidationError):
             create_offer(self.seller, self.conversation.pk, {'price': '10'})
         self.assertFalse(Offer.objects.exists())
+
+    def reserve_older_offer_for_other_buyer(self):
+        conversation = Conversation.objects.create(product=self.product, buyer=self.other)
+        with patch('django.utils.timezone.now', return_value=timezone.now() - timedelta(minutes=20)):
+            message, _ = create_offer(self.seller, conversation.pk, {'price': '50.00'})
+        offer = self.offer()
+        reservation = Order.place(
+            self.other, self.product.pk, is_delivery=False, offer_id=message['offer']['id'],
+        )
+        return offer, reservation
+
+    def test_message_history_restores_valid_offer_after_other_reservation_expires(self):
+        offer, reservation = self.reserve_older_offer_for_other_buyer()
+        with patch('django.utils.timezone.now', return_value=reservation.expires_at):
+            response = self.client.get(reverse('message-list', kwargs={'pk': self.conversation.pk}))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data[0]['offer']['status'], 'active')
+            self.assertEqual(self.reserve(offer).status_code, 201)
+        reservation.refresh_from_db()
+        self.assertEqual(reservation.status, Order.Status.EXPIRED)
+
+    def assert_conversation_releases_expired_reservation(self, detail=False):
+        _, reservation = self.reserve_older_offer_for_other_buyer()
+        url = (
+            reverse('conversation-detail', kwargs={'pk': self.conversation.pk})
+            if detail else reverse('conversation-list')
+        )
+        with patch('django.utils.timezone.now', return_value=reservation.expires_at):
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        conversation = response.data if detail else response.data[0]
+        self.assertEqual(conversation['product']['status'], Product.Status.AVAILABLE)
+        reservation.refresh_from_db()
+        self.assertEqual(reservation.status, Order.Status.EXPIRED)
+
+    def test_conversation_list_releases_expired_reservations(self):
+        self.assert_conversation_releases_expired_reservation()
+
+    def test_conversation_detail_releases_expired_reservations(self):
+        self.assert_conversation_releases_expired_reservation(detail=True)
+
+    def test_seller_can_offer_again_after_reservation_expires_without_reading_chat(self):
+        _, reservation = self.reserve_older_offer_for_other_buyer()
+        with patch('django.utils.timezone.now', return_value=reservation.expires_at):
+            offer = self.offer()
+            self.assertEqual(MessageSerializer(offer.message).data['offer']['status'], 'active')
+        reservation.refresh_from_db()
+        self.assertEqual(reservation.status, Order.Status.EXPIRED)
 
     def test_cannot_offer_reserved_sold_or_deleted_listing(self):
         for state in ('reserved', 'sold', 'deleted'):

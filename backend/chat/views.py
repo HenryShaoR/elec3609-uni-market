@@ -9,6 +9,7 @@ from core.permissions import IsNotStaff
 from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer
 from catalog.models import Product
+from orders.models import Order
 
 class ConversationListCreateView(generics.ListCreateAPIView):
     serializer_class = ConversationSerializer
@@ -17,9 +18,11 @@ class ConversationListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        return Conversation.objects.filter(
+        conversations = Conversation.objects.filter(
             Q(buyer=user) | Q(product__seller=user)
         ).select_related('product', 'buyer', 'product__seller')
+        Order.objects.filter(product_id__in=conversations.values('product_id')).release_expired()
+        return conversations
 
     def create(self, request, *args, **kwargs):
         product_id = request.data.get('product_id')
@@ -58,11 +61,12 @@ class ConversationDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff:
-            return Conversation.objects.all().select_related('product', 'buyer', 'product__seller')
-        return Conversation.objects.filter(
-            Q(buyer=user) | Q(product__seller=user)
-        ).select_related('product', 'buyer', 'product__seller')
+        conversations = Conversation.objects.all()
+        if not user.is_staff:
+            conversations = conversations.filter(Q(buyer=user) | Q(product__seller=user))
+        conversations = conversations.select_related('product', 'buyer', 'product__seller')
+        Order.objects.filter(product_id__in=conversations.values('product_id')).release_expired()
+        return conversations
 
 class MessageListView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
@@ -81,6 +85,7 @@ class MessageListView(generics.ListCreateAPIView):
                 id=conversation_id
             )
         
+        Order.objects.filter(product_id=conversation.product_id).release_expired()
         messages = Message.objects.filter(conversation=conversation).select_related(
             'offer__order', 'conversation__product',
         )

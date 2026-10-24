@@ -156,3 +156,20 @@ class NotificationConsumerTests(TransactionTestCase):
         await client.send_json_to({'message': 'Still connected', 'conversation_id': self.conversation.pk})
         self.assertEqual((await client.receive_json_from())['message']['text'], 'Still connected')
         await client.disconnect()
+
+    async def test_open_socket_rechecks_seller_permissions_before_creating_offer(self):
+        from .models import Offer
+
+        client = WebsocketCommunicator(NotificationConsumer.as_asgi(), '/ws/notifications/')
+        client.scope['user'] = self.seller
+        await client.connect()
+        try:
+            for flags in ({'is_active': False}, {'is_active': True, 'is_staff': True}):
+                await sync_to_async(User.objects.filter(pk=self.seller.pk).update)(**flags)
+                await client.send_json_to({
+                    'type': 'create_offer', 'conversation_id': self.conversation.pk, 'price': '10.00',
+                })
+                self.assertEqual((await client.receive_json_from())['type'], 'offer_error')
+                self.assertEqual(await sync_to_async(Offer.objects.count)(), 0)
+        finally:
+            await client.disconnect()

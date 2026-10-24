@@ -7,6 +7,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from catalog.models import Product
+from orders.models import Order
 from .models import Conversation, Message, Offer
 from .serializers import MessageSerializer, OfferCreateSerializer
 
@@ -15,10 +16,18 @@ def create_offer(user, conversation_id, data):
     payload = OfferCreateSerializer(data=data)
     payload.is_valid(raise_exception=True)
     with transaction.atomic():
-        conversation = Conversation.objects.select_related('product').filter(pk=conversation_id).first()
-        if not conversation or user.is_staff or conversation.product.seller_id != user.id or not user.can_trade:
+        conversation = Conversation.objects.filter(pk=conversation_id).first()
+        if not conversation:
             raise ValidationError('Only the seller can send a personalised offer in this chat.')
-        product = Product.all_objects.select_for_update().get(pk=conversation.product_id)
+        product = Product.all_objects.select_for_update(of=('self',)).select_related('seller').get(
+            pk=conversation.product_id,
+        )
+        # WebSocket users can outlive a suspension or a change in staff status.
+        if product.seller_id != user.id or product.seller.is_staff or not product.seller.can_trade:
+            raise ValidationError('Only the seller can send a personalised offer in this chat.')
+        if Order.objects.filter(product=product).release_expired():
+            product.refresh_from_db(fields=['status'])
+        conversation.product = product
         if product.is_deleted or product.status != Product.Status.AVAILABLE:
             raise ValidationError('This listing is no longer available.')
         price = payload.validated_data['price']
