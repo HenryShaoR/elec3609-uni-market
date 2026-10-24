@@ -15,7 +15,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import Notification, User
 from catalog.models import Category, Product
-from orders.models import Order
+from orders.models import Order, ReservationError
 from payments.models import Transaction
 from .models import Conversation, Message, Offer
 from .offers import create_offer
@@ -320,6 +320,36 @@ class OfferCleanupRaceTests(OfferDatabaseFixture, TransactionTestCase):
         self.assert_expired_once(order)
         self.product.refresh_from_db()
         self.assertEqual(self.product.status, Product.Status.AVAILABLE)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_competing_buyers_accepting_distinct_offers_reserve_only_once(self):
+        first = self.make_offer()
+        other_chat = Conversation.objects.create(product=self.product, buyer=self.other_buyer)
+        second = self.make_offer(other_chat, price='45.00')
+
+        def accept(buyer_id, offer_id):
+            buyer = User.objects.get(pk=buyer_id)
+            try:
+                order = Order.place(buyer, self.product.pk, is_delivery=False, offer_id=offer_id)
+                return order.pk
+            except ReservationError:
+                return None
+
+        results = self.run_concurrently(
+            lambda: accept(self.buyer.pk, first.pk),
+            lambda: accept(self.other_buyer.pk, second.pk),
+        )
+        winners = [pk for pk in results if pk is not None]
+        self.assertEqual(len(winners), 1)
+        winner = Order.objects.get(pk=winners[0])
+        self.assertEqual(Order.objects.count(), 1)
+        self.assertEqual(winner.status, Order.Status.PENDING)
+        linked = Offer.objects.get(order=winner)
+        self.assertEqual(linked.message.conversation.buyer_id, winner.buyer_id)
+        self.assertEqual(linked.price, winner.price)
+        self.assertEqual(Offer.objects.filter(order__isnull=False).count(), 1)
+        self.assertEqual(Notification.objects.filter(kind=Notification.Kind.ORDER_PLACED).count(), 1)
+        self.assertEqual(Product.objects.get(pk=self.product.pk).status, Product.Status.RESERVED)
         self.assertFalse(Transaction.objects.exists())
 
     def test_chat_cleanup_racing_acceptance_preserves_the_new_reservation(self):
