@@ -128,3 +128,30 @@ docker compose --profile dev exec backend python manage.py complete_orders
 
 Celery periodic scheduling reference:
 https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html
+
+## Backend testing
+
+Add or update Django tests alongside changes to backend behavior. Cover a normal
+user journey and relevant failures, including permissions, invalid input,
+deadline boundaries, and repeated requests. Assert saved database state and
+notifications as well as HTTP responses. Mock external services such as S3 and
+Stripe; exercise application models and queries against the test database.
+
+Run focused tests while developing, for example from the repository root:
+
+```sh
+docker compose --profile dev run --rm -e DB_HOST=db backend \
+  python manage.py test chat.test_consumers totp storage orders.test_management_commands --noinput
+```
+
+Run `make coverage` before submitting backend changes. It runs the full Django
+suite and writes `backend/htmlcov/index.html` after tests pass. PostgreSQL and
+Redis are required, including for the existing concurrency and worker integration
+tests; Compose starts these dependencies. Inspect missing lines in `views.py`,
+`models.py`, serializers, consumers, and services. Aim for at least roughly 85%
+coverage in important backend files, supported by meaningful scenario assertions.
+Review individual files even when the overall percentage is high.
+
+`make test` runs frontend linting and Django tests without collecting coverage.
+The HTML coverage report shows executed code; terminal test output records
+whether the scenarios passed.

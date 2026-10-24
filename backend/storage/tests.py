@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from botocore.exceptions import ClientError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -75,4 +76,81 @@ class StorageTests(TestCase):
         mock_s3.delete_object.assert_called_once_with(
             Bucket='test-bucket',
             Key='products/abc.webp'
+        )
+
+    @override_settings(AWS_STORAGE_BUCKET_NAME='test-bucket')
+    @patch('storage.views.get_s3_client')
+    def test_presigning_failure_returns_safe_error_without_upload_url(self, get_client):
+        error = ClientError({
+            'Error': {'Code': 'AccessDenied', 'Message': 'Private provider diagnostic'},
+        }, 'PutObject')
+        get_client.return_value.generate_presigned_url.side_effect = error
+        self.client.force_login(self.user)
+
+        with self.assertLogs('storage.views', level='ERROR') as logs:
+            response = self.client.post(self.presigned_url, {
+                'filename': 'book.webp', 'content_type': 'image/webp',
+            })
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {
+            'detail': 'Unexpected error generating presigned URL',
+        })
+        self.assertIn('AccessDenied', logs.output[0])
+        self.assertNotIn('Private provider diagnostic', response.content.decode())
+        get_client.return_value.generate_presigned_url.assert_called_once_with(
+            'put_object', Params={
+                'Bucket': 'test-bucket', 'Key': 'products/book.webp', 'ContentType': 'image/webp',
+            }, ExpiresIn=3600,
+        )
+
+    @override_settings(AWS_STORAGE_BUCKET_NAME='test-bucket')
+    @patch('storage.views.get_s3_client')
+    def test_delete_failure_is_not_reported_as_success(self, get_client):
+        get_client.return_value.delete_object.side_effect = ClientError({
+            'Error': {'Code': 'ServiceUnavailable', 'Message': 'Private provider diagnostic'},
+        }, 'DeleteObject')
+        self.client.force_login(self.user)
+
+        with self.assertLogs('storage.views', level='ERROR') as logs:
+            response = self.client.post(self.delete_url, {'key': 'products/book.webp'})
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {'detail': 'Unexpected error deleting file'})
+        self.assertIn('ServiceUnavailable', logs.output[0])
+        self.assertNotIn('Private provider diagnostic', response.content.decode())
+        get_client.return_value.delete_object.assert_called_once_with(
+            Bucket='test-bucket', Key='products/book.webp',
+        )
+
+    @patch('storage.views.get_s3_client')
+    def test_invalid_requests_never_contact_storage(self, get_client):
+        self.client.force_login(self.user)
+        for url, payload in (
+            (self.presigned_url, {}),
+            (self.presigned_url, {'filename': '', 'content_type': 'image/webp'}),
+            (self.presigned_url, {'filename': 'book.webp', 'content_type': ''}),
+            (self.delete_url, {'key': ''}),
+        ):
+            with self.subTest(url=url, payload=payload):
+                response = self.client.post(url, payload)
+                self.assertEqual(response.status_code, 400)
+                get_client.assert_not_called()
+
+    @override_settings(AWS_STORAGE_BUCKET_NAME='test-bucket')
+    @patch('storage.views.get_s3_client')
+    def test_custom_upload_prefix_is_used_for_the_signed_key(self, get_client):
+        get_client.return_value.generate_presigned_url.return_value = 'https://storage.test/upload'
+        self.client.force_login(self.user)
+        response = self.client.post(self.presigned_url, {
+            'filename': 'avatar.png', 'content_type': 'image/png', 'prefix': 'avatars',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            'url': 'https://storage.test/upload', 'key': 'avatars/avatar.png',
+        })
+        get_client.return_value.generate_presigned_url.assert_called_once_with(
+            'put_object', Params={
+                'Bucket': 'test-bucket', 'Key': 'avatars/avatar.png', 'ContentType': 'image/png',
+            }, ExpiresIn=3600,
         )
