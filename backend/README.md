@@ -1,6 +1,6 @@
 # Local Stripe Checkout
 
-Checkout accepts test card payments and marks an order paid only through the
+Checkout accepts test card payments and no-cost orders, and marks an order paid only through the
 signed `checkout.session.completed` webhook at `/api/payments/webhook/`.
 The Checkout Session contains `metadata.order_number`; the webhook calls
 `Order.mark_paid()`. Returning to the frontend does not confirm payment.
@@ -50,8 +50,9 @@ Reference: https://docs.stripe.com/checkout/fulfillment
 ## Payment state ownership
 
 - `Order.place()` creates the pending reservation and reserves the product.
-- `CreateCheckoutSessionView` creates a card-only, one-time Checkout Session.
-  Both Session and PaymentIntent metadata contain `order_number`.
+- `CreateCheckoutSessionView` creates a one-time Checkout Session using cards
+  for positive totals and no-cost Checkout for zero totals. Session metadata
+  and PaymentIntent metadata (when present) contain `order_number`.
 - `StripeWebhookView` verifies the raw request signature, reads the **Session**
   metadata, and queries `Order.number`. It does not handle
   `payment_intent.succeeded`. No Session/PaymentIntent/PaymentMethod IDs are
@@ -128,3 +129,44 @@ docker compose --profile dev exec backend python manage.py complete_orders
 
 Celery periodic scheduling reference:
 https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html
+
+## Personalised chat offers
+
+Sellers send offers through the authenticated `/ws/notifications/` connection:
+
+```json
+{"type":"create_offer","conversation_id":123,"price":"42.50"}
+```
+
+Only the listing's trading seller can send an offer, while the listing is
+available. Prices are decimal AUD amounts from zero through the listing price
+at sending time, inclusive. Offers are stored with the chat message and a fixed
+30-minute deadline. Both participants receive the existing `chat_message` event
+with `message.type = "offer"` and an `offer` object containing its ID, price,
+original price, expiry, status, and accepted order details. Validation failures
+return `offer_error` to the sender. Plain message endpoints cannot create offers.
+
+The buyer accepts through the normal `POST /api/orders/` endpoint, supplying
+`product_id`, `offer_id`, and `is_delivery`. The server verifies the intended buyer,
+product, deadline, and availability under database locks; it copies the stored
+offer price into the order. Repeated acceptance returns the same pending order.
+The listing price stays unchanged. Delivery fees and the usual 5% service
+surcharge still apply. `chat_offer_updated` and `order_updated` events refresh both
+participants' views after reservation. Reconnecting reloads persisted offers.
+
+Payment continues through `/api/payments/checkout/{order_number}/`. The reservation
+expires at the offer's original deadline, so checkout does not extend the offer.
+The countdown disables expired offers locally; the server independently rejects
+expired acceptance/payment and refunds late paid webhook deliveries through the
+existing reservation handling. Cancelled or expired accepted offers cannot be
+reused. Sending an offer alone does not reserve a listing.
+
+Zero-total orders use Stripe's no-cost Checkout and are confirmed only by a signed
+`checkout.session.completed` event with `payment_status = "no_payment_required"`
+and `amount_total = 0`, matched to a zero-total order. Positive card totals below
+A$0.50 cannot be processed by Stripe; the chat and checkout endpoint explain this
+limit without increasing the agreed price.
+
+References:
+- https://docs.stripe.com/payments/checkout/no-cost-orders
+- https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts

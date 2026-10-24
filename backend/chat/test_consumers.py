@@ -122,3 +122,54 @@ class NotificationConsumerTests(TransactionTestCase):
         # Should not echo back or save
         self.assertTrue(await comm.receive_nothing())
         await comm.disconnect()
+
+    async def test_seller_offer_is_persisted_and_broadcast_only_to_participants(self):
+        clients = []
+        for user in (self.seller, self.buyer, self.other_user):
+            client = WebsocketCommunicator(NotificationConsumer.as_asgi(), '/ws/notifications/')
+            client.scope['user'] = user
+            await client.connect()
+            clients.append(client)
+        await clients[0].send_json_to({
+            'type': 'create_offer', 'conversation_id': self.conversation.pk, 'price': '12.50',
+        })
+        seller_event = await clients[0].receive_json_from()
+        buyer_event = await clients[1].receive_json_from()
+        self.assertEqual(seller_event, buyer_event)
+        self.assertEqual(buyer_event['type'], 'chat_message')
+        self.assertEqual(buyer_event['message']['offer']['price'], '12.50')
+        self.assertEqual(buyer_event['message']['offer']['status'], 'active')
+        self.assertTrue(await clients[2].receive_nothing())
+        from .models import Offer
+        self.assertEqual(await sync_to_async(Offer.objects.count)(), 1)
+        for client in clients:
+            await client.disconnect()
+
+    async def test_invalid_offers_report_errors_without_disconnect_or_persistence(self):
+        client = WebsocketCommunicator(NotificationConsumer.as_asgi(), '/ws/notifications/')
+        client.scope['user'] = self.buyer
+        await client.connect()
+        await client.send_json_to({'type': 'create_offer', 'conversation_id': self.conversation.pk, 'price': '10'})
+        self.assertEqual((await client.receive_json_from())['type'], 'offer_error')
+        await client.send_json_to({'message_type': 'offer', 'message': 'Forged offer', 'conversation_id': self.conversation.pk})
+        self.assertTrue(await client.receive_nothing())
+        await client.send_json_to({'message': 'Still connected', 'conversation_id': self.conversation.pk})
+        self.assertEqual((await client.receive_json_from())['message']['text'], 'Still connected')
+        await client.disconnect()
+
+    async def test_open_socket_rechecks_seller_permissions_before_creating_offer(self):
+        from .models import Offer
+
+        client = WebsocketCommunicator(NotificationConsumer.as_asgi(), '/ws/notifications/')
+        client.scope['user'] = self.seller
+        await client.connect()
+        try:
+            for flags in ({'is_active': False}, {'is_active': True, 'is_staff': True}):
+                await sync_to_async(User.objects.filter(pk=self.seller.pk).update)(**flags)
+                await client.send_json_to({
+                    'type': 'create_offer', 'conversation_id': self.conversation.pk, 'price': '10.00',
+                })
+                self.assertEqual((await client.receive_json_from())['type'], 'offer_error')
+                self.assertEqual(await sync_to_async(Offer.objects.count)(), 0)
+        finally:
+            await client.disconnect()

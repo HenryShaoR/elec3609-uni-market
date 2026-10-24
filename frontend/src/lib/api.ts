@@ -240,6 +240,7 @@ export interface Order {
   price: string;
   delivery_fee: string | null;
   total: string;
+  refunded_amount: string;
   created_at: string;
   expires_at: string;
   closed_at: string | null;
@@ -482,6 +483,11 @@ export interface Conversation {
     title: string;
     price: string;
     cover_url: string | null;
+    status: "available" | "reserved" | "sold";
+    is_deleted: boolean;
+    allows_pickup: boolean;
+    allows_delivery: boolean;
+    delivery_fee: string | null;
   };
   buyer: User;
   seller: User;
@@ -496,9 +502,20 @@ export interface Conversation {
 export interface Message {
   id: number;
   sender: number;
-  type: "text" | "image";
+  type: "text" | "image" | "offer";
   text: string;
   created_at: string;
+  offer?: ChatOffer | null;
+}
+
+export interface ChatOffer {
+  id: number;
+  price: string;
+  original_price: string;
+  expires_at: string;
+  status: "active" | "accepted" | "expired" | "unavailable";
+  order_number: string | null;
+  order_status: Order["status"] | null;
 }
 
 export interface CatalogMeta {
@@ -680,12 +697,13 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  reserveProduct: (productId: number, isDelivery?: boolean) =>
+  reserveProduct: (productId: number, isDelivery?: boolean, offerId?: number) =>
     request<Order>("/api/orders/", {
       method: "POST",
       body: JSON.stringify({
         product_id: productId,
         is_delivery: isDelivery ?? null,
+        offer_id: offerId,
       }),
     }),
 

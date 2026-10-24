@@ -54,7 +54,8 @@ class OrderViewSet(
             order = Order.place(
                 request.user, 
                 payload.validated_data['product_id'],
-                is_delivery=payload.validated_data.get('is_delivery')
+                is_delivery=payload.validated_data.get('is_delivery'),
+                offer_id=payload.validated_data.get('offer_id'),
             )
         except ReservationError as failure:
             return Response(

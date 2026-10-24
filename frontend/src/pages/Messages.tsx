@@ -25,6 +25,8 @@ import { ImageContainer } from "../components/ImageContainer.tsx";
 import { formatTime } from "../lib/date";
 import { formatMoney } from "../lib/product";
 import { useToast } from "../contexts/ToastContext";
+import { OfferComposer } from "../components/OfferComposer";
+import { ChatOfferCard } from "../components/ChatOfferCard";
 
 export function Messages() {
   const { user } = useOutletContext<{ user: User | null }>();
@@ -43,9 +45,9 @@ export function Messages() {
   const [warningDismissed, setWarningDismissed] = useState(
     () => sessionStorage.getItem("chat_warning_dismissed") === "true",
   );
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { subscribe, send } = useSocket();
+  const { subscribe, send, readyState } = useSocket();
   const navigate = useNavigate();
   const { addToast } = useToast();
   const [isDragOver, setIsDragOver] = useState(false);
@@ -114,7 +116,7 @@ export function Messages() {
 
   useEffect(() => {
     api.conversations().then(setConversations).catch(console.error);
-  }, []);
+  }, [readyState]);
 
   useEffect(() => {
     if (!activeConvIdStr && conversations.length > 0) {
@@ -123,10 +125,12 @@ export function Messages() {
   }, [activeConvIdStr, conversations, navigate]);
 
   useEffect(() => {
+    let disposed = false;
     if (activeConvId) {
       api
         .messages(activeConvId)
         .then((data) => {
+          if (disposed) return;
           setMessages(data);
           // Clear unread count when conversation is opened and messages are fetched
           setConversations((prev) => {
@@ -155,7 +159,28 @@ export function Messages() {
         })
         .catch(console.error);
 
+      const refreshOffers = () => {
+        Promise.all([api.conversations(), api.messages(activeConvId)])
+          .then(([items, history]) => {
+            if (disposed) return;
+            setConversations(items);
+            setMessages(history);
+          })
+          .catch(console.error);
+      };
+      // Another buyer's hold can expire without a socket event for this buyer.
+      const refreshTimer =
+        activeConv?.product.status === "reserved"
+          ? setInterval(refreshOffers, 10000)
+          : undefined;
+
       const unsubscribe = subscribe((data) => {
+        if (
+          data.type === "order_updated" ||
+          data.type === "chat_offer_updated"
+        ) {
+          refreshOffers();
+        }
         if (data.type === "chat_read_receipt") {
           setReadBoundaries((prev) => {
             if (data.conversation_id === activeConvId) {
@@ -217,14 +242,26 @@ export function Messages() {
       });
 
       return () => {
+        disposed = true;
+        clearInterval(refreshTimer);
         unsubscribe();
       };
     }
-  }, [activeConvId, user?.id, refreshBadges, send, subscribe]);
+  }, [
+    activeConvId,
+    activeConv?.product.status,
+    user?.id,
+    refreshBadges,
+    send,
+    subscribe,
+    readyState,
+  ]);
 
+  const lastMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    const history = messagesScrollRef.current;
+    history?.scrollTo({ top: history.scrollHeight, behavior: "smooth" });
+  }, [activeConvId, lastMessageId]);
 
   const handleSend = () => {
     if (!input.trim() || !activeConvId) return;
@@ -469,7 +506,7 @@ export function Messages() {
 
       {/* Chat Area */}
       <div
-        className="relative flex-1 min-w-0 overflow-hidden flex flex-col bg-surface"
+        className="relative flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col bg-surface"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -489,7 +526,7 @@ export function Messages() {
               </div>
             )}
             {/* Chat Header */}
-            <div className="flex items-center justify-between border-b border-line px-4 py-2">
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
               <Link
                 to={`/users/${getOtherUser(activeConv).username}`}
                 className="flex items-center gap-3 hover:bg-paper/50 px-4 py-2 rounded-xl transition-colors duration-200"
@@ -539,7 +576,7 @@ export function Messages() {
             </div>
 
             {!warningDismissed && (
-              <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex items-center justify-center gap-2">
+              <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex shrink-0 items-center justify-center gap-2">
                 <ShieldAlert className="size-4 shrink-0" />
                 Never pay outside UniMarket. Keep all communication on the
                 platform.
@@ -557,7 +594,10 @@ export function Messages() {
             )}
 
             {/* Messages Area */}
-            <div className="flex-1 min-w-0 overflow-y-auto p-6 flex flex-col gap-4">
+            <div
+              ref={messagesScrollRef}
+              className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain p-6 flex flex-col gap-4"
+            >
               {messages.map((msg, index) => {
                 const isMe = msg.sender === user?.id;
                 const { myReadCount, otherReadCount, initialCount } =
@@ -569,7 +609,7 @@ export function Messages() {
                 const isOtherLastRead = index === otherReadCount - 1 && isMe;
 
                 return (
-                  <div key={msg.id} className="flex flex-col">
+                  <div key={msg.id} className="flex shrink-0 flex-col">
                     {isNewMessageBoundary && (
                       <div className="flex items-center my-4 opacity-80">
                         <div className="flex-1 border-t border-brand/30"></div>
@@ -583,17 +623,27 @@ export function Messages() {
                       className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}
                     >
                       <div
-                        className={`max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
-                          isMe
-                            ? msg.type === "image"
-                              ? "rounded-br-sm"
-                              : "bg-brand-deep text-white rounded-br-sm"
-                            : msg.type === "image"
-                              ? "rounded-bl-sm border border-line"
-                              : "bg-paper text-ink border border-line rounded-bl-sm"
-                        }`}
+                        className={
+                          msg.offer
+                            ? "max-w-full sm:max-w-[85%]"
+                            : `max-w-[70%] wrap-break-word whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
+                                isMe
+                                  ? msg.type === "image"
+                                    ? "rounded-br-sm"
+                                    : "bg-brand-deep text-white rounded-br-sm"
+                                  : msg.type === "image"
+                                    ? "rounded-bl-sm border border-line"
+                                    : "bg-paper text-ink border border-line rounded-bl-sm"
+                              }`
+                        }
                       >
-                        {msg.type === "image" ? (
+                        {msg.offer ? (
+                          <ChatOfferCard
+                            offer={msg.offer}
+                            conversation={activeConv}
+                            isBuyer={activeConv.buyer.id === user?.id}
+                          />
+                        ) : msg.type === "image" ? (
                           <ImageContainer
                             src={msg.text}
                             alt="Image message"
@@ -620,7 +670,7 @@ export function Messages() {
               {pendingMessages.map((msg) => (
                 <div
                   key={msg.id}
-                  className="flex flex-col items-end opacity-60"
+                  className="flex shrink-0 flex-col items-end opacity-60"
                 >
                   <div
                     className={`max-w-[70%] wrap-break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
@@ -644,10 +694,9 @@ export function Messages() {
                   </div>
                 </div>
               ))}
-              <div ref={messagesEndRef} />
             </div>
 
-            <div className="p-4 bg-paper border-t border-line flex gap-2">
+            <div className="relative shrink-0 p-4 bg-paper border-t border-line flex gap-2">
               <input
                 type="file"
                 accept="image/*"
@@ -669,6 +718,9 @@ export function Messages() {
               >
                 <ImageIcon className="size-5" />
               </button>
+              {activeConv.seller.id === user?.id && (
+                <OfferComposer key={activeConv.id} conversation={activeConv} />
+              )}
               <input
                 type="text"
                 placeholder="Type a message..."
