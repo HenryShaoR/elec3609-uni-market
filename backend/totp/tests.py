@@ -1,4 +1,5 @@
 import time
+from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -132,6 +133,57 @@ class TOTPDeviceModelTest(TestCase):
         replay_success, msg = device.verify_token(token, window=1, timestamp=now)
         self.assertFalse(replay_success)
         self.assertIn('already been used', msg)
+
+    def test_expired_token_does_not_confirm_device_or_record_usage(self):
+        device = TOTPDevice.objects.create(
+            user=self.user, secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+        )
+        now = 1700000000.0
+        token = get_totp_token(device.secret, timestamp=now - 90)
+        success, message = device.verify_token(token, timestamp=now)
+        self.assertFalse(success)
+        self.assertEqual(message, 'Invalid or expired TOTP token.')
+        device.refresh_from_db()
+        self.assertFalse(device.is_confirmed)
+        self.assertIsNone(device.last_verified_step)
+        self.assertIsNone(device.last_used_at)
+
+    def test_newer_token_is_accepted_after_replay_is_rejected(self):
+        device = TOTPDevice.objects.create(
+            user=self.user, secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+        )
+        now = 1700000000.0
+        first = get_totp_token(device.secret, timestamp=now)
+        self.assertTrue(device.verify_token(first, timestamp=now)[0])
+        self.assertFalse(device.verify_token(first, timestamp=now)[0])
+        newer = get_totp_token(device.secret, timestamp=now + 30)
+        self.assertTrue(device.verify_token(newer, timestamp=now + 30)[0])
+        device.refresh_from_db()
+        self.assertEqual(device.last_verified_step, int((now + 30) // 30))
+        self.assertTrue(device.is_confirmed)
+
+    def test_regenerating_confirmed_device_resets_replay_state_and_invalidates_old_secret(self):
+        old_secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+        new_secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+        now = 1700000000.0
+        device = TOTPDevice.objects.create(user=self.user, secret=old_secret)
+        old_token = get_totp_token(old_secret, timestamp=now)
+        self.assertTrue(device.verify_token(old_token, timestamp=now)[0])
+
+        with patch('totp.models.generate_totp_secret', return_value=new_secret):
+            regenerated = TOTPDevice.create_or_regenerate(self.user)
+
+        self.assertEqual(regenerated.pk, device.pk)
+        self.assertEqual(TOTPDevice.objects.filter(user=self.user).count(), 1)
+        self.assertEqual(regenerated.secret, new_secret)
+        self.assertFalse(regenerated.is_confirmed)
+        self.assertIsNone(regenerated.last_verified_step)
+        self.assertFalse(regenerated.verify_token(old_token, timestamp=now)[0])
+        new_token = get_totp_token(new_secret, timestamp=now)
+        self.assertTrue(regenerated.verify_token(new_token, timestamp=now)[0])
+        regenerated.refresh_from_db()
+        self.assertTrue(regenerated.is_confirmed)
+        self.assertEqual(regenerated.last_verified_step, int(now // 30))
 
 
 class TOTPAPITests(TestCase):
@@ -391,4 +443,151 @@ class TOTPAPITests(TestCase):
         me_res = self.client.get(me_url)
         self.assertEqual(me_res.status_code, 200)
         self.assertEqual(me_res.json()['user']['id'], self.user.id)
+
+
+class TOTPValidationTests(TestCase):
+    """Validate account lookup, token input, and authentication side effects."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username='mfa_reader', email='mfa_reader@sydney.edu.au',
+        )
+        cls.inactive = User.objects.create_user(
+            username='mfa_inactive', email='mfa_inactive@sydney.edu.au', is_active=False,
+        )
+
+    def post(self, endpoint, payload):
+        return self.client.post(
+            reverse(f'totp:{endpoint}'), payload, content_type='application/json',
+        )
+
+    def test_generate_resolves_username_and_email_case_insensitively(self):
+        for identifier in ('MFA_READER', 'MFA_READER@SYDNEY.EDU.AU'):
+            with self.subTest(identifier=identifier):
+                response = self.post('generate', {'identifier': identifier})
+                self.assertEqual(response.status_code, 200)
+                device = TOTPDevice.objects.get(user=self.user)
+                self.assertEqual(response.json()['user_id'], self.user.pk)
+                self.assertEqual(response.json()['secret'], device.secret)
+                self.assertEqual(TOTPDevice.objects.count(), 1)
+                self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_unknown_identifier_cannot_generate_or_verify_device(self):
+        for endpoint in ('generate', 'verify'):
+            with self.subTest(endpoint=endpoint):
+                response = self.post(endpoint, {
+                    'identifier': 'missing@sydney.edu.au', 'token': '123456',
+                })
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['identifier'], [
+                    'No active user found with this username or email.',
+                ])
+                self.assertFalse(TOTPDevice.objects.exists())
+                self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_inactive_accounts_are_rejected_by_id_username_and_email(self):
+        device = TOTPDevice.create_or_regenerate(self.inactive)
+        for endpoint in ('generate', 'verify'):
+            for identity in (
+                {'user_id': self.inactive.pk},
+                {'identifier': self.inactive.username},
+                {'identifier': self.inactive.email.upper()},
+            ):
+                with self.subTest(endpoint=endpoint, identity=identity):
+                    response = self.post(endpoint, {**identity, 'token': device.generate_token()})
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn(next(iter(identity)), response.json())
+                    device.refresh_from_db()
+                    self.assertFalse(device.is_confirmed)
+                    self.assertIsNone(device.last_verified_step)
+                    self.assertIsNone(device.last_used_at)
+                    self.assertEqual(TOTPDevice.objects.count(), 1)
+                    self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_verify_unknown_user_id_does_not_create_session(self):
+        response = self.post('verify', {'user_id': self.inactive.pk + 1000, 'token': '123456'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['user_id'], ['No active user found with this ID.'])
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_verify_requires_an_identity_before_login(self):
+        for identity in ({}, {'identifier': ''}):
+            with self.subTest(identity=identity):
+                response = self.post('verify', {**identity, 'token': '123456'})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('user_id', response.json())
+                self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_verify_resolves_case_insensitive_username_and_email(self):
+        device = TOTPDevice.create_or_regenerate(self.user)
+        for identifier in (self.user.username.upper(), self.user.email.upper()):
+            with self.subTest(identifier=identifier):
+                response = self.post('verify', {
+                    'identifier': identifier, 'token': device.generate_token(),
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.json()['verified'])
+                self.assertEqual(response.json()['user']['id'], self.user.pk)
+                self.assertEqual(self.client.session['_auth_user_id'], str(self.user.pk))
+                device.refresh_from_db()
+                self.assertTrue(device.is_confirmed)
+                self.assertIsNotNone(device.last_verified_step)
+                self.assertIsNotNone(device.last_used_at)
+                self.client.logout()
+                # Reset replay state so each lookup is tested with a fresh login.
+                device.last_verified_step = None
+                device.save(update_fields=['last_verified_step'])
+
+    def test_authenticated_user_can_verify_without_repeating_identity(self):
+        device = TOTPDevice.create_or_regenerate(self.user)
+        self.client.force_login(self.user)
+        response = self.post('verify', {'token': device.generate_token()})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['user']['id'], self.user.pk)
+        device.refresh_from_db()
+        self.assertTrue(device.is_confirmed)
+
+    def test_formatted_six_digit_token_is_normalized_and_verified(self):
+        device = TOTPDevice.create_or_regenerate(self.user)
+        token = device.generate_token()
+        response = self.post('verify', {
+            'user_id': self.user.pk, 'token': f' {token[:3]} - {token[3:]} ',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['verified'])
+        self.assertEqual(self.client.session['_auth_user_id'], str(self.user.pk))
+
+    def test_malformed_tokens_do_not_confirm_device_or_create_session(self):
+        device = TOTPDevice.create_or_regenerate(self.user)
+        for token in ('abcdef', '123-45', '1234567', '', None):
+            with self.subTest(token=token):
+                response = self.post('verify', {'user_id': self.user.pk, 'token': token})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('token', response.json())
+                device.refresh_from_db()
+                self.assertFalse(device.is_confirmed)
+                self.assertIsNone(device.last_used_at)
+                self.assertIsNone(device.last_verified_step)
+                self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_missing_token_returns_field_error(self):
+        response = self.post('verify', {'user_id': self.user.pk})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('token', response.json())
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_disabling_absent_device_is_idempotent(self):
+        self.client.force_login(self.user)
+        for _ in range(2):
+            response = self.post('disable', {})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {'detail': 'TOTP MFA was not enabled.'})
+            self.assertFalse(TOTPDevice.objects.exists())
+
+    def test_anonymous_request_cannot_disable_existing_device(self):
+        device = TOTPDevice.create_or_regenerate(self.user)
+        response = self.post('disable', {})
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(TOTPDevice.objects.filter(pk=device.pk).exists())
 
