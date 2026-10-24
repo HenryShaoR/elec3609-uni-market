@@ -45,7 +45,7 @@ export function Messages() {
   const [warningDismissed, setWarningDismissed] = useState(
     () => sessionStorage.getItem("chat_warning_dismissed") === "true",
   );
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { subscribe, send, readyState } = useSocket();
   const navigate = useNavigate();
@@ -259,7 +259,8 @@ export function Messages() {
 
   const lastMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const history = messagesScrollRef.current;
+    history?.scrollTo({ top: history.scrollHeight, behavior: "smooth" });
   }, [activeConvId, lastMessageId]);
 
   const handleSend = () => {
@@ -505,7 +506,7 @@ export function Messages() {
 
       {/* Chat Area */}
       <div
-        className="relative flex-1 min-w-0 overflow-hidden flex flex-col bg-surface"
+        className="relative flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col bg-surface"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -525,7 +526,7 @@ export function Messages() {
               </div>
             )}
             {/* Chat Header */}
-            <div className="flex items-center justify-between border-b border-line px-4 py-2">
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
               <Link
                 to={`/users/${getOtherUser(activeConv).username}`}
                 className="flex items-center gap-3 hover:bg-paper/50 px-4 py-2 rounded-xl transition-colors duration-200"
@@ -575,7 +576,7 @@ export function Messages() {
             </div>
 
             {!warningDismissed && (
-              <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex items-center justify-center gap-2">
+              <div className="bg-paper p-3 text-xs text-center border-b border-line text-ink-soft flex shrink-0 items-center justify-center gap-2">
                 <ShieldAlert className="size-4 shrink-0" />
                 Never pay outside UniMarket. Keep all communication on the
                 platform.
@@ -593,7 +594,10 @@ export function Messages() {
             )}
 
             {/* Messages Area */}
-            <div className="flex-1 min-w-0 overflow-y-auto p-6 flex flex-col gap-4">
+            <div
+              ref={messagesScrollRef}
+              className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain p-6 flex flex-col gap-4"
+            >
               {messages.map((msg, index) => {
                 const isMe = msg.sender === user?.id;
                 const { myReadCount, otherReadCount, initialCount } =
@@ -605,7 +609,7 @@ export function Messages() {
                 const isOtherLastRead = index === otherReadCount - 1 && isMe;
 
                 return (
-                  <div key={msg.id} className="flex flex-col">
+                  <div key={msg.id} className="flex shrink-0 flex-col">
                     {isNewMessageBoundary && (
                       <div className="flex items-center my-4 opacity-80">
                         <div className="flex-1 border-t border-brand/30"></div>
@@ -666,7 +670,7 @@ export function Messages() {
               {pendingMessages.map((msg) => (
                 <div
                   key={msg.id}
-                  className="flex flex-col items-end opacity-60"
+                  className="flex shrink-0 flex-col items-end opacity-60"
                 >
                   <div
                     className={`max-w-[70%] wrap-break-words whitespace-pre-wrap rounded-2xl ${msg.type === "image" ? "overflow-hidden" : "px-4 py-2.5 text-sm"} ${
@@ -690,10 +694,9 @@ export function Messages() {
                   </div>
                 </div>
               ))}
-              <div ref={messagesEndRef} />
             </div>
 
-            <div className="relative p-4 bg-paper border-t border-line flex gap-2">
+            <div className="relative shrink-0 p-4 bg-paper border-t border-line flex gap-2">
               <input
                 type="file"
                 accept="image/*"
