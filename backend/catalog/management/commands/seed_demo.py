@@ -88,6 +88,23 @@ class Command(BaseCommand):
                 user.save(update_fields=['password'])
             sellers.append(user)
 
+        admin_user, admin_created = User.objects.get_or_create(
+            username='admin',
+            defaults={
+                'email': 'admin@sydney.edu.au',
+                'display_name': 'Administrator',
+                'is_staff': True,
+                'is_superuser': True,
+            },
+        )
+        if admin_created:
+            admin_user.set_password('Market!2026')
+            admin_user.save(update_fields=['password'])
+        elif not admin_user.is_staff or not admin_user.is_superuser:
+            admin_user.is_staff = True
+            admin_user.is_superuser = True
+            admin_user.save(update_fields=['is_staff', 'is_superuser'])
+
         categories = {category.slug: category for category in Category.objects.all()}
         tags = {tag.slug: tag for tag in Tag.objects.all()}
 
