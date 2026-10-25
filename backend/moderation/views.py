@@ -171,7 +171,7 @@ class ReportViewSet(
                         status=status.HTTP_404_NOT_FOUND,
                     )
                 if order.status not in (
-                    Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED,
+                    Order.Status.PAID, Order.Status.UNDER_REVIEW,
                 ):
                     return Response(
                         {'detail': 'A ticket can only be raised for an order that has been paid.'},
