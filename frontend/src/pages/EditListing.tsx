@@ -162,10 +162,10 @@ export function EditListing() {
 
       <form
         onSubmit={handleSubmit}
-        className="grid grid-cols-1 lg:grid-cols-[4fr_3fr] gap-8"
+        className="grid grid-cols-1 items-start lg:grid-cols-[minmax(0,4fr)_minmax(0,3fr)] gap-8"
       >
         {/* Left column: Images */}
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <label className="text-sm font-medium text-ink">Images</label>
           <ProductGallery
             title={title || "Listing image"}

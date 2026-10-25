@@ -58,16 +58,16 @@ export function ProductGallery({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex w-full min-w-0 flex-col gap-3">
       <div
-        className={`group relative ${aspect} overflow-hidden rounded-2xl border border-line`}
+        className={`group relative ${aspect} w-full overflow-hidden rounded-2xl border border-line`}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
         <ImageContainer
           src={current?.url}
           alt={title}
-          className={`${aspect} rounded-2xl size-full animate-rise object-cover [animation-duration:0.35s]`}
+          className="rounded-2xl size-full animate-rise object-cover [animation-duration:0.35s]"
         />
 
         {editable && current && onRemove && (
