@@ -43,11 +43,6 @@ services:
     env_file:
       - ./backend/.env
     environment: &backend-database
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_HOST: db
-      DB_PORT: "5432"
       CELERY_BROKER_URL: redis://redis:6379/2
       CHANNEL_REDIS_URL: redis://redis:6379/3
     restart: unless-stopped
