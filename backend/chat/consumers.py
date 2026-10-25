@@ -15,6 +15,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             await self.close()
             return
 
+        # All of a user's open connections receive the same chat and badge events.
         self.room_group_name = f'user_{self.user.id}'
 
         # Join room group
@@ -67,6 +68,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             conversation_id = data.get('conversation_id')
             if not conversation_id:
                 return
+            # Read receipts require membership, just like sending a message.
             is_participant, other_user_id = await self.verify_participant(conversation_id, self.user)
             if not is_participant:
                 return
@@ -178,6 +180,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             text=text,
             type=msg_type
         )
+        # Sending marks the current message history as read for the sender only.
         total_messages = conversation.messages.count()
         if user == conversation.buyer:
             conversation.buyer_read_count = total_messages

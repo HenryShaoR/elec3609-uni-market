@@ -121,6 +121,7 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only_fields = ['seller', 'created_at', 'updated_at']
 
     def to_internal_value(self, data):
+        # Normalize either tag payload shape into the writable name list.
         if isinstance(data, dict) and 'tags' in data and 'tag_names' not in data:
             data = data.copy()
             raw_tags = data['tags']
@@ -226,6 +227,7 @@ class ProductSerializer(serializers.ModelSerializer):
         errors = {}
         instance = self.instance
 
+        # Validate partial updates against the saved trade settings.
         pickup = attrs.get(
             'allows_pickup', instance.allows_pickup if instance else True
         )
@@ -288,6 +290,7 @@ class ProductSerializer(serializers.ModelSerializer):
             instance.tags.set(self._resolve_tags(tag_names))
         elif tags is not None:
             instance.tags.set(tags)
+        # Omitted images keep the current set; a supplied list replaces it entirely.
         if images_data is not None:
             instance.images.all().delete()
             for img_data in images_data:

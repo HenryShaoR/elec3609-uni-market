@@ -1,3 +1,35 @@
+# Reset and seed the local database
+
+From the repository root, load the repeatable PostgreSQL seed:
+
+```sh
+docker compose stop backend backend-prod celery
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < backend/seed_demo.sql
+docker compose --profile dev up -d backend celery
+```
+
+For production-profile local development, start `backend-prod celery` with
+`--profile prod` instead. Apply migrations before loading the seed.
+
+This deletes all application data, including sessions, orders, reports, payment
+records and two-factor devices, and resets identity sequences in one transaction.
+It retains Django's migration, content-type and permission metadata.
+
+The seed creates `admin@uni.edu` (staff/superuser), `alice@uni.edu`, `bob@uni.edu`,
+`charlie@uni.edu` and `diana@uni.edu`. All five passwords are `abcd1234`.
+It reuses the 28 listings and 10 ratings from the existing `seed_demo` command,
+assigning them to the four students. Listings start available except the sold
+keyboard and mathematics textbook associated with the demo orders.
+
+- Bob reports Alice's **Organic Chemistry 9th ed** listing. Charlie votes to
+  uphold and Diana votes to dismiss, leaving a 1:1 tie. The report stays open:
+  community resolution currently requires at least three votes.
+- Bob reports his paid **Mechanical keyboard** order from Alice,
+  `UM-23456789`, with no votes. The order is `under_review`, with its completion
+  timer paused and 167 hours remaining, matching the application's report flow.
+- Alice has a completed purchase of Bob's **Engineering Mathematics 5th** textbook,
+  `UM-3456789A`, for A$55. Bob has the matching earning and A$55 balance.
+
 # Local Stripe Checkout
 
 Checkout accepts test card payments and no-cost orders, and marks an order paid only through the

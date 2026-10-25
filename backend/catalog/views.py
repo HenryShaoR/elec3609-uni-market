@@ -54,6 +54,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         return ProductSerializer
 
     def get_queryset(self):
+        # Release expired holds before returning listing availability.
         Order.objects.release_expired()
         products = (
             Product.objects.select_related('seller', 'category')
@@ -107,6 +108,7 @@ class ProductViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         with transaction.atomic():
             Order.objects.release_expired()
+            # Serialize deletion with checkout so an active reservation is preserved.
             product = (
                 Product.all_objects.select_for_update()
                 .filter(pk=self.kwargs['pk'])
@@ -173,6 +175,7 @@ class SavedProductViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
+        # Hide unavailable accounts and removed listings without deleting saved entries.
         return (
             SavedProduct.objects.filter(
                 user=self.request.user,

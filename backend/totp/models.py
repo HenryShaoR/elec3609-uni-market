@@ -89,6 +89,7 @@ class TOTPDevice(models.Model):
             defaults={'secret': new_secret, 'is_confirmed': False},
         )
         if not created:
+            # A replacement secret requires fresh confirmation and replay tracking.
             device.secret = new_secret
             device.is_confirmed = False
             device.last_verified_step = None

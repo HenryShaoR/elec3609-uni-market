@@ -8,6 +8,7 @@ from catalog.models import Product
 
 class ReportQuerySet(models.QuerySet):
     def update(self, **kwargs):
+        # Route ticket transitions through save() so order timers stay in sync.
         if {'status', 'order', 'order_id', 'product', 'product_id', 'reporter', 'reporter_id'} & kwargs.keys():
             with transaction.atomic():
                 ids = list(self.order_by('product_id', 'pk').values_list('pk', flat=True))
@@ -101,6 +102,7 @@ class Report(models.Model):
         if self.product_id is None:
             raise IntegrityError('A ticket requires a product.')
         with transaction.atomic():
+            # Match the product-first lock order used by payment and settlement.
             Product.all_objects.select_for_update().get(pk=self.product_id)
             previous = None
             if self.pk:

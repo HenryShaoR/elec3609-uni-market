@@ -100,6 +100,7 @@ class MessageListView(generics.ListCreateAPIView):
             conversation.seller_read_count = total_messages
             updated = True
             
+        # Notify the other participant only when the read position advances.
         if updated:
             conversation.save(update_fields=['buyer_read_count', 'seller_read_count'])
             channel_layer = get_channel_layer()

@@ -42,6 +42,7 @@ class OrderQuerySet(models.QuerySet):
             with transaction.atomic():
                 candidate = Order.objects.get(pk=pk)
                 order = candidate._lock()
+                # Checkout may have completed since the expiry scan.
                 if order.status != Order.Status.PENDING or order.expires_at > now:
                     continue
                 order.status = Order.Status.EXPIRED
@@ -133,6 +134,7 @@ class Order(models.Model):
             else:
                 raise IntegrityError('Could not allocate an order number.')
         super().save(*args, **kwargs)
+        # Publish changes only after the database transaction commits.
         number, buyer_id, seller_id = self.number, self.buyer_id, self.seller_id
         transaction.on_commit(
             lambda: send_order_update(number, buyer_id, seller_id), robust=True,
@@ -168,6 +170,7 @@ class Order(models.Model):
             ).values_list('product_id', flat=True)
             product_ids = set(stale_products) | {product_id}
             list(Product.all_objects.select_for_update().filter(pk__in=product_ids).order_by('pk'))
+            # Serialize quota checks across this buyer's concurrent reservations.
             get_user_model().objects.select_for_update().get(pk=buyer.id)
             cls.objects.filter(
                 models.Q(buyer=buyer) | models.Q(product_id=product_id)
@@ -186,6 +189,7 @@ class Order(models.Model):
                 if offer.expires_at <= timezone.now():
                     raise ReservationError('This personalised offer has expired.', reason='offer_expired')
                 if offer.order_id:
+                    # Repeated acceptance reuses the pending reservation.
                     if offer.order.status == cls.Status.PENDING:
                         return offer.order
                     raise ReservationError('This personalised offer has already been used.', reason='offer_used')
@@ -219,6 +223,7 @@ class Order(models.Model):
             ).exists():
                 raise ReservationError('This listing is already reserved.')
 
+            # Infer the trade method only when the listing offers a single choice.
             if is_delivery is None:
                 if product.allows_delivery and not product.allows_pickup:
                     is_delivery = True
@@ -235,6 +240,7 @@ class Order(models.Model):
                 raise ReservationError('This listing does not offer face-to-face pickup.')
 
             ttl = timedelta(minutes=settings.ORDER_RESERVATION_TTL_MINUTES)
+            # Preserve the offer price without extending its original deadline.
             order = cls.objects.create(
                 product=product,
                 buyer=buyer,
@@ -283,6 +289,7 @@ class Order(models.Model):
             return
         now = now or timezone.now()
         unresolved = Report.objects.filter(order_id=self.pk, status__in=Report.OPEN_STATUSES).exists()
+        # Open tickets freeze the remaining time; the last closure resumes it.
         if unresolved:
             if self.completion_paused_at is None:
                 self.completion_remaining = (
@@ -317,6 +324,7 @@ class Order(models.Model):
             product = Product.all_objects.get(pk=locked.product_id)
             if product.is_deleted:
                 raise ReservationError('This listing has been removed.')
+            # Persist payment, the completion deadline and the sold listing together.
             locked.status = self.Status.PAID
             locked.closed_at = locked.paid_at = now
             locked.completion_due_at = now + timedelta(hours=168)
@@ -386,12 +394,14 @@ class Order(models.Model):
                     return False
                 raise ReservationError('This order is under review while tickets remain unresolved.')
             now = timezone.now()
+            # Legacy orders without a recorded deadline cannot settle automatically.
             if automatic and (
                 locked.status != self.Status.PAID or locked.paid_at is None
                 or locked.completion_paused_at is not None
                 or locked.completion_due_at is None or locked.completion_due_at > now
             ):
                 return False
+            # Commit completion and seller credit together to prevent repeat payouts.
             seller = get_user_model().objects.select_for_update().get(pk=locked.seller_id)
             locked.status = self.Status.COMPLETED
             locked.closed_at = now

@@ -14,6 +14,7 @@ def send_order_update(order_number, *user_ids):
 
 
 def send_badge_update(*user_ids):
+    # Clients refetch badge counts; the event carries no potentially stale totals.
     channel_layer = get_channel_layer()
     if not channel_layer:
         return

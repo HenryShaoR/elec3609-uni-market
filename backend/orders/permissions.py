@@ -12,6 +12,7 @@ class CanReserve(permissions.BasePermission):
         if user.is_staff:
             self.message = 'Administrators cannot reserve or purchase listings.'
             return False
+        # Suspended members retain read access to their existing orders.
         if request.method in permissions.SAFE_METHODS:
             return True
         return user.can_trade

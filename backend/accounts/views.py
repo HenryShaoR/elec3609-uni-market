@@ -98,6 +98,7 @@ class LoginView(APIView):
                 else status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
+        # Require the confirmed second factor before creating the login session.
         device = getattr(user, 'totp_device', None)
         has_totp = device is not None and device.is_confirmed
         if has_totp:
@@ -161,6 +162,7 @@ class SendOtpView(APIView):
 
         
         def background_otp_work():
+            # Keep the public response generic while suppressing ineligible sends.
             if purpose == 'password_reset' and user is None:
                 return
             if purpose == 'registration' and email_exists_any_status:
@@ -168,6 +170,7 @@ class SendOtpView(APIView):
 
             from django.contrib.auth.hashers import make_password
             code = generate_code()
+            # Cache only the code's hash, scoped to its email and purpose.
             cache.set(
                 f'otp_{purpose}_{email}',
                 {'code': make_password(code), 'attempts': 0},
@@ -200,6 +203,7 @@ class VerifyOtpView(APIView):
         email = serializer.validated_data['email']
         purpose = serializer.validated_data['purpose']
 
+        # Exchange the verified code for a short-lived, purpose-specific ticket.
         cache.delete(f'otp_{purpose}_{email}')
         ticket = generate_token()
         cache.set(f'ticket_{purpose}_{ticket}', email, timeout=settings.PASSWORD_RESET_TICKET_TTL_MINUTES * 60)
@@ -224,6 +228,7 @@ class PasswordResetConfirmView(APIView):
         user = User.objects.get(email=email)
         user.set_password(serializer.validated_data['password'])
         user.save(update_fields=['password'])
+        # The reset ticket cannot be reused after a successful password change.
         cache.delete(f'ticket_password_reset_{ticket}')
 
         return Response({'detail': 'Password updated. Log in with your new password.'})

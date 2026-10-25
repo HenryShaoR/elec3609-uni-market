@@ -33,6 +33,7 @@ def presigned_url(request):
     s3 = get_s3_client()
     key = f"{prefix}/{filename}"
 
+    # Let the client upload directly to S3 using a temporary signed URL.
     try:
         url = s3.generate_presigned_url(
             'put_object',

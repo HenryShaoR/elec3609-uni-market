@@ -33,6 +33,7 @@ def create_offer(user, conversation_id, data):
         price = payload.validated_data['price']
         if price > product.price:
             raise ValidationError('The offer price cannot exceed the original price.')
+        # Sending an offer records the price; acceptance reserves the listing later.
         message = Message.objects.create(
             conversation=conversation, sender=user, type=Message.Type.OFFER,
             text=f'Personalised offer: ${price:.2f}',
