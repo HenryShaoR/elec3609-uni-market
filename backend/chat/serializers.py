@@ -28,6 +28,7 @@ class OfferSerializer(serializers.ModelSerializer):
         fields = ['id', 'price', 'original_price', 'expires_at', 'status', 'order_number', 'order_status']
 
     def get_status(self, offer):
+        # A paid offer stays accepted even after its original deadline passes.
         if offer.order_id:
             if offer.order.status in ('paid', 'under_review', 'completed', 'refunded'):
                 return 'accepted'
@@ -86,6 +87,7 @@ class ConversationSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if not request or not request.user.is_authenticated:
             return 0
+        # Each participant's read count is a position in the shared message history.
         total = obj.messages.count()
         if request.user == obj.buyer:
             return max(0, total - obj.buyer_read_count)

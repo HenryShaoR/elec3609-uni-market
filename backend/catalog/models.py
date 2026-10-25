@@ -106,6 +106,7 @@ class Product(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = LiveProductManager()
+    # Order history and moderation still need access to removed listings.
     all_objects = models.Manager()
 
     class Meta:
@@ -227,6 +228,7 @@ class Product(models.Model):
             product.is_deleted = False
             product.deleted_at = None
             product.removed_by = ''
+            # A reservation survives restoration only if a pending order still holds it.
             if (
                 product.status == self.Status.RESERVED
                 and not product.orders.filter(status=Order.Status.PENDING).exists()

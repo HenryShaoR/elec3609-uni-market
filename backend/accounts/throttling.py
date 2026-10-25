@@ -3,6 +3,7 @@ from django.core.cache import cache
 
 
 def _key(identifier, request):
+    # Track failures per address and normalized identifier, not per session.
     ip = request.META.get('REMOTE_ADDR', 'unknown')
     return f'login-failures:{ip}:{identifier.strip().lower()}'
 

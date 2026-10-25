@@ -40,6 +40,7 @@ class OrderViewSet(
             'product', 'product__category', 'product__seller', 'buyer', 'seller', 'rating'
         ).prefetch_related('product__images')
 
+        # Every role filter stays scoped to the requesting user's own orders.
         role = self.request.query_params.get('role', '').strip()
         if role == 'buyer':
             return base.filter(buyer=user)
@@ -103,6 +104,7 @@ class OrderViewSet(
         score = payload.validated_data['score']
         comment = payload.validated_data.get('comment', '').strip()
 
+        # Rating again edits the review for this order rather than adding another.
         with transaction.atomic():
             Rating.objects.update_or_create(
                 order=order,

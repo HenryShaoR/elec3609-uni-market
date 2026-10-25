@@ -56,6 +56,7 @@ class CreateCheckoutSessionView(APIView):
         if order.expires_at <= timezone.now() or order.product.is_deleted:
             return Response({'detail': 'This reservation or offer has expired or is unavailable.'}, status=status.HTTP_409_CONFLICT)
 
+        # Check Stripe's minimum against the same cent amounts used in checkout.
         charge_cents = int(order.total * 100) + int(order.total * 100 * Decimal('0.05'))
         if 0 < charge_cents < 50:
             return Response(
@@ -99,6 +100,7 @@ class CreateCheckoutSessionView(APIView):
             })
 
             frontend_url = get_frontend_url(request)
+            # Redirects return to the order page; the signed webhook confirms payment.
             session_kwargs = {
                 'payment_method_types': ['card'],
                 'line_items': line_items,
@@ -139,6 +141,7 @@ class StripeWebhookView(APIView):
         sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
         endpoint_secret = settings.STRIPE_WEBHOOK_SECRET
 
+        # Verify the raw body before trusting checkout metadata.
         try:
             event = stripe.Webhook.construct_event(
                 payload, sig_header, endpoint_secret
@@ -151,6 +154,7 @@ class StripeWebhookView(APIView):
         if event.type == 'checkout.session.completed':
             session = event.data.object
             session_dict = session.to_dict()
+            # Free checkout must explicitly confirm that no payment is required.
             no_cost = (session_dict.get('payment_status') == 'no_payment_required'
                        and session_dict.get('amount_total') == 0)
             if session_dict.get('payment_status') != 'paid' and not no_cost:
@@ -164,6 +168,7 @@ class StripeWebhookView(APIView):
             if order_number:
                 try:
                     order = Order.objects.get(number=order_number)
+                    # Serialize webhook retries with reservation and settlement changes.
                     Product.all_objects.select_for_update().get(pk=order.product_id)
                     order = Order.objects.select_for_update().get(pk=order.pk)
                     if no_cost and order.total != 0:
@@ -182,6 +187,7 @@ class StripeWebhookView(APIView):
                                 
                             order.mark_paid()
                         except ReservationError:
+                            # A late payment cannot revive an expired or removed reservation.
                             # Refund the payment intent associated with the session
                             if payment_intent_id:
                                 stripe.Refund.create(payment_intent=payment_intent_id)
@@ -216,6 +222,7 @@ class StripeConnectView(APIView):
                 logger.error(str(e))
                 return Response({'detail': 'Unexpected error when communicating with Stripe.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+        # Reuse the connected account but issue a fresh onboarding link each time.
         try:
             frontend_url = get_frontend_url(request)
             account_link = stripe.AccountLink.create(
@@ -268,6 +275,7 @@ class PayoutView(APIView):
                 destination=user.stripe_account_id,
                 description='Payout from UniTrade'
             )
+            # Record the withdrawal only after Stripe accepts the transfer.
             Transaction.objects.create(
                 user=user,
                 amount=-user.balance,

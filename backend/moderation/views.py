@@ -158,6 +158,7 @@ class ReportViewSet(
 
             orders = Order.objects.filter(product=product, buyer=request.user)
             order = None
+            # Explicit order references take precedence over automatic association.
             if data.get('order_id'):
                 order_filter = (
                     Q(id=data['order_id'])
@@ -374,6 +375,7 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 )
                 send_badge_update(buyer.id)
 
+                # Unsettled orders pay the seller only the amount left after the refund.
                 if order.status in (Order.Status.PAID, Order.Status.UNDER_REVIEW):
                     seller_remainder = max_refund - refund_amount
                     if seller_remainder > Decimal('0'):
@@ -431,6 +433,7 @@ class AdminReportViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
             others = []
             if verdict == Report.Status.UPHELD:
+                # Apply the listing verdict to its other unresolved tickets before settlement.
                 batch_note = (
                     f'{note} {batch_suffix(product, outcome, report.pk)}'
                 ).strip()[:500]
@@ -579,6 +582,7 @@ class AdminOverviewView(APIView):
 
         start = timezone.localdate(since)
         days = []
+        # Include quiet days so all activity series share the same date range.
         for step in range(self.WINDOW_DAYS):
             day = start + timedelta(days=step)
             found = buckets.get(day, {})
@@ -732,6 +736,7 @@ class AdminProductViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 )
 
             what = describe_outcome(product, outcome)
+            # Direct listing moderation also closes its outstanding tickets.
             open_reports = list(
                 Report.objects.select_for_update()
                 .filter(product=product, status__in=Report.OPEN_STATUSES)
@@ -813,6 +818,7 @@ class PeerReviewViewSet(viewsets.GenericViewSet):
             status__in=[Order.Status.PAID, Order.Status.UNDER_REVIEW, Order.Status.COMPLETED],
         )
 
+        # Community review excludes involved users, prior votes and paid-order disputes.
         candidates = (
             Report.objects.filter(
                 status=Report.Status.OPEN,
@@ -879,6 +885,7 @@ class PeerReviewViewSet(viewsets.GenericViewSet):
                 stats = self._calculate_stats(report, decision)
                 return Response(stats)
 
+            # Skips count as participation, but do not influence the verdict.
             votes = list(PeerReviewVote.objects.filter(
                 report=report,
                 decision__in=[PeerReviewVote.Decision.UPHOLD, PeerReviewVote.Decision.DISMISS]
@@ -888,6 +895,7 @@ class PeerReviewViewSet(viewsets.GenericViewSet):
             total_votes = uphold_count + dismiss_count
 
             resolved = False
+            # Require enough votes before applying a verdict or escalating a split.
             if total_votes >= self.PEER_REVIEW_VOTES_REQUIRED:
                 product = report.product
                 seller = product.seller if product else None

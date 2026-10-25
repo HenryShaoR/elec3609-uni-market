@@ -41,6 +41,7 @@ class User(AbstractUser):
 
     @property
     def rating_summary(self):
+        # Reuse one aggregate query across rating fields on this user instance.
         cached = getattr(self, '_rating_summary', None)
         if cached is None:
             cached = Rating.summary_for(self)
@@ -54,6 +55,7 @@ class User(AbstractUser):
             self.balance = 0
 
     def save(self, *args, **kwargs):
+        # Staff accounts cannot retain trading funds, including on partial saves.
         if self.is_staff:
             self.stripe_account_id = ''
             self.balance = 0

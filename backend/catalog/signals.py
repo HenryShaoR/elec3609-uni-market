@@ -22,6 +22,7 @@ LEAVING_AVAILABLE = {
 
 @receiver(pre_save, sender=Product)
 def remember_previous_status(sender, instance, **kwargs):
+    # Preserve the stored status for the notification check after saving.
     if not instance.pk:
         instance._previous_status = None
         return

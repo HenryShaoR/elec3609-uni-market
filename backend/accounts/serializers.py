@@ -35,6 +35,7 @@ class RegisterSerializer(serializers.Serializer):
 
     def validate_ticket(self, value):
         from django.core.cache import cache
+        # Bind registration to the email verified by this ticket.
         email = cache.get(f'ticket_registration_{value}')
         if not email:
             raise serializers.ValidationError(
@@ -45,6 +46,7 @@ class RegisterSerializer(serializers.Serializer):
 
     def validate_password(self, value):
         email = self.context.get('email')
+        # Give similarity validators the account details before the user exists.
         candidate = User(
             username=self.initial_data.get('username', '') or '',
             email=(email or '').strip().lower(),
@@ -79,6 +81,7 @@ class RegisterSerializer(serializers.Serializer):
         user.set_password(password)
         user.save()
         
+        # Consume the registration ticket after the account has been saved.
         cache.delete(f'ticket_registration_{ticket}')
         return user
 
@@ -137,6 +140,7 @@ class VerifyOtpSerializer(serializers.Serializer):
         if not record:
             raise serializers.ValidationError({'code': ['The code is incorrect or has expired.']})
             
+        # Exhausting the attempt budget forces a new code to be requested.
         if not check_password(code, record['code']):
             record['attempts'] += 1
             left = max(settings.PASSWORD_RESET_MAX_ATTEMPTS - record['attempts'], 0)
