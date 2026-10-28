@@ -86,8 +86,9 @@ DB_NAME=unimarket
 DB_USER=unimarket
 DB_PASSWORD=replace-with-your-local-password
 DB_PORT=5432        # optional, 5432 by default
-HTTP_PORT=8080      # optional, 8080 by default for dev mode
-HTTPS_PORT=8443     # NA for dev mode as TLS is not configured
+FRONTEND_PORT=5173  # optional, 5173 by default for dev mode (Vite)
+BACKEND_PORT=8000   # optional, 8000 by default (Django backend)
+
 ```
 
 ### `backend/.env`
@@ -97,10 +98,10 @@ This file configures the backend Django service. Replace the example file conten
 ```dotenv
 SECRET_KEY=replace-with-a-long-random-secret    # Explained below
 DEBUG=true
-ALLOWED_HOSTS=localhost,127.0.0.1,[::1]         
-FRONTEND_URLS=http://localhost:8080
-CSRF_TRUSTED_ORIGINS=http://localhost:8080
-CORS_ALLOWED_ORIGINS=http://localhost:8080
+ALLOWED_HOSTS=localhost,127.0.0.1,[::1],backend
+FRONTEND_URLS=http://localhost:5173
+CSRF_TRUSTED_ORIGINS=http://localhost:5173
+CORS_ALLOWED_ORIGINS=http://localhost:5173
 SESSION_COOKIE_SECURE=false
 CSRF_COOKIE_SECURE=false
 DB_NAME=unimarket
@@ -187,20 +188,20 @@ To generate the `STRIPE_WEBHOOK_SECRET`, execute:
 ```sh
 stripe login
 # Follow the prompt to login in browser and execute the next step
-stripe listen --all-snapshot --forward-to localhost:8080/api/payments/webhook/
-# Or use the HTTP_PORT defined in the root .env
+stripe listen --all-snapshot --forward-to localhost:5173/api/payments/webhook/
+# Or use the FRONTEND_PORT defined in the root .env
+
 ```
 
 Copy the webhook secret from the output and paste it into the `STRIPE_WEBHOOK_SECRET` variable in `backend/.env`. You may use `Ctrl-C` to exit the listener after copying the secret.
 
 ### `frontend/.env`
 
-Use the shared Nginx entry point for API and WebSocket requests:
+In development, Vite proxies API (`/api`), WebSocket (`/ws`), and media requests directly to the backend. You only need your Stripe publishable key:
 
 ```dotenv
 VITE_STRIPE_PUBLISHABLE_KEY=your-stripe-publishable-key
-VITE_API_TARGET=http://localhost:8080
-# Or use the HTTP_PORT defined in the root .env
+# VITE_API_TARGET is optional; defaults to same-origin with Vite proxying to backend
 ```
 
 ## 4. Run and Use the Application
@@ -217,8 +218,13 @@ make dev
 docker compose --profile dev exec backend python manage.py seed_demo
 ```
 
-Open **http://localhost:8080**. Demo users `seller1`, `mia.okafor`, `liang.zhang`, `arjun.patel` and `admin` are created with password `Market!2026`.
+Open **http://localhost:5173**. Demo users `seller1`, `mia.okafor`, `liang.zhang`, `arjun.patel` and `admin` are created with password `Market!2026`.
 
-## 5. Checks and Known Issues
+### Production Deployment
 
-NA
+In production, Nginx runs directly on the host machine (not in Docker) and reverse-proxies requests to the containerized backend:
+1. Build the frontend assets: `npm --prefix ./frontend run build`
+2. Start the production backend stack: `make prod` (which exposes Daphne backend on port 8000)
+3. Configure the host Nginx using `nginx/nginx.conf` as a template (serving the built frontend from `frontend/dist` and proxying `/api` and `/ws` to `127.0.0.1:8000`).
+
+

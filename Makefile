@@ -13,16 +13,19 @@ FRONTEND_FILES  := $(shell find frontend/src frontend/public frontend/index.html
 	touch $@
 
 .frontend-built: $(FRONTEND_FILES) frontend/Dockerfile
-	$(COMPOSE) --profile prod build frontend
+	$(COMPOSE) --profile dev build frontend
 	touch $@
+
+build-frontend:
+	npm --prefix ./frontend run build
 
 # Development
 dev: .backend-built
-	stripe listen --all-snapshot --forward-to localhost:$(HTTP_PORT)/api/payments/webhook/ &
+	stripe listen --all-snapshot --forward-to localhost:$(FRONTEND_PORT)/api/payments/webhook/ &
 	$(COMPOSE) --profile dev up --build --remove-orphans
 
 # Production
-prod: .frontend-built .backend-built
+prod: .backend-built
 	$(COMPOSE) --profile prod up --build --remove-orphans -d
 	@echo "Docker compose done"
 

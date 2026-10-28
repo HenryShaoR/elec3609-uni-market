@@ -18,8 +18,3 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# nginx
-FROM nginx:alpine AS prod
-
-COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
