@@ -85,7 +85,7 @@ services:
       - ./backend/.env
     environment:
       <<: *backend-database
-      DEBUG: true
+      DEBUG: false
     restart: unless-stopped
     depends_on:
       migrate:
