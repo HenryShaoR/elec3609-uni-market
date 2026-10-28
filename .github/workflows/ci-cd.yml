@@ -94,7 +94,6 @@ jobs:
           cd backend
           python manage.py test --noinput
 
-
   deploy:
     name: Deploy to Production
     runs-on: ubuntu-latest
