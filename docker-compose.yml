@@ -1,19 +1,5 @@
 services:
   # ========== Development ==========
-  # Nginx
-  nginx:
-    image: nginx:alpine
-    ports:
-      - "${HTTP_PORT:-8080}:80"
-      - "${HTTPS_PORT:-8443}:443"
-    volumes:
-      - ./nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
-    restart: unless-stopped
-    depends_on:
-      - backend
-      - frontend
-    profiles: [dev]
-
   # Frontend
   frontend:
     build:
@@ -22,11 +8,15 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
-    expose:
-      - "5173"
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    environment:
+      - BACKEND_URL=http://backend:8000
     env_file:
       - ./frontend/.env
     restart: unless-stopped
+    depends_on:
+      - backend
     profiles: [dev]
 
   # Backend
@@ -40,6 +30,8 @@ services:
       - ./backend:/app
     expose:
       - "8000"
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
     env_file:
       - ./backend/.env
     environment: &backend-database
@@ -58,22 +50,7 @@ services:
     profiles: [dev]
 
   # ========== Production ==========
-  # Nginx
-  nginx-prod:
-    build:
-      context: ./frontend
-      target: prod
-    volumes:
-      - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
-    ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-    restart: unless-stopped
-    depends_on:
-      - backend-prod
-    profiles: [prod]
-
-  # Backend
+  # Backend (Production Nginx runs directly on the host machine and proxies to this container on port 8000)
   backend-prod:
     init: true
     image: *backend-image
@@ -81,6 +58,8 @@ services:
     command: ["daphne", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
     expose:
       - "8000"
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
     env_file:
       - ./backend/.env
     environment:
