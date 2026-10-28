@@ -85,10 +85,15 @@ jobs:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+          AWS_ACCESS_KEY_ID: test-key-id
+          AWS_SECRET_ACCESS_KEY: test-secret-key
+          AWS_STORAGE_BUCKET_NAME: unimarket-test-bucket
+          AWS_S3_REGION_NAME: us-east-1
           DEBUG: "true"
         run: |
           cd backend
           python manage.py test --noinput
+
 
   deploy:
     name: Deploy to Production
