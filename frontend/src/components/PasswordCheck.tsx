@@ -29,6 +29,10 @@ export function PasswordCheck({
   autoFocus,
 }: Props) {
   const [minLength, setMinLength] = useState(8);
+  const [guidance, setGuidance] = useState<string[]>([
+    "Your password can't be a commonly used password.",
+    "Your password can't be too similar to your other personal information.",
+  ]);
   const rules = useMemo(() => passwordRules(minLength), [minLength]);
 
   useEffect(() => {
@@ -36,7 +40,10 @@ export function PasswordCheck({
     api
       .passwordPolicy()
       .then((policy) => {
-        if (live) setMinLength(policy.min_length);
+        if (live) {
+          setMinLength(policy.min_length);
+          setGuidance(policy.guidance);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -63,6 +70,11 @@ export function PasswordCheck({
               value={password}
               showFailures={submitted}
             />
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-ink-soft">
+              {guidance.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
           </div>
         }
       />
