@@ -143,17 +143,15 @@ PASSWORD_MIN_LENGTH = env.int('PASSWORD_MIN_LENGTH', default=8)
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+        'NAME': 'accounts.validators.ZxcvbnPasswordValidator',
         'OPTIONS': {
+            'min_score': 4,
             'user_attributes': ('username', 'first_name', 'last_name', 'email', 'display_name'),
         },
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
         'OPTIONS': {'min_length': PASSWORD_MIN_LENGTH},
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
     },
     {
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',

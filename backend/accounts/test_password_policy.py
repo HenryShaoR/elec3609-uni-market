@@ -1,9 +1,8 @@
 from django.contrib.auth.password_validation import (
-    CommonPasswordValidator,
     MinimumLengthValidator,
-    UserAttributeSimilarityValidator,
     get_default_password_validators,
 )
+from .validators import ZxcvbnPasswordValidator
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
@@ -50,9 +49,8 @@ class PasswordPolicyTests(TestCase):
     def test_requested_validators_are_enabled(self):
         validators = get_default_password_validators()
         for validator_type in (
-            CommonPasswordValidator,
+            ZxcvbnPasswordValidator,
             MinimumLengthValidator,
-            UserAttributeSimilarityValidator,
         ):
             with self.subTest(validator=validator_type.__name__):
                 self.assertTrue(any(isinstance(v, validator_type) for v in validators))

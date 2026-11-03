@@ -14,3 +14,4 @@ daphne
 gunicorn
 pyotp
 coverage
+zxcvbn

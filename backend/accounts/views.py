@@ -2,10 +2,9 @@ import threading
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.password_validation import (
-    CommonPasswordValidator,
-    UserAttributeSimilarityValidator,
     get_default_password_validators,
 )
+from .validators import ZxcvbnPasswordValidator
 from django.core.cache import cache
 from django.utils import timezone
 from django.db.models import Q
@@ -275,7 +274,7 @@ class PasswordPolicyView(APIView):
             'guidance': [
                 validator.get_help_text()
                 for validator in get_default_password_validators()
-                if isinstance(validator, (CommonPasswordValidator, UserAttributeSimilarityValidator))
+                if isinstance(validator, ZxcvbnPasswordValidator)
             ],
             'rules': [
                 {'code': 'length',
