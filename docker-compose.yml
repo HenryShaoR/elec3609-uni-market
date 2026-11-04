@@ -124,11 +124,14 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-unimarket}
+      POSTGRES_USER: ${DB_ROOT_USER:-root}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-abcd1234_root}
+      DB_APP_USER: ${DB_APP_USER:-app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-abcd1234_app}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./backend/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
     ports:
       - "${DB_PORT:-5432}:5432"
     healthcheck:

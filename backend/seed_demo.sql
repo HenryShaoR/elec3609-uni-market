@@ -2,8 +2,8 @@
 -- Apply migrations first. Django migration/content-type/permission metadata is retained.
 -- Re-running this file resets the same demo dataset in one transaction.
 -- All five accounts use the password abcd1234 (Django PBKDF2-SHA256 hash).
--- Run from the repository root:
--- docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < backend/seed_demo.sql
+-- Run from the repository root as the root superuser:
+-- docker compose exec -T db sh -c 'psql -U "${POSTGRES_USER:-root}" -d "${POSTGRES_DB:-unimarket}" -v ON_ERROR_STOP=1' < backend/seed_demo.sql
 
 BEGIN;
 SET LOCAL lock_timeout = '10s';
