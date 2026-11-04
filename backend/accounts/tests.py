@@ -23,8 +23,8 @@ VALID = {
     'username': 'oscartest',
     'email': 'oscartest@sydney.edu.au',
     'code': '123456',
-    'password': 'Relay!2026',
-    'confirm_password': 'Relay!2026',
+    'password': 'Cobalt!Lantern84',
+    'confirm_password': 'Cobalt!Lantern84',
 }
 
 
