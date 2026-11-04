@@ -38,11 +38,17 @@ lint: .frontend-built
 		npm run lint
 
 test-backend: .backend-built
-	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
+	$(COMPOSE) --profile dev run --rm -e DB_HOST=db \
+		-e DB_USER=$${DB_ROOT_USER:-root} \
+		-e DB_PASSWORD=$${DB_ROOT_PASSWORD:-abcd1234_root} \
+		backend \
 		python manage.py test --noinput
 
 coverage: .backend-built
-	$(COMPOSE) --profile dev run --rm -e DB_HOST=db backend \
+	$(COMPOSE) --profile dev run --rm -e DB_HOST=db \
+		-e DB_USER=$${DB_ROOT_USER:-root} \
+		-e DB_PASSWORD=$${DB_ROOT_PASSWORD:-abcd1234_root} \
+		backend \
 		sh -c "coverage run --rcfile=.coveragerc manage.py test --noinput && coverage report --rcfile=.coveragerc && coverage html --rcfile=.coveragerc"
 
 test: lint test-backend
