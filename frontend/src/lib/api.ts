@@ -533,6 +533,7 @@ export interface AvailabilityResponse {
 
 export interface PasswordPolicy {
   min_length: number;
+  guidance: string[];
   rules: { code: string; label: string }[];
 }
 

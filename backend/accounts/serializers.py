@@ -50,6 +50,7 @@ class RegisterSerializer(serializers.Serializer):
         candidate = User(
             username=self.initial_data.get('username', '') or '',
             email=(email or '').strip().lower(),
+            display_name=self.initial_data.get('display_name', '') or '',
         )
         try:
             django_validate_password(value, user=candidate)
