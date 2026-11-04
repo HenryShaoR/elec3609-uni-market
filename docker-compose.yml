@@ -37,6 +37,8 @@ services:
     environment: &backend-database
       CELERY_BROKER_URL: redis://redis:6379/2
       CHANNEL_REDIS_URL: redis://redis:6379/3
+      DB_USER: ${DB_APP_USER:-app}
+      DB_PASSWORD: ${DB_APP_PASSWORD:-abcd1234_app}
     restart: unless-stopped
     depends_on:
       migrate:
@@ -85,7 +87,10 @@ services:
     command: ["python", "manage.py", "migrate", "--noinput"]
     env_file:
       - ./backend/.env
-    environment: *backend-database
+    environment:
+      <<: *backend-database
+      DB_USER: ${DB_ROOT_USER:-root}
+      DB_PASSWORD: ${DB_ROOT_PASSWORD:-abcd1234_root}
     restart: "no"
     depends_on:
       db:
@@ -124,11 +129,14 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-unimarket}
+      POSTGRES_USER: ${DB_ROOT_USER:-root}
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-abcd1234_root}
+      DB_APP_USER: ${DB_APP_USER:-app}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-abcd1234_app}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./backend/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
     ports:
       - "${DB_PORT:-5432}:5432"
     healthcheck:
