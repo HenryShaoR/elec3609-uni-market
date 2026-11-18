@@ -2,7 +2,7 @@ from django.core import mail
 from django.db import transaction
 from django.db.utils import IntegrityError
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -818,3 +818,45 @@ class NotificationSurvivalTests(TestCase):
             self.client.get(reverse('accounts:notifications'))
 
         self.assertLess(len(captured), 6)
+
+
+class EmailProviderTests(SimpleTestCase):
+    def test_default_provider_is_resend(self):
+        from . import emails
+        self.assertIsInstance(emails.EMAIL_PROVIDER, emails.ResendEmailProvider)
+
+    def test_resend_provider_posts_to_resend_api(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        from django.test import override_settings
+        from .emails import ResendEmailProvider
+
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.__enter__.return_value = mock_resp
+
+        provider = ResendEmailProvider(api_key='re_test_key', from_email='UniMarket <noreply@example.com>')
+        with (
+            override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend'),
+            patch('urllib.request.urlopen', return_value=mock_resp) as mock_urlopen,
+        ):
+            provider.send('student@sydney.edu.au', 'Verify', 'Code 123456')
+
+        req = mock_urlopen.call_args.args[0]
+        self.assertEqual(req.full_url, 'https://api.resend.com/emails')
+        self.assertEqual(req.get_header('Authorization'), 'Bearer re_test_key')
+        body = json.loads(req.data.decode('utf-8'))
+        self.assertEqual(body['to'], ['student@sydney.edu.au'])
+        self.assertEqual(body['subject'], 'Verify')
+        self.assertEqual(body['text'], 'Code 123456')
+
+    def test_gmail_provider_uses_django_send_mail(self):
+        from unittest.mock import patch
+        from . import emails
+
+        with patch.object(emails, 'EMAIL_PROVIDER', emails.GmailEmailProvider()):
+            emails.send_verification_code('student@sydney.edu.au', '654321')
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['student@sydney.edu.au'])
+        self.assertIn('654321', mail.outbox[0].body)
